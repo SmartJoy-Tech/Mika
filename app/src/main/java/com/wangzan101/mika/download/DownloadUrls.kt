@@ -16,6 +16,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  */
 object DownloadUrls {
     private val release = "${MikaLinks.RELEASES}/download/".toHttpUrl()
+    // TinyFox 定制：语音模型包托管在上游 Mika 仓库的发布页，同时兼容当前仓库；APK 更新包仍严格限制仅允许 TinyFox 仓库。
+    private val packReleases = listOf(
+        release,
+        "https://github.com/wangzan101/Mika/releases/download/".toHttpUrl(),
+    ).distinct()
     private val commit = "[0-9a-f]{40}"
     /** 上游主机和它的固定提交路径形式:`/<作者>/<仓库>/resolve/<提交>/…`、`/<作者>/<仓库>/<提交>/…`。 */
     private val upstream = mapOf(
@@ -23,12 +28,12 @@ object DownloadUrls {
         "raw.githubusercontent.com" to Regex("/[^/]+/[^/]+/$commit/.+"),
     )
 
-    /** [url] 是 Mika 仓库的 HTTPS 发布附件,且以 [suffix] 结尾(不分大小写;为空不限)。 */
+    /** [url] 是受信任仓库的 HTTPS 发布附件,且以 [suffix] 结尾(不分大小写;为空不限)。 */
     fun requireRelease(url: String, suffix: String?) {
         val parsed = url.toHttpUrl()
         requireHttps(parsed)
-        require(parsed.host == release.host)
-        require(parsed.encodedPath.startsWith(release.encodedPath))
+        val allowed = if (suffix != null) listOf(release) else packReleases
+        require(allowed.any { parsed.host == it.host && parsed.encodedPath.startsWith(it.encodedPath) })
         requireSuffix(parsed, suffix)
     }
 
