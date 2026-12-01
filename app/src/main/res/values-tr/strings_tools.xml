@@ -28,6 +28,11 @@
     <string name="tool_view_image">Görüntüyü görüntüle</string>
     <string name="tool_write_file">Dosya yaz</string>
     <string name="tool_search_files">Dosyalarda ara</string>
+    <string name="tool_edit_file">Dosyayı düzenle</string>
+    <string name="tool_list_files">Dosyaları listele</string>
+    <string name="tool_job_status">Arka plan komutunu kontrol et</string>
+    <string name="tool_job_output">Arka plan çıktısını oku</string>
+    <string name="tool_job_stop">Arka plan komutunu durdur</string>
     <string name="tool_export_file">Dosyayı dışa aktar</string>
     <string name="tool_open_page">Web sayfasını aç</string>
     <string name="tool_switch_tab">Sekmeyi değiştir</string>
@@ -81,4 +86,9 @@
     <string name="tool_mika_confirm_login">Oturumu onayla</string>
     <string name="tool_mika_favorites">Sık kullanılan siteler</string>
     <string name="tool_wechat_owner">WeChat\'ıma gönder</string>
+    <string name="tool_phone_data_read">Telefon verilerini oku</string>
+    <string name="tool_phone_data_write">Telefon verilerini değiştir</string>
+    <string name="tool_sms_send">SMS gönder</string>
+    <string name="tool_take_user_app">Ekranındaki uygulamayı devral</string>
+    <string name="tool_present_to_user">Uygulamayı ekranına geri koy</string>
 </resources>

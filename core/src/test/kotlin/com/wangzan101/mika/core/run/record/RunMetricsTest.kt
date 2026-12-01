@@ -262,4 +262,27 @@ class RunMetricsTest {
         assertNull(old.httpCalls)
         assertNull(old.httpUnreported)
     }
+
+    /** 各步(含一批里的子步)的等界面、打字、节奏停留、读屏、截图、认字、动作本身分别加起来;没拆的旧记录不算。 */
+    @Test fun sumsStepTimingAcrossStepsAndSubSteps() {
+        val events = listOf(
+            started(),
+            RunEvent.ToolResult(2_000, 1, "phone_type_text", "{}", true, null, 900, source = "model", callId = "c1",
+                timing = StepTiming(settleMs = 300, typeMs = 500, readMs = 40, ocrMs = 250)),
+            RunEvent.ToolResult(3_000, 2, "phone_tap", "{}", true, null, 1_400, waitMs = 800, source = "batch", callId = "c2",
+                timing = StepTiming(settleMs = 400, paceMs = 800, readMs = 90, shotMs = 60, gestureMs = 120)),
+            result(3_500, 3, "phone_observe", 200, "c3"),
+            RunEvent.TaskEnded(4_000, "succeeded", "ok"),
+        )
+        val m = RunMetrics.of(events)!!
+        assertEquals(700L, m.settleMs)
+        assertEquals(500L, m.typeMs)
+        assertEquals(800L, m.paceMs)
+        assertEquals(130L, m.readMs)
+        assertEquals(60L, m.shotMs)
+        assertEquals(250L, m.ocrMs)
+        assertEquals(120L, m.gestureMs)
+        val back = RunEvent.decode(RunEvent.encode(events[1])) as RunEvent.ToolResult
+        assertEquals(StepTiming(settleMs = 300, typeMs = 500, readMs = 40, ocrMs = 250), back.timing)
+    }
 }

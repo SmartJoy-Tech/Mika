@@ -66,6 +66,33 @@ class UtteranceDetectorTest {
         }
         assertTrue(preroll.size >= 16_000 * 120 / 1000)
     }
+
+    @Test
+    fun `isolated noise spike during pause does not reset silence countdown`() {
+        val detector = UtteranceDetector(silenceMs = 500)
+        // 400ms speech -> Start -> 300ms silence -> 20ms noise blip -> 300ms silence -> End
+        val signals = (frames(tone(400)) + frames(ShortArray(16_000 * 300 / 1000)) +
+            frames(tone(20)) + frames(ShortArray(16_000 * 300 / 1000)))
+            .map { detector.push(it) }
+        assertEquals(1, signals.count { it == UtteranceDetector.Signal.Start })
+        assertEquals(1, signals.count { it == UtteranceDetector.Signal.End })
+    }
+
+    @Test
+    fun `genuine resumed speech resets silence countdown`() {
+        val detector = UtteranceDetector(silenceMs = 500)
+        // 400ms speech -> Start -> 300ms silence -> 200ms real speech -> 300ms silence (not End yet!) -> 300ms more silence -> End
+        val signals = (frames(tone(400)) + frames(ShortArray(16_000 * 300 / 1000)) +
+            frames(tone(200)) + frames(ShortArray(16_000 * 300 / 1000)))
+            .map { detector.push(it) }
+        assertEquals(1, signals.count { it == UtteranceDetector.Signal.Start })
+        // After 300ms following 200ms speech, silenceMs=300 < 500, so End should NOT have fired yet
+        assertEquals(0, signals.count { it == UtteranceDetector.Signal.End })
+
+        // 300ms more silence pushes total silence to 600ms >= 500ms -> End fires
+        val endSignal = frames(ShortArray(16_000 * 300 / 1000)).map { detector.push(it) }
+        assertEquals(1, endSignal.count { it == UtteranceDetector.Signal.End })
+    }
 }
 
 class SentenceSplitterTest {

@@ -1,6 +1,6 @@
 package com.wangzan101.mika.core.learn.memory
 
-import com.wangzan101.mika.core.agent.TokenEstimate
+import com.wangzan101.mika.core.model.TokenEstimate
 
 /** [message] 为 null 表示这次没有记忆可带;[usedIds] 是块里实际列出的条目,顺序同列表。 */
 data class MemoryBlock(val message: String?, val usedIds: List<String>)
@@ -21,6 +21,12 @@ object MemoryContext {
     const val MAX_TOKENS = 800
     /** 全量注入的总上限;超过就说明该退回检索了(见 [Mode.Auto])。 */
     const val FULL_MAX_TOKENS = 4_000
+    /** 上下文窗口大时全量注入能放得更多;最少仍是 [FULL_MAX_TOKENS],最多 [FULL_CAP_TOKENS]。 */
+    const val FULL_CAP_TOKENS = 32_000
+
+    /** 全量注入的上限跟着主模型窗口走:窗口的 1/16,夹在 [FULL_MAX_TOKENS] 与 [FULL_CAP_TOKENS] 之间;窗口未知(≤0)按最小值。 */
+    fun fullBudget(contextTokens: Int?): Int =
+        ((contextTokens ?: 0) / 16).coerceIn(FULL_MAX_TOKENS, FULL_CAP_TOKENS)
     const val MAX_PINNED = 5
     const val MAX_RELEVANT = 8
     const val MAX_PROCEDURES = 3
@@ -44,12 +50,15 @@ object MemoryContext {
         lastUserTurn: String?,
         rewrite: (String) -> String = { it },
         mode: Mode = Mode.Relevant,
+        /** 主模型上下文窗口(token);决定全量注入的上限,见 [fullBudget]。 */
+        contextTokens: Int? = null,
     ): MemoryBlock {
+        val fullMax = fullBudget(contextTokens)
         val active = items.filter { it.status == MemoryStatus.active }
         if (active.isEmpty()) return MemoryBlock(null, emptyList())
-        if (mode == Mode.Full) full(active, rewrite)?.let { return it }
+        if (mode == Mode.Full) full(active, rewrite, fullMax)?.let { return it }
         // Auto:装得下就一条不落全给;装不下(记忆已经很多)退回检索,不硬塞几万字进上下文
-        if (mode == Mode.Auto) fullIfFits(active, rewrite)?.let { return it }
+        if (mode == Mode.Auto) fullIfFits(active, rewrite, fullMax)?.let { return it }
 
         val query = listOfNotNull(goal, lastUserTurn).joinToString("\n")
         val ranked = MemoryIndex(active).search(query, limit = active.size)
@@ -89,13 +98,13 @@ object MemoryContext {
      * 全量:置顶的在前,其余按更新时间倒序;做法最多 [MAX_PROCEDURES] 条。
      * 超 [FULL_MAX_TOKENS] 时先丢最旧的普通条目,再丢做法;全丢光了还超就返回 null(交给检索)。
      */
-    private fun full(active: List<MemoryItem>, rewrite: (String) -> String): MemoryBlock? {
+    private fun full(active: List<MemoryItem>, rewrite: (String) -> String, max: Int): MemoryBlock? {
         val (allFacts, allProcedures) = ordered(active)
         val facts = allFacts.toMutableList()
         val procedures = allProcedures.toMutableList()
         while (facts.isNotEmpty() || procedures.isNotEmpty()) {
             val (message, ids) = render(facts + procedures, rewrite)
-            if (TokenEstimate.of(message) <= FULL_MAX_TOKENS) return MemoryBlock(message, ids)
+            if (TokenEstimate.of(message) <= max) return MemoryBlock(message, ids)
             if (facts.isNotEmpty()) facts.removeAt(facts.lastIndex) else procedures.removeAt(procedures.lastIndex)
         }
         return null
@@ -105,10 +114,10 @@ object MemoryContext {
      * 装得下才全量;装不下返回 null,由调用方退回检索。
      * 做法也一条不落:按更新时间截前几条会丢掉和这次任务相关的那条(截断只在检索里按相关度做)。
      */
-    private fun fullIfFits(active: List<MemoryItem>, rewrite: (String) -> String): MemoryBlock? {
+    private fun fullIfFits(active: List<MemoryItem>, rewrite: (String) -> String, max: Int): MemoryBlock? {
         val (facts, procedures) = ordered(active, maxProcedures = Int.MAX_VALUE)
         val (message, ids) = render(facts + procedures, rewrite)
-        return if (TokenEstimate.of(message) <= FULL_MAX_TOKENS) MemoryBlock(message, ids) else null
+        return if (TokenEstimate.of(message) <= max) MemoryBlock(message, ids) else null
     }
 
     private fun ordered(active: List<MemoryItem>, maxProcedures: Int = MAX_PROCEDURES): Pair<List<MemoryItem>, List<MemoryItem>> {

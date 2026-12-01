@@ -5,6 +5,8 @@ import com.wangzan101.mika.core.safety.guard.GuardVerdict
 import com.wangzan101.mika.core.safety.guard.Severity
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.run.record.RunEvent
+import com.wangzan101.mika.core.learn.replay.Anchors
+import com.wangzan101.mika.core.learn.replay.Selector
 import com.wangzan101.mika.record.RunHandle
 import com.wangzan101.mika.record.RunStore
 import kotlinx.serialization.json.JsonArray
@@ -334,4 +336,30 @@ class RunTimelineViewModelTest {
         assertTrue(ui.header.goal.contains(Redactor.MASK))
         assertEquals("没有结束", ui.header.outcome)
     }
+    /** 点击目标的名字要带进步骤,时间线才能说「点击 · 加入购物车」而不是「点击 @e40」。 */
+    @Test fun tapStepsCarryTheElementName() {
+        val id = run("加购") {
+            event(
+                RunEvent.ActionTarget(
+                    clock, 1, "phone_tap", """{"ref":"@e40"}""",
+                    Selector("ViewGroup", "加入购物车", null, listOf(0, 0, 10, 10), 0),
+                    Anchors("com.jingdong.app.mall", emptyList()),
+                    Anchors("com.jingdong.app.mall", emptyList()),
+                    true,
+                ),
+            )
+        }
+        val step = ready(id).steps.single()
+        assertEquals("加入购物车", step.targetName)
+    }
+
+    /** 标题/动作的措辞由纯函数决定:有控件名优先,包名用应用名,只剩编号时只说工具。 */
+    @Test fun actionLabelPrefersNamesOverInternalRefs() {
+        assertEquals("点击 · 加入购物车", RunTimelineViewModel.actionLabel("点击", "加入购物车", "@e40"))
+        assertEquals("打开 App · 京东", RunTimelineViewModel.actionLabel("打开 App", null, "com.jingdong.app.mall", "京东"))
+        assertEquals("点击", RunTimelineViewModel.actionLabel("点击", null, "@e40"))
+        assertEquals("输入文字 · 加绒裤", RunTimelineViewModel.actionLabel("输入文字", null, "加绒裤"))
+        assertEquals("", RunTimelineViewModel.actionLabel(null, null, null))
+    }
+
 }

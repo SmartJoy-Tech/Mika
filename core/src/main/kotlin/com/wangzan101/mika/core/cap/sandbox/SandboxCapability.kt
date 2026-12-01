@@ -86,6 +86,11 @@ internal class SandboxCapability(
         ctx[KEY] = this
     }
 
+    /** 任务结束:本任务的后台命令都停掉。 */
+    override fun onTaskEnd(ctx: ToolContext) {
+        runner?.jobs?.stopAll()
+    }
+
     override fun guard(): OffScreenGuard = SandboxGuard(budgetMs)
 
     companion object {

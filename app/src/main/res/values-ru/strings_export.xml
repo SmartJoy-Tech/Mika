@@ -7,6 +7,7 @@
     <string name="export_format">Формат</string>
     <string name="export_format_markdown">Markdown</string>
     <string name="export_format_json">JSON</string>
+    <string name="export_format_html">HTML</string>
     <string name="export_include_tool_steps">Шаги инструментов</string>
     <string name="export_include_attachments">Вложения</string>
     <string name="export_include_screens">Снимки экрана</string>
@@ -15,6 +16,8 @@
     <string name="export_redact_pii">Скрыть также телефоны, email и пути</string>
     <string name="export_bundle_note">Вложение или снимки включены, поэтому файл будет zip.</string>
     <string name="export_button">Экспорт</string>
+    <string name="export_preview">Предпросмотр</string>
+    <string name="export_preview_truncated">Предпросмотр сокращён; экспортированный файл содержит всё содержимое.</string>
     <string name="export_cancel">Отмена</string>
     <string name="export_close">Закрыть</string>
     <string name="export_preparing">Подготовка…</string>
@@ -24,7 +27,6 @@
     <string name="export_done">Экспортировано</string>
     <string name="export_failed">Не удалось экспортировать: %1$s</string>
     <string name="export_no_messages">Нет сообщений для экспорта</string>
-    <string name="export_current_turn">Текущий ход не включается.</string>
     <string name="export_warnings">Не удалось включить элементов: %1$d.</string>
     <string name="export_filename_fallback">Диалог Mika</string>
     <string name="export_label_user">Пользователь</string>

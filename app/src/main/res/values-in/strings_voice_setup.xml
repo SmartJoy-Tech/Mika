@@ -8,7 +8,6 @@
     <string name="voice_hub_services_sub">%1$d tersedia</string>
     <string name="voice_hub_footer">Pilih siapa yang mengerjakan tiap tugas. Layanan suara adalah akun sumber pilihan-pilihan ini.</string>
     <string name="voice_hub_setup">Atur</string>
-    <string name="voice_hub_ready">Siap</string>
     <string name="voice_hub_off">Nonaktif</string>
     <string name="voice_hub_none">Belum dipilih</string>
     <string name="voice_source_device">Ponsel ini · gratis</string>
@@ -31,6 +30,8 @@
     <string name="voice_settings_of">Pengaturan %1$s</string>
     <string name="voice_voice">Suara</string>
     <string name="voice_voice_default">Default</string>
+    <string name="voice_tts_engine">Mesin TTS</string>
+    <string name="voice_engine_default">Default sistem</string>
     <string name="realtime_lead">Bicara dengan Mika dan sela kapan saja. Panggilan telepon AI memakai pilihan yang sama kecuali memilih sendiri.</string>
     <string name="realtime_empty">Belum ada model panggilan suara</string>
     <string name="realtime_empty_note">Pilih satu di bawah, atau hubungkan layanan suara yang mendukung panggilan.</string>
@@ -49,7 +50,6 @@
     <string name="voice_services_footer">Sebelum menghapus akun chat, Anda akan diberi tahu penggunaan suara mana yang terdampak.</string>
     <string name="voice_add_advanced">Lanjutan</string>
     <string name="voice_add_custom">Kustom</string>
-    <string name="voice_add_custom_sub">Masukkan sendiri ID model, protokol, dan endpoint</string>
     <string name="voice_preset_compat">Layanan kompatibel OpenAI</string>
     <string name="voice_preset_compat_sub">Input suara · bacakan · real-time · alamat + kunci</string>
     <string name="voice_preset_selfhosted">Pengenalan dihosting sendiri</string>
@@ -59,7 +59,6 @@
     <string name="voice_region_beijing">Beijing</string>
     <string name="voice_region_singapore">Singapura</string>
     <string name="voice_compat_lead">Untuk layanan yang mendukung API audio OpenAI. Isi model yang Anda inginkan; biarkan yang lain kosong.</string>
-    <string name="voice_compat_models">Model</string>
     <string name="voice_compat_models_note">Biarkan kosong jika layanan tidak menyediakan model itu.</string>
     <string name="voice_selfhosted_lead">Server pengenalan streaming di jaringan Anda sendiri. Masukkan alamatnya; tidak perlu akun.</string>
     <string name="voice_field_api_key">Kunci API</string>
@@ -77,9 +76,6 @@
     <string name="voice_use_for_realtime">Pakai untuk panggilan suara</string>
     <string name="voice_result_in_use">Dipakai</string>
     <string name="voice_result_done">Selesai</string>
-    <string name="calls_who_speaks">Siapa yang bicara</string>
-    <string name="calls_what_to_say">Apa yang dikatakan di telepon</string>
-    <string name="calls_profile_summary">Salam, instruksi, dan durasi panggilan</string>
     <string name="calls_voice_title">Suara panggilan</string>
     <string name="calls_voice_shared_note">Suara ini dipakai bersama dengan panggilan suara di chat.</string>
     <string name="calls_audio_title">Audio panggilan telepon</string>
@@ -91,4 +87,10 @@
     <string name="calls_audio_checked">Sudah diperiksa</string>
     <string name="calls_audio_unchecked">Belum diperiksa</string>
     <string name="voice_stt_footer">Pengenalan bawaan ponsel gratis. Opsi online berasal dari layanan suara Anda; ucapkan satu kalimat untuk mencoba sebelum memilih.</string>
+    <string name="voice_audition">Dengarkan %1$s</string>
+    <string name="voice_fallback_footer_stt">Jika input suara dibatasi, layanan kelebihan beban, atau tidak menjawab tepat waktu, Mika mengirim rekaman yang sama ke model berikutnya secara berurutan. Hanya model yang mentranskripsi setelah Anda selesai bicara yang bisa menjadi cadangan.</string>
+    <string name="voice_fallback_footer_tts">Jika bacakan dibatasi, layanan kelebihan beban, atau tidak menjawab tepat waktu, Mika mencoba model berikutnya secara berurutan sebelum pemutaran dimulai. Cadangan memakai suara bawaannya sendiri.</string>
+    <string name="voice_fallback_pick_title">Cadangan untuk %1$s</string>
+    <string name="voice_fallback_none">Belum ada model lain yang bisa menjadi cadangan</string>
+    <string name="voice_fallback_pick_option">%1$s · %2$s</string>
 </resources>

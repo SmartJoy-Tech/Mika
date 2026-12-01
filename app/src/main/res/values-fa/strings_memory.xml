@@ -32,7 +32,6 @@
     <string name="memory_tasks">به خاطر سپردن کارهای گذشته</string>
     <string name="memory_tasks_sub">از هر کار تمام‌شده خلاصه‌ای کوتاه نگه می‌دارد تا دفعه بعد یادآوری شود</string>
     <string name="memory_tasks_title">کارهای گذشته</string>
-    <string name="memory_clear_sub">حذف همهٔ حافظه و مهارت‌های آموخته‌شده</string>
     <string name="edit_it">ویرایش</string>
     <string name="unpin">برداشتن سنجاق</string>
     <string name="pin">سنجاق</string>
@@ -86,8 +85,8 @@
     <string name="skills_changed_lines">خط‌های تغییرکرده:</string>
     <string name="skills_get">دریافت مهارت‌ها</string>
     <string name="skills_share">اشتراک‌گذاری مهارت</string>
+    <string name="skills_edit_full">ویرایش متن کامل</string>
     <string name="skills_import">وارد کردن مهارت</string>
-    <string name="skills_import_sub">مهارتی را که با شما به اشتراک گذاشته‌اند جای‌گذاری کنید</string>
     <string name="skills_import_hint">ابتدا به بخش «در انتظار بررسی» می‌رود و تا زمانی که آن را بخوانید و بپذیرید استفاده نمی‌شود.</string>
     <string name="skills_import_confirm">وارد کردن</string>
     <string name="skill_imported">وارد شد. آن را در بخش «در انتظار بررسی» بررسی کنید.</string>
@@ -95,7 +94,6 @@
     <string name="skill_builtin_name">یک مهارت داخلی از قبل این نام را دارد. نام را تغییر دهید و دوباره تلاش کنید.</string>
     <string name="skill_draft_pending">پیش‌نویسی با این نام از قبل در انتظار بررسی است. ابتدا به آن رسیدگی کنید.</string>
     <string name="market_title">بازار مهارت‌ها</string>
-    <string name="market_sub">مهارت‌های به‌اشتراک‌گذاشته‌شده در GitHub را ببینید</string>
     <string name="market_source">منبع مهارت‌ها</string>
     <string name="market_add">افزودن برای بررسی</string>
     <string name="market_network_error">بارگیری نشد. مخزن و اتصال را بررسی و دوباره تلاش کنید.</string>

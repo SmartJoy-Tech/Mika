@@ -89,6 +89,34 @@ class MainScreenSpillTest {
         assertEquals(listOf(PullBack(opened)), decide(mika, opened))
     }
 
+    @Test fun switchingViaRecentsOrNonStandardNavKeepsTheUsersAppOnTheMainScreen() {
+        // 最近任务由独立系统组件承载(不在 homePackages 里)时,standard=false 同样证明用户在主屏切换应用
+        val recents = arrival(task = 2, pkg = "com.android.systemui", at = since + 200, from = MainScreenSpill.MAIN, standard = false)
+        val opened = arrival(at = since + 900)
+        assertTrue(decide(recents, opened).isEmpty())
+        // 从虚拟屏挪来的非标准页面不算用户在主屏导航
+        val fromVirtual = arrival(task = 2, pkg = "com.android.systemui", at = since + 200, from = 5, standard = false)
+        assertEquals(listOf(PullBack(opened)), decide(fromVirtual, opened))
+    }
+
+    @Test fun typingInTheArrivedAppKeepsItOnTheMainScreen() {
+        assertTrue(MainScreenSpill.isUserTap(AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED))
+        val a = arrival(pkg = "com.tencent.mm", at = since + 900)
+        val typing = MainScreenSpill.Tap(since + 1_200, "com.tencent.mm")
+        assertEquals(listOf(InUse(a)), decide(a, taps = listOf(typing)))
+    }
+
+    @Test fun userActiveDetectsMainScreenInteractionsAfterArming() {
+        // 没有基线(-1)且动作前未活跃:不误判
+        assertFalse(MainScreenSpill.userActive(userActiveBefore = false, baselineInteractions = -1L, currentInteractions = 5L))
+        // 计数未变:保持未活跃
+        assertFalse(MainScreenSpill.userActive(userActiveBefore = false, baselineInteractions = 5L, currentInteractions = 5L))
+        // lateSpill 期间主屏交互计数增加:立刻按用户活跃保守处理,不再沿用冻结的 false
+        assertTrue(MainScreenSpill.userActive(userActiveBefore = false, baselineInteractions = 5L, currentInteractions = 6L))
+        // 原本就活跃时始终保持 true
+        assertTrue(MainScreenSpill.userActive(userActiveBefore = true, baselineInteractions = 5L, currentInteractions = 5L))
+    }
+
     @Test fun userTappingThePopupItselfLeavesItThere() {
         // 弹窗冒出来之后用户就点在上面(在屏幕上点确认):用户在用它,不挪
         val a = arrival(at = since + 900)

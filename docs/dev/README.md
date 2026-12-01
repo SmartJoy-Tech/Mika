@@ -23,6 +23,8 @@
 | 文档 | 讲什么 |
 | --- | --- |
 | [sms-login.md](sms-login.md) | 用户可控短信验证码登录、权限与隐私边界 |
+| [phone-data.md](phone-data.md) | 手机数据直读直写：短信、通话、联系人、日历、健康、设置、开关、App 管理、通知、系统声音 |
+| [main-screen.md](main-screen.md) | 接手用户屏幕上的 App、做完放回用户屏幕 |
 | [app-access.md](app-access.md) | 应用访问规则、主动分享授权与标准手机工具的限制边界 |
 | [foldables.md](foldables.md) | 折叠屏布局规则、铰链避让、状态连续性与设备验收 |
 | [persona.md](persona.md) | 人格（可命名的自定义指令）：提示词位置、存储、对话绑定与安全边界 |
@@ -33,6 +35,7 @@
 | [remote-mcp.md](remote-mcp.md) | 自托管远程 CLI / MCP 的部署、手机鉴权和断线语义 |
 | [teach-mika.md](teach-mika.md) | 人工示范怎样收成待确认的知识型技能 |
 | [anywhere.md](anywhere.md) | 只读 Web 控制台的手机端端点：对话与运行状态的契约、安全边界、已知限制与验证 |
+| [assistant.md](assistant.md) | 默认数字助理：长按电源键叫出、系统交来的屏幕、和胶囊共用的发送与语音识别的影响 |
 
 ## 仓库里别处的开发文档
 

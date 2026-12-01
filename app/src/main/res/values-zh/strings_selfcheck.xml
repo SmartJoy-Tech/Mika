@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">兼容性自检</string>
-    <string name="selfcheck_row_sub">看看这台手机上哪些能用,方便反馈</string>
     <string name="selfcheck_intro">大约 1 分钟。不会操作你的其他 App,不改设置,不联网。检查时请停留在这一页。</string>
     <string name="selfcheck_start">开始自检</string>
     <string name="selfcheck_again">再查一次</string>
@@ -50,6 +49,7 @@
     <string name="selfcheck_advice_battery">电池受限制,Mika 在后台可能被停掉;可以在「恢复与修复」里放开。</string>
     <string name="selfcheck_advice_setup">内置助手没在运行:先在设置 › 手机操作里完成设置,再查一次。</string>
     <string name="selfcheck_advice_display">建不了 Mika 的虚拟屏。重新连接内置助手后再试;还不行请反馈给我们。</string>
+    <string name="selfcheck_advice_root_helper">内置助手正以 root 身份运行，安卓不允许 root 建虚拟屏。请在 Shizuku 里改用无线调试启动（不要用 root 启动）；或者在 Mika 里把「Shell 传输」改成「无线调试」。</string>
     <string name="selfcheck_advice_focus">Mika 的虚拟屏没有自己的焦点,Mika 在后台操作时你屏幕上的输入焦点可能短暂丢失,不影响使用。</string>
     <string name="selfcheck_advice_launch">页面没能开到 Mika 的虚拟屏上,请反馈给我们。</string>
     <string name="selfcheck_advice_on_main">系统设置开到了你的屏幕上,而不是 Mika 的虚拟屏,请反馈给我们。</string>

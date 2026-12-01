@@ -46,7 +46,7 @@ class PhoneHistoryDeviceTest {
         val client = OkHttpClient()
         try {
             runtime.settings.setHistoryEnabled(false)
-            compose.setContent { MikaTheme { McpScreen(runtime) {} } }
+            compose.setContent { MikaTheme { McpScreen(runtime, onBack = {}) } }
             compose.onNodeWithText(app.getString(R.string.mcp_advanced)).performScrollTo().performClick()
             compose.onNodeWithTag("computer-history").performScrollTo().assertIsOff()
             compose.runOnIdle { runtime.setUsbEnabled(true) }

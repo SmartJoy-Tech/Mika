@@ -145,6 +145,16 @@ fun toolDispatcher(
     audioAskBeforeSave: Boolean = true,
     /** 用户允许模型主动说话;默认关。 */
     audioSpeakTool: Boolean = false,
+    /** 视频看/存;为空时不装视频能力。 */
+    video: com.wangzan101.mika.core.cap.video.VideoPort? = null,
+    /** 视频生成;为空时不提供 video_generate。 */
+    videoGeneration: com.wangzan101.mika.core.cap.video.VideoGenerationPort? = null,
+    /** 每任务最多生成几个视频。 */
+    videoMaxPerTask: Int = 1,
+    /** 视频生成没指定时的默认时长/画幅/清晰度(来自用户设置)。 */
+    videoDurationSec: Int = 5,
+    videoAspect: String = "16:9",
+    videoResolution: String = "720p",
     /** 固定音频转写端口;为空且未给 [transcribeProvider] 时不装转写能力。 */
     transcribe: com.wangzan101.mika.core.cap.transcribe.TranscribePort? = null,
     /** 随当前 STT 选择动态解析转写端口;目录和执行都重新检查,不重建任务内其他状态。 */
@@ -166,6 +176,8 @@ fun toolDispatcher(
     /** 操作 Mika 自己的界面/文件/通知/剪贴板;用户打开「允许 Mika 操作自己的界面」时才给。 */
     selfOperate: com.wangzan101.mika.core.self.SelfPort? = null,
     phoneCalls: com.wangzan101.mika.core.calls.PhoneCallPort? = null,
+    /** 直接读写手机数据(短信、通话记录、联系人、日历、健康、设置……);为空时不登记。 */
+    phoneData: com.wangzan101.mika.core.cap.phonedata.PhoneDataPort? = null,
     smsLogin: com.wangzan101.mika.core.cap.phone.sms.SmsLoginPort? = null,
     /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
     taskMemory: com.wangzan101.mika.core.learn.memory.TaskMemoryStore? = null,
@@ -219,7 +231,12 @@ fun toolDispatcher(
             override fun open(spec: RunSpec) =
                 wechatOwner?.let { com.wangzan101.mika.core.cap.wechat.WechatOwnerCapability(it) }
         },
-    ) + listOfNotNull(if (transcribe != null || transcribeProvider != null) {
+    ) + listOfNotNull(video?.let { port ->
+        object : CapabilityProvider {
+            override val id = com.wangzan101.mika.core.cap.video.VIDEO
+            override fun open(spec: RunSpec) = com.wangzan101.mika.core.cap.video.VideoCapability(port, videoGeneration, videoMaxPerTask, videoDurationSec, videoAspect, videoResolution)
+        }
+    }) + listOfNotNull(if (transcribe != null || transcribeProvider != null) {
         object : CapabilityProvider {
             override val id = com.wangzan101.mika.core.cap.transcribe.TRANSCRIBE
             override fun open(spec: RunSpec) = com.wangzan101.mika.core.cap.transcribe.TranscribeCapability(transcribe, transcribeProvider)
@@ -244,7 +261,12 @@ fun toolDispatcher(
     }, phoneCalls?.let { port ->
         object : CapabilityProvider {
             override val id = "calls"
-            override fun open(spec: RunSpec) = com.wangzan101.mika.core.calls.PhoneCallsCapability(port, spec.threadId)
+            override fun open(spec: RunSpec) = com.wangzan101.mika.core.calls.PhoneCallsCapability(port, spec.threadId, spec.preauthorizedCallNumber)
+        }
+    }, phoneData?.let { port ->
+        object : CapabilityProvider {
+            override val id = com.wangzan101.mika.core.cap.phonedata.PHONE_DATA
+            override fun open(spec: RunSpec) = com.wangzan101.mika.core.cap.phonedata.PhoneDataCapability(port)
         }
     }, helper?.let { port ->
         object : CapabilityProvider {
@@ -302,7 +324,7 @@ fun recordedTools(): ToolIndex = legacyNames().let { legacy -> ToolIndex(allTool
 
 /** Mika 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =
-    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.wangzan101.mika.core.cap.audio.AudioGroup.tools + com.wangzan101.mika.core.cap.transcribe.TranscribeGroup.tools + com.wangzan101.mika.core.cap.image.ImageGroup.tools + RootGroup.tools + com.wangzan101.mika.core.calls.callAgentTools + helperFileTools + com.wangzan101.mika.core.cap.wechat.wechatOwnerAgentTools
+    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.wangzan101.mika.core.cap.audio.AudioGroup.tools + com.wangzan101.mika.core.cap.transcribe.TranscribeGroup.tools + com.wangzan101.mika.core.cap.image.ImageGroup.tools + com.wangzan101.mika.core.cap.video.VideoGroup.tools + RootGroup.tools + com.wangzan101.mika.core.calls.callAgentTools + com.wangzan101.mika.core.cap.phonedata.PhoneDataGroup.tools + helperFileTools + com.wangzan101.mika.core.cap.wechat.wechatOwnerAgentTools
 
 /** Mika 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())

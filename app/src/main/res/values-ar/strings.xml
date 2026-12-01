@@ -34,7 +34,6 @@
     <string name="ok_got_it">حسنًا</string>
     <string name="cancel">إلغاء</string>
     <string name="model_reasoning_title">مستوى التفكير · %1$s</string>
-    <string name="model_reasoning_value">مستوى التفكير: %1$s</string>
     <string name="model_reasoning_note">قد يساعد رفع مستوى التفكير في المهام الصعبة، لكنه قد يستغرق وقتاً أطول ويستخدم رموزاً أكثر. يتيح الخيار الافتراضي لموفر الخدمة تحديد المستوى.</string>
     <string name="model_reasoning_unknown">لم يحدد موفر الخدمة المستويات المتاحة. قد يؤدي اختيار مستوى غير مدعوم إلى فشل المهام؛ اختر «افتراضي» إذا حدث ذلك.</string>
     <string name="model_reasoning_unavailable">لم يعد موفر الخدمة يعرض المستوى المحفوظ. اختر «افتراضي» أو مستوى آخر.</string>
@@ -162,4 +161,5 @@
     <string name="desk_report_failed">لم تنجح: %1$s</string>
     <string name="desk_report_cancelled">أُلغيت</string>
     <string name="desk_task_not_started">لم تبدأ المهمة. افتح Mika وحاول مرة أخرى.</string>
+    <string name="sheet_no_matches">لا توجد نتائج مطابقة</string>
 </resources>

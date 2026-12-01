@@ -1,7 +1,9 @@
 package com.wangzan101.mika.task
 
 import com.wangzan101.mika.core.trigger.ConditionNotify
+import com.wangzan101.mika.core.trigger.ExecutionWindow
 import com.wangzan101.mika.core.trigger.MemoryTriggerStore
+import com.wangzan101.mika.core.trigger.normalizedCallNumber
 import com.wangzan101.mika.core.trigger.TriggerDefinition
 import com.wangzan101.mika.core.trigger.TriggerSnapshot
 import com.wangzan101.mika.core.trigger.TriggerSource
@@ -9,10 +11,9 @@ import com.wangzan101.mika.core.trigger.TriggerStore
 import com.wangzan101.mika.core.trigger.TriggerWindow
 import com.wangzan101.mika.core.trigger.TriggerWindowState
 import com.wangzan101.mika.core.trigger.normalizedCalendarTimes
+import com.wangzan101.mika.core.trigger.isValidExecutionWindow
+import com.wangzan101.mika.core.workspace.AtomicFiles
 import java.io.File
-import java.io.FileOutputStream
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -30,6 +31,9 @@ private data class ConditionPlanState(
     val lastFiredAtMs: Long? = null,
     val calendarTimes: List<String> = emptyList(),
     val source: TriggerSource = TriggerSource.Model,
+    val executionWindowZone: String? = null,
+    val executionWindows: List<ExecutionWindow> = emptyList(),
+    val preauthorizedCallNumber: String? = null,
 )
 
 @Serializable
@@ -55,6 +59,7 @@ private fun ByteArray.sha256(): String =
 
 private fun TriggerDefinition.conditionState() = ConditionPlanState(
     notifyWhen, cooldownMs, lastValue, baselineValue, baselineAtMs, lastFiredAtMs, calendarTimes, source,
+    executionWindowZone, executionWindows, preauthorizedCallNumber,
 )
 
 private fun TriggerSnapshot.conditionStates(): Map<String, ConditionPlanState> =
@@ -70,6 +75,9 @@ private fun TriggerDefinition.legacy() = copy(
     lastFiredAtMs = null,
     calendarTimes = emptyList(),
     source = TriggerSource.Model,
+    executionWindowZone = null,
+    executionWindows = emptyList(),
+    preauthorizedCallNumber = null,
 )
 
 private fun TriggerDefinition.withConditionState(state: ConditionPlanState?): TriggerDefinition {
@@ -77,7 +85,18 @@ private fun TriggerDefinition.withConditionState(state: ConditionPlanState?): Tr
     // 旧版改过首个钟点、或扩展列表损坏时，沿用主文件，不让 sidecar 破坏整份计划。
     val times = state.calendarTimes.takeIf { it.firstOrNull() == calendarTime &&
         runCatching { normalizedCalendarTimes(it) == it }.getOrDefault(false) }.orEmpty()
-    val plan = copy(source = state.source, calendarTimes = times)
+    val executionZone = state.executionWindowZone.takeIf { zone ->
+        state.executionWindows.isNotEmpty() && state.executionWindows.all(::isValidExecutionWindow) &&
+            runCatching { java.time.ZoneId.of(zone) }.isSuccess
+    }
+    val plan = copy(
+        source = state.source,
+        calendarTimes = times,
+        executionWindowZone = executionZone,
+        executionWindows = if (executionZone == null) emptyList() else state.executionWindows,
+        // 只认规范写法;读到别的(手改、损坏)就当没授权,到时照常要确认
+        preauthorizedCallNumber = state.preauthorizedCallNumber?.let(::normalizedCallNumber),
+    )
     if (conditionGoal == null) return plan
     return plan.copy(
         notifyWhen = state.notifyWhen,
@@ -125,7 +144,7 @@ class FileTriggerStore(
             bytes = file.readBytes()
             snapshot = Json.decodeFromString<TriggerSnapshot>(bytes.toString(Charsets.UTF_8))
         } catch (_: Exception) {
-            file.copyTo(File(file.parentFile, file.name + ".corrupt"), overwrite = true)
+            AtomicFiles.quarantine(file, AtomicFiles.Quarantine.CopyCorrupt)
             return empty
         }
         val hash = bytes.sha256()
@@ -140,7 +159,7 @@ class FileTriggerStore(
         return runCatching {
             CONDITION_JSON.decodeFromString<ConditionPlanSnapshot>(conditionFile.readText())
         }.getOrElse {
-            conditionFile.copyTo(File(conditionFile.parentFile, conditionFile.name + ".corrupt"), overwrite = true)
+            AtomicFiles.quarantine(conditionFile, AtomicFiles.Quarantine.CopyCorrupt)
             ConditionPlanSnapshot()
         }
     }
@@ -167,8 +186,6 @@ class FileTriggerStore(
 
     private fun writeAtomic(target: File, bytes: ByteArray) {
         target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, target.name + ".tmp")
-        FileOutputStream(temp).use { out -> out.write(bytes); out.fd.sync() }
-        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        AtomicFiles.write(target, bytes, durable = true, move = AtomicFiles.Move.Atomic)
     }
 }

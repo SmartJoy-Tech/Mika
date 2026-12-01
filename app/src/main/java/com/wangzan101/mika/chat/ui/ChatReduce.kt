@@ -8,6 +8,7 @@ import com.wangzan101.mika.task.ConfirmationNotifier
 import com.wangzan101.mika.core.agent.AttachmentLines
 import com.wangzan101.mika.core.agent.Conversation
 import com.wangzan101.mika.core.agent.RunProgress
+import com.wangzan101.mika.core.agent.StopSummary
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.task.TaskGate
 import com.wangzan101.mika.core.agent.Turn
@@ -59,11 +60,14 @@ internal object ChatReduce {
             ConfirmationCopy.title(s.request), ConfirmationCopy.detail(s.request, appLabel(s.request.app)),
             ConfirmationNotifier.requestKey(s),
         )
-        is TaskState.Held -> if (s.reason == TaskGate.LOCKED || s.reason.queued) null else ExchangeStatus.Paused(s.reason.why, s.reason.resumable)
+        is TaskState.Held -> if (s.reason == TaskGate.LOCKED || s.reason.queued || s.reason.waitingSeat) null else ExchangeStatus.Paused(s.reason.why, s.reason.resumable)
         else -> null
     }
 
-    internal fun state(ex: Exchange, s: TaskState, appLabel: (String) -> String): Exchange = when (s) {
+    internal fun state(ex: Exchange, s: TaskState, appLabel: (String) -> String): Exchange =
+        stateOf(ex, s, appLabel).let { if (s is TaskState.Held && s.reason.waitingSeat) it else it.copy(seatHolder = null) }
+
+    private fun stateOf(ex: Exchange, s: TaskState, appLabel: (String) -> String): Exchange = when (s) {
         TaskState.Idle -> ex
         is TaskState.Running -> {
             val goals = (s.progress as? RunProgress.Task)?.goals
@@ -78,8 +82,11 @@ internal object ChatReduce {
                 notes = if (s.step > 0 && said != null) ex.notes + (s.step to said) else ex.notes,
             )
         }
-        // 等能力的前置条件:锁屏时自动继续;排队等开始;其余能点继续的才给继续
-        is TaskState.Held -> ex.copy(
+        // 等手机座位:仍在干活,那一行写在等谁
+        is TaskState.Held -> if (s.reason.waitingSeat) {
+            ex.copy(status = ExchangeStatus.Working, waitingForModel = false, draft = null, line = s.reason.why, seatHolder = s.reason.ref)
+        } else ex.copy(
+            // 等能力的前置条件:锁屏时自动继续;排队等开始;其余能点继续的才给继续
             status = when {
                 s.reason == TaskGate.LOCKED -> ExchangeStatus.WaitingUnlock
                 s.reason.queued -> ExchangeStatus.Queued(s.reason.why)
@@ -167,12 +174,9 @@ internal object ChatReduce {
             "unverified" -> answerParts(t.outcome).let { (a, e) -> ExchangeStatus.Done(a, e, verified = false, note = t.note, unconfirmed = t.unconfirmed) }
             "cancelled" -> {
                 val rawSummary = Conversation.stopSummary(t)
-                val summary = if (rawSummary != null && uiLocale().language != "zh") {
-                    rawSummary
-                        .replace("已经停下。停止前:", "Stopped. Before stopping:")
-                        .replace("已经停下,停止前做了这些:", "Stopped. Actions before stop:")
-                        .replace("已经停下,还没开始操作。", "Stopped before starting any actions.")
-                } else rawSummary
+                val summary = rawSummary?.let {
+                    StopSummary.localizeCancelledHeader(it, uiLocale().toLanguageTag())
+                }
                 ExchangeStatus.Cancelled(summary)
             }
             else -> ExchangeStatus.Failed(t.outcome)
@@ -181,6 +185,7 @@ internal object ChatReduce {
             memoryNotes = t.memoryNotes, usedMemory = t.usedMemory, skillNotes = t.skillNotes,
             audios = t.audios,
             photos = t.photos,
+            videos = t.videos,
             keptPage = t.keptPage, keptPageClosed = t.keptPageClosed, atMs = t.atMs,
             steers = t.steers.mapIndexed { i, text ->
                 SteerNote("turn-$i", text, SteerState.Joined, t.interruptedReplies.getOrNull(i)?.takeIf(String::isNotEmpty),

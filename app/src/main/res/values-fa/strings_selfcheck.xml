@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">بررسی سازگاری</string>
-    <string name="selfcheck_row_sub">ببینید چه قابلیت‌هایی در این گوشی کار می‌کنند و نتیجه را گزارش کنید</string>
     <string name="selfcheck_intro">حدود یک دقیقه طول می‌کشد. به برنامه‌های دیگر شما دست نمی‌زند، تنظیمات را تغییر نمی‌دهد و از شبکه استفاده نمی‌کند. لطفاً هنگام اجرا در همین صفحه بمانید.</string>
     <string name="selfcheck_start">شروع</string>
     <string name="selfcheck_again">اجرای دوباره</string>
@@ -50,6 +49,7 @@
     <string name="selfcheck_advice_battery">مصرف باتری محدود شده است، بنابراین ممکن است میکا در پس‌زمینه متوقف شود. می‌توانید این محدودیت را در بخش بازیابی و تعمیر بردارید.</string>
     <string name="selfcheck_advice_setup">برنامهٔ کمکی داخلی در حال اجرا نیست. راه‌اندازی را در تنظیمات › کنترل گوشی کامل کنید و این بررسی را دوباره اجرا کنید.</string>
     <string name="selfcheck_advice_display">ساخت صفحهٔ مجازی میکا ممکن نشد. برنامهٔ کمکی را دوباره متصل کنید و تلاش کنید؛ اگر مشکل ادامه دارد آن را گزارش کنید.</string>
+    <string name="selfcheck_advice_root_helper">برنامهٔ کمکی میکا با دسترسی root اجرا می‌شود و اندروید اجازه نمی‌دهد root صفحهٔ مجازی بسازد. Shizuku را به‌جای root با اشکال‌زدایی بی‌سیم راه‌اندازی کنید، یا در میکا «انتقال Shell» را روی «اشکال‌زدایی بی‌سیم» بگذارید.</string>
     <string name="selfcheck_advice_focus">صفحهٔ مجازی میکا تمرکز ورودی مستقل ندارد، بنابراین ممکن است هنگام کار میکا تمرکز ورودی صفحهٔ شما برای لحظه‌ای از بین برود. سایر قابلیت‌ها همچنان کار می‌کنند.</string>
     <string name="selfcheck_advice_launch">صفحه‌ای در صفحهٔ مجازی میکا باز نشد. لطفاً این مورد را گزارش کنید.</string>
     <string name="selfcheck_advice_on_main">تنظیمات سیستم به‌جای صفحهٔ مجازی میکا روی صفحهٔ شما باز شد. لطفاً این مورد را گزارش کنید.</string>

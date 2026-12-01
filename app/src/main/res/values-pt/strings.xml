@@ -34,7 +34,6 @@
     <string name="ok_got_it">Entendi</string>
     <string name="cancel">Cancelar</string>
     <string name="model_reasoning_title">Nível de raciocínio · %1$s</string>
-    <string name="model_reasoning_value">Nível de raciocínio: %1$s</string>
     <string name="model_reasoning_note">Um nível mais alto pode ajudar em tarefas difíceis, mas pode demorar mais e gastar mais tokens. “Padrão” deixa o provedor decidir.</string>
     <string name="model_reasoning_unknown">Este provedor não informou os níveis disponíveis. Uma opção sem suporte pode fazer as tarefas falharem; escolha Padrão se isso acontecer.</string>
     <string name="model_reasoning_unavailable">O provedor não lista mais o nível salvo. Escolha Padrão ou outro nível.</string>
@@ -162,4 +161,5 @@
     <string name="desk_report_failed">Não deu certo: %1$s</string>
     <string name="desk_report_cancelled">Cancelada</string>
     <string name="desk_task_not_started">A tarefa não chegou a começar. Abra o Mika e tente de novo.</string>
+    <string name="sheet_no_matches">Nenhum resultado</string>
 </resources>

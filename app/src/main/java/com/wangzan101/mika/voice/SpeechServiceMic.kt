@@ -67,6 +67,8 @@ object SpeechServiceMic {
     /** 系统设的默认识别服务;没设、读不出来为 null。 */
     fun defaultService(context: Context): ComponentName? = try {
         Settings.Secure.getString(context.contentResolver, DEFAULT_SERVICE)?.takeIf { it.isNotBlank() }?.let(ComponentName::unflattenFromString)
+            // Mika 是默认数字助理时默认的是它自己的占位服务:这次实际用的是点名的别家,认不出来就不下结论
+            ?.takeIf { it.packageName != context.packageName }
     } catch (_: Exception) {
         null
     }

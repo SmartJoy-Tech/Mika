@@ -8,7 +8,6 @@
     <string name="voice_hub_services_sub">%1$d 個可用</string>
     <string name="voice_hub_footer">為每件事選一個來做。語音服務是這些選項的來源帳號。</string>
     <string name="voice_hub_setup">去設定</string>
-    <string name="voice_hub_ready">可用</string>
     <string name="voice_hub_off">已關閉</string>
     <string name="voice_hub_none">未選擇</string>
     <string name="voice_source_device">本機 · 免費</string>
@@ -31,6 +30,8 @@
     <string name="voice_settings_of">%1$s 設定</string>
     <string name="voice_voice">音色</string>
     <string name="voice_voice_default">預設</string>
+    <string name="voice_tts_engine">語音合成引擎</string>
+    <string name="voice_engine_default">系統預設</string>
     <string name="realtime_lead">和 Mika 對話，隨時可以打斷。AI 接打電話預設用同一個選擇，也可以單獨指定。</string>
     <string name="realtime_empty">還沒有語音通話模型</string>
     <string name="realtime_empty_note">從下面選一個，或接入支援通話的語音服務。</string>
@@ -49,7 +50,6 @@
     <string name="voice_services_footer">刪除聊天帳號前，會先告訴你影響哪些語音用途。</string>
     <string name="voice_add_advanced">進階</string>
     <string name="voice_add_custom">自訂</string>
-    <string name="voice_add_custom_sub">自己填模型 ID、協定和位址</string>
     <string name="voice_preset_compat">OpenAI 相容服務</string>
     <string name="voice_preset_compat_sub">語音輸入 · 朗讀 · 即時語音 · 位址 + 金鑰</string>
     <string name="voice_preset_selfhosted">自建辨識</string>
@@ -59,7 +59,6 @@
     <string name="voice_region_beijing">北京</string>
     <string name="voice_region_singapore">新加坡</string>
     <string name="voice_compat_lead">適用於支援 OpenAI 音訊 API 的服務。填上要用的模型，其他留空。</string>
-    <string name="voice_compat_models">模型</string>
     <string name="voice_compat_models_note">服務沒有提供的模型就留空。</string>
     <string name="voice_selfhosted_lead">在你自己網路裡的串流辨識伺服器。填位址即可，不需要帳號。</string>
     <string name="voice_field_api_key">API 金鑰</string>
@@ -77,9 +76,6 @@
     <string name="voice_use_for_realtime">用於語音通話</string>
     <string name="voice_result_in_use">使用中</string>
     <string name="voice_result_done">完成</string>
-    <string name="calls_who_speaks">用誰來說</string>
-    <string name="calls_what_to_say">電話裡說什麼</string>
-    <string name="calls_profile_summary">開場白、指示和通話時長</string>
     <string name="calls_voice_title">通話語音</string>
     <string name="calls_voice_shared_note">這個音色和聊天裡的語音通話共用。</string>
     <string name="calls_audio_title">手機通話音訊</string>
@@ -91,4 +87,10 @@
     <string name="calls_audio_checked">已確認</string>
     <string name="calls_audio_unchecked">未確認</string>
     <string name="voice_stt_footer">手機內建的辨識免費；線上的選項來自語音服務，選之前可以先說一句試試。</string>
+    <string name="voice_audition">試聽 %1$s</string>
+    <string name="voice_fallback_footer_stt">語音輸入被限流、服務過載或遲遲沒有回應時，Mika 會把同一段錄音依序交給下一個模型。只有說完再轉寫的模型能當備援。</string>
+    <string name="voice_fallback_footer_tts">朗讀被限流、服務過載或遲遲沒有回應時，Mika 會在開始播放前依序換下一個模型。備援用它自己的預設音色。</string>
+    <string name="voice_fallback_pick_title">%1$s的備援</string>
+    <string name="voice_fallback_none">還沒有別的模型能當備援</string>
+    <string name="voice_fallback_pick_option">%1$s · %2$s</string>
 </resources>

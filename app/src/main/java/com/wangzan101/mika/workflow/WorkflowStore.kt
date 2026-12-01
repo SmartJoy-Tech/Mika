@@ -1,5 +1,6 @@
 package com.wangzan101.mika.workflow
 
+import com.wangzan101.mika.core.workspace.AtomicFiles
 import com.wangzan101.mika.settings.KeyCipher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -7,9 +8,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.io.FileOutputStream
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 @Serializable data class WorkflowStep(val id: String = UUID.randomUUID().toString(), val title: String, val instruction: String)
@@ -30,7 +28,11 @@ import java.util.UUID
     val result: String get() = if (phase == WorkflowPhase.Completed) attempts.last().last().result else ""
 }
 @Serializable data class WorkflowData(val templates: List<WorkflowTemplate> = emptyList(), val runs: List<WorkflowRun> = emptyList())
-enum class WorkflowProblem { Invalid, Full, Changed, Busy, Read, Write, ResultTooLong }
+enum class WorkflowProblem {
+    Invalid, Full, Changed, Busy, Read, Write, ResultTooLong,
+    /** 用户暂停了 Mika:不开始、不继续,恢复后再操作。 */
+    Paused,
+}
 class WorkflowException(val problem: WorkflowProblem) : Exception(problem.name)
 data class WorkflowDispatch(val runId: String, val attemptId: String, val conversationId: String, val step: WorkflowStep, val input: String, val previous: String)
 
@@ -193,8 +195,7 @@ class WorkflowStore(private val file: File, private val cipher: KeyCipher, priva
         try {
             check(file.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
             val bytes = cipher.encrypt(json.encodeToString(data).toByteArray(Charsets.UTF_8))
-            FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
-            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            AtomicFiles.write(file, bytes, durable = true, temp = tmp)
         } catch (_: Exception) { throw WorkflowException(WorkflowProblem.Write) }
         finally { tmp.delete() }
     }

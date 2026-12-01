@@ -44,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +63,7 @@ import kotlinx.coroutines.sync.withLock
  * 服务商和模型与确认过的不一样时,什么都不发。
  *
  * 熄屏或锁屏时不读:看到锁着就记下时间并请系统解绑监听;解锁后请系统重绑,连上时把锁屏之后发出、还在通知栏里的补上。
+ * 请了重绑却没连上(系统自己没绑上监听,那个请求对它无效)时,让系统重新登记一次,见 [ListenerReconnect]。
  * 锁屏状态由 [ProactiveLockWatch] 看:广播只当「该重新看一眼」,状态每次从系统读;熄屏时不定时做任何事,不让手机为这个功能醒。
  * 所有处理都在一条串行的协程上做,系统回调只是把事情丢过去。
  */
@@ -167,6 +169,9 @@ class ProactiveRuntime(
     val learnDigestMonths = learn.digestMonths
 
     @Volatile private var service: NoticeListenerService? = null
+
+    /** 通知栏里现有的通知(phone_data_read kind=notifications 用);监听服务没连上时 null。 */
+    fun activeNotifications(): Array<StatusBarNotification>? = service?.let { runCatching { it.activeNotifications }.getOrNull() }
     private val connected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = connected.asStateFlow()
 
@@ -176,6 +181,8 @@ class ProactiveRuntime(
     /** 在跑(功能开着,且不在「完全退出」期间)时才有的看守:锁屏广播与状态收集。 */
     private var watching: Job? = null
     private var receiver: BroadcastReceiver? = null
+    /** 请过重绑之后等着看连上没有的那一下(见 [reconnectLater])。 */
+    private var reconnecting: Job? = null
 
     /** 总开关:入口在设置首页,每个版本都看得到、关得掉。 */
     private fun wanted(): Boolean = flags.proactive()
@@ -353,12 +360,6 @@ class ProactiveRuntime(
         else -> SourceTier.Mid
     }
 
-    /** 改一个 App 的来源档位。调成低是「不从它归纳」:它已收的事件、原文、句子一并去掉(在串行协程上做)。 */
-    fun setLearnTier(packageName: String, tier: SourceTier) {
-        storeTier(packageName, tier)
-        scope.launch { if (tier == SourceTier.Low) learn.forgetApps(setOf(packageName)) else learn.poke() }
-    }
-
     /** 记下档位(状态流先改,串行协程上的事后做:它们读的是改好的值)。 */
     private fun storeTier(packageName: String, tier: SourceTier) {
         val high = if (tier == SourceTier.High) _learnHigh.value + packageName else _learnHigh.value - packageName
@@ -494,6 +495,8 @@ class ProactiveRuntime(
     }
 
     private fun end() {
+        reconnecting?.cancel()
+        reconnecting = null
         watching?.cancel()
         watching = null
         lock.stop()
@@ -510,9 +513,31 @@ class ProactiveRuntime(
         for (a in actions) when (a) {
             is ProactiveLockPolicy.Action.PersistLockedAt -> prefs.lastLockedAtMs = a.atMs
             ProactiveLockPolicy.Action.Unbind -> unbind()
-            ProactiveLockPolicy.Action.Rebind -> runCatching { NotificationListenerService.requestRebind(component) }
-                .onFailure { Log.i(TAG, "rebind refused: ${it.javaClass.simpleName}") }
+            ProactiveLockPolicy.Action.Rebind -> {
+                runCatching { NotificationListenerService.requestRebind(component) }
+                    .onFailure { Log.i(TAG, "rebind refused: ${it.javaClass.simpleName}") }
+                reconnectLater()
+            }
             ProactiveLockPolicy.Action.CatchUp -> catchUp()
+        }
+    }
+
+    /**
+     * 请过重绑之后过一会儿再看:还是没连上,多半是系统自己没绑上(见 [ListenerReconnect]),那个请求对它无效,
+     * 换成先按组件名解绑、再重绑。每次请重绑只补这一次;再不行等下一次解锁或打开 Mika。
+     */
+    private fun reconnectLater() {
+        reconnecting?.cancel()
+        reconnecting = scope.launch {
+            delay(ListenerReconnect.WAIT_MS)
+            val step = ListenerReconnect.next(watching != null, readLocked(), connected.value, authorized(), Build.VERSION.SDK_INT)
+            // 第二个条件和 [ListenerReconnect.next] 里的是同一个,这里再写一遍只为让编译期的版本检查看得见
+            if (step != ListenerReconnect.Step.Reregister || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return@launch
+            runCatching {
+                NotificationListenerService.requestUnbind(component)
+                NotificationListenerService.requestRebind(component)
+            }.onSuccess { Log.i(TAG, "listener not bound after rebind, asked the system to register it again") }
+                .onFailure { Log.i(TAG, "re-register refused: ${it.javaClass.simpleName}") }
         }
     }
 

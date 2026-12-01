@@ -45,7 +45,7 @@ internal object OpenLink : PhoneTool {
         val action = a.str("action")?.trim()
         val pkg = a.str("package")?.trim()
         LinkPolicy.check(action, uri, pkg)?.let { return fail("invalid_link", it) }
-        if (action == null && (uri to pkg) !in ctx.allowedLinks) {
+        if (action == null && !ctx.linkListed(uri, pkg)) {
             return fail("invalid_link", Feedback["link_not_listed"])
         }
         // 换了页面,之前被拒的付款申报就不是这次的了

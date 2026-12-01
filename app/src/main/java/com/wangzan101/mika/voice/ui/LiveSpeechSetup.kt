@@ -1,6 +1,11 @@
 package com.wangzan101.mika.voice.ui
 
 import androidx.compose.foundation.clickable
+import com.wangzan101.mika.ui.components.ActionSheet
+import com.wangzan101.mika.ui.components.ListRow
+import com.wangzan101.mika.ui.components.RowValue
+import com.wangzan101.mika.ui.components.SheetAction
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +36,7 @@ import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.SegmentedControl
 import com.wangzan101.mika.ui.components.SelectChip
 import com.wangzan101.mika.ui.components.StatusPill
+import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
@@ -133,6 +139,29 @@ private fun LanguagePicker(selected: AsrLanguage, onSelect: (AsrLanguage) -> Uni
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
     ) {
         AsrLanguage.entries.forEach { l -> SelectChip(asrLanguageName(l), l == selected, { onSelect(l) }) }
+    }
+}
+
+/**
+ * 「识别语言」一行:点开单选,和设置里别的「只认几档」的项同一种做法。放在卡片里输入行的下面,
+ * 现在选的值和上面输入框里的字对齐(见 [PickRow])。
+ */
+@Composable
+internal fun AsrLanguageRow(selected: AsrLanguage, onSelect: (AsrLanguage) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    val title = tr(R.string.speech_asr_language)
+    ListRow(null, title, onClick = { picking = true }, modifier = Modifier.testTag("asr-language-row")) {
+        RowValue(asrLanguageName(selected))
+        RowChevron()
+    }
+    if (picking) {
+        ActionSheet(
+            title = title,
+            actions = AsrLanguage.entries.map { l ->
+                SheetAction(asrLanguageName(l), icon = if (l == selected) MikaIcons.Check else null) { onSelect(l) }
+            },
+            onDismiss = { picking = false },
+        )
     }
 }
 

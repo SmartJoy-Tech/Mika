@@ -8,6 +8,7 @@ import com.wangzan101.mika.cap.phone.a11y.AndroidScreen
 import com.wangzan101.mika.cap.phone.a11y.DeviceSupport
 import com.wangzan101.mika.core.eval.APP_CAPABILITIES
 import com.wangzan101.mika.core.eval.AppCapabilities
+import com.wangzan101.mika.core.eval.Checks
 import com.wangzan101.mika.core.eval.PROBE_ALLOWLIST
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.cap.phone.display.AgentDisplay
@@ -99,17 +100,41 @@ class EvalProbes(private val sh: (String) -> String, private val loggedIn: File)
                 require('\'' !in deepLink && '\n' !in deepLink) { "bad deep link" }
                 sh("am start --display ${display.displayId} -a android.intent.action.VIEW -d '$deepLink' -p $pkg")
             }
-            val want = text.replace(WS, "")
             val end = System.currentTimeMillis() + SCREEN_WAIT_MS
+            val opened = mutableSetOf<String>()
             while (true) {
-                val seen = screen.snapshot().elements.joinToString("") { it.name }.replace(WS, "")
-                if (want in seen) return true
+                val shot = screen.snapshot()
+                val names = shot.elements.map { it.name }
+                if (Checks.screenShows(names, text)) return true
+                // 列表里只显示了前一截:点进去看全文,看完退回列表,每一项至多点一次;总时限照样算
+                val cut = Checks.truncatedAt(names, text).map { shot.elements[it] }.firstOrNull { it.name !in opened }
+                if (cut != null && opened.size < MAX_OPENED && System.currentTimeMillis() <= end) {
+                    opened += cut.name
+                    if (screen.tapRef(cut.ref, shot.snapshotId) !is ActionResult.Ok) continue
+                    if (insideShows(screen, text)) return true
+                    // 只有真换了一页才退回;点了没反应时按返回会退出这个 App
+                    if (screen.snapshot().elements.map { it.name } != names) {
+                        screen.back()
+                        delay(800)
+                    }
+                    continue
+                }
                 if (System.currentTimeMillis() > end) return false
                 delay(500)
             }
         } finally {
             display.release()
         }
+    }
+
+    /** 点开以后的那一页 [INSIDE_WAIT_MS] 内出现了完整的 [text]。 */
+    private suspend fun insideShows(screen: AndroidScreen, text: String): Boolean {
+        val end = System.currentTimeMillis() + INSIDE_WAIT_MS
+        while (System.currentTimeMillis() < end) {
+            delay(500)
+            if (Checks.screenShows(screen.snapshot().elements.map { it.name }, text)) return true
+        }
+        return false
     }
 
     /**
@@ -156,5 +181,8 @@ class EvalProbes(private val sh: (String) -> String, private val loggedIn: File)
         val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
         val WS = Regex("\\s+")
         const val SCREEN_WAIT_MS = 10_000L
+        /** 列表里截断的项至多点开几个。 */
+        private const val MAX_OPENED = 3
+        private const val INSIDE_WAIT_MS = 5_000L
     }
 }

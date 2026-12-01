@@ -17,6 +17,7 @@
     <string name="stop_summarizing">Подводим итоги сделанного…</string>
     <string name="notifications_title">Уведомления</string>
     <string name="channel_progress">Ход задач</string>
+    <string name="channel_computer">Подключение к компьютеру</string>
     <string name="notif_normal">Обычные</string>
     <plurals name="notif_lowered">
         <item quantity="one">%1$d не всплывает</item>

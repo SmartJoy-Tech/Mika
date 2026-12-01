@@ -1,9 +1,12 @@
 package com.wangzan101.mika.task.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.i18n.trPlural
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -14,16 +17,15 @@ import com.wangzan101.mika.ui.components.MikaDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.wangzan101.mika.core.trigger.CONDITION_COOLDOWN
+import com.wangzan101.mika.core.run.PauseFlag
 import com.wangzan101.mika.core.trigger.CONDITION_NOT_MET
 import com.wangzan101.mika.core.trigger.CONDITION_PLAN_EDITED
 import com.wangzan101.mika.core.trigger.ConditionNotify
@@ -34,6 +36,7 @@ import com.wangzan101.mika.core.trigger.TriggerWindow
 import com.wangzan101.mika.core.trigger.TriggerWindowState
 import com.wangzan101.mika.core.trigger.canToggle
 import com.wangzan101.mika.core.trigger.toCopyPlanDraft
+import com.wangzan101.mika.core.trigger.upcoming
 import com.wangzan101.mika.task.ExactAlarmGuide
 import com.wangzan101.mika.task.TriggerRuntime
 import com.wangzan101.mika.ui.components.ActionSheet
@@ -59,6 +62,7 @@ import java.time.Instant
 import com.wangzan101.mika.i18n.uiLocale
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import com.wangzan101.mika.chat.ui.draft
 import com.wangzan101.mika.settings.ui.models.refresh
 
@@ -78,10 +82,14 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
     var viewingHistory by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var segment by rememberSaveable { mutableIntStateOf(0) }
+    val deviceAccess = remember(context) {
+        (context.applicationContext as? com.wangzan101.mika.MikaApp)?.deviceAccess?.settings
+    }
     // 从系统设置回来时重读:刚开了权限,提示就该消失
     var exact by remember { mutableStateOf(TriggerRuntime.canScheduleExactly(context)) }
     LifecycleResumeEffect(Unit) {
         exact = TriggerRuntime.canScheduleExactly(context)
+        snapshot = TriggerRuntime.snapshot(context)
         onPauseOrDispose {}
     }
     fun refresh() { snapshot = TriggerRuntime.snapshot(context) }
@@ -90,8 +98,18 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
             .onFailure { error = it.message ?: tr(R.string.op_failed) }
             .isSuccess
 
-    val (running, stopped) = snapshot.triggers.sortedBy { it.nextAtMs }.partition { it.enabled }
-    val shown = if (segment == 0) running else stopped
+    // 运行中:开着的。已完成:单次计划(没有间隔、没有日历时间)关着且时刻已过——到点跑完后调度器会把它关掉。
+    // 已停止:其余关着的,包括用户手动暂停、还没到点的单次计划(它还能再打开)。
+    val nowMs = System.currentTimeMillis()
+    val sorted = snapshot.triggers.sortedBy { it.nextAtMs }
+    val running = sorted.filter { it.enabled }
+    val completed = sorted.filter { !it.enabled && it.intervalMs == null && it.calendarTime == null && it.nextAtMs <= nowMs }
+    val stopped = sorted.filter { !it.enabled && it !in completed }
+    val shown = when (segment) {
+        0 -> running
+        2 -> completed
+        else -> stopped
+    }
 
     SubPage(
         tr(R.string.drawer_plans), onBack,
@@ -108,27 +126,42 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
             ) { MikaButton(tr(R.string.turn_on_go), { act { context.startActivity(TriggerRuntime.exactAlarmSettings(context)) } }, kind = ButtonKind.Primary, size = ButtonSize.Small) }
         }
         SegmentedControl(
-            listOf(tr(R.string.plans_running_n, running.size), tr(R.string.plans_stopped_n, stopped.size)), segment, { segment = it },
-            tags = listOf("plans-segment-running", "plans-segment-stopped"),
+            listOf(
+                tr(R.string.plans_running_n, running.size),
+                tr(R.string.plans_stopped_n, stopped.size),
+                tr(R.string.plans_completed_n, completed.size),
+            ),
+            segment, { segment = it },
+            tags = listOf("plans-segment-running", "plans-segment-stopped", "plans-segment-completed"),
         )
         error?.let { Text(it, Modifier.padding(top = 8.dp), style = MikaType.Caption, color = MikaTheme.colors.bad) }
         if (shown.isEmpty()) {
             GroupLabel("")
             EmptyNote(
-                if (snapshot.triggers.isEmpty()) tr(R.string.plans_empty)
-                else if (segment == 0) tr(R.string.plans_none_running) else tr(R.string.plans_none_stopped),
+                when {
+                    snapshot.triggers.isEmpty() -> tr(R.string.plans_empty)
+                    segment == 0 -> tr(R.string.plans_none_running)
+                    segment == 2 -> tr(R.string.plans_none_completed)
+                    else -> tr(R.string.plans_none_stopped)
+                },
             )
         } else {
             GroupLabel(trPlural(R.plurals.settings_count_tasks, shown.size))
             GroupCard {
                 shown.forEachIndexed { i, plan ->
                     val last = snapshot.windows.filter { it.triggerId == plan.id }.maxByOrNull { it.dueAtMs }
-                    PlanRow(plan, last, first = i == 0, canToggle = plan.canToggle(snapshot.windows),
+                    // Completed one-shots (segment == 2) shouldn't be re-enabled via toggle: their
+                    // nextAtMs is in the past, and enabling them would immediately misfire or be a
+                    // no-op. The user should use "Copy as new plan" to reschedule instead.
+                    val canToggleHere = segment != 2 && plan.canToggle(snapshot.windows)
+                    PlanRow(plan, last, first = i == 0, canToggle = canToggleHere,
                         onClick = { acting = plan }, onToggle = { on -> act { TriggerRuntime.setEnabled(context, plan.id, on) } })
                 }
             }
         }
         FooterNote(tr(R.string.plans_footer))
+        // 精确闹钟没开时顶上已有提示卡,这里只列电池和解锁
+        if (deviceAccess != null) ScreenOffSetupCard(deviceAccess, showAlarm = false)
     }
 
     acting?.let { plan ->
@@ -139,7 +172,11 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
                 SheetAction(tr(R.string.plans_run_history)) {
                     if (act()) viewingHistory = plan.id
                 },
-                SheetAction(tr(R.string.plans_run_now)) { act { TriggerRuntime.runNow(context, plan.id) } },
+                SheetAction(tr(R.string.plans_run_now)) {
+                    if (act { TriggerRuntime.runNow(context, plan.id) }) {
+                        Toast.makeText(context, tr(R.string.plans_started_toast), Toast.LENGTH_SHORT).show()
+                    }
+                },
                 SheetAction(tr(R.string.plans_edit_time)) { editing = plan },
                 SheetAction(tr(R.string.plans_copy)) { copying = plan },
                 SheetAction(tr(R.string.confirm_delete), destructive = true) { deleting = plan },
@@ -160,6 +197,7 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
             onSave = { plan ->
                 if (act { TriggerRuntime.schedule(context, plan) }) creating = null
             },
+            deviceAccess = deviceAccess,
         )
     }
 
@@ -176,6 +214,7 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
                 }
             },
             initialDraft = draft,
+            deviceAccess = deviceAccess,
         )
     }
 
@@ -187,6 +226,7 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
             onSave = { updated ->
                 if (act { TriggerRuntime.schedule(context, updated, replaceExisting = true) }) editing = null
             },
+            deviceAccess = deviceAccess,
         )
     }
     deleting?.let { plan ->
@@ -201,6 +241,7 @@ fun PlansScreen(context: Context, onBack: () -> Unit, onOpenConversation: (Strin
 @Composable
 private fun PlanRunHistoryDialog(snapshot: TriggerSnapshot, planId: String, onDismiss: () -> Unit) {
     val windows = remember(snapshot, planId) { snapshot.recentWindows(planId, 10) }
+    val is24Hour = systemUses24Hour()
     MikaDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.plans_run_history)) },
@@ -212,7 +253,7 @@ private fun PlanRunHistoryDialog(snapshot: TriggerSnapshot, planId: String, onDi
                     windows.forEachIndexed { index, window ->
                         ListRow(
                             icon = null,
-                            title = formatPlanTime(window.claimedAtMs),
+                            title = formatPlanTime(window.claimedAtMs, is24Hour),
                             subtitle = windowLabel(window),
                             first = index == 0,
                         )
@@ -245,23 +286,34 @@ private fun PlanRow(plan: TriggerDefinition, last: TriggerWindow?, first: Boolea
         plan.intervalMs != null -> trPlural(R.plurals.plans_every_minutes, (plan.intervalMs!! / 60_000).toInt())
         else -> tr(R.string.plans_once)
     }
-    val when_ = if (plan.enabled) tr(R.string.plans_next, repeat, formatPlanTime(plan.nextAtMs)) else "$repeat · $status"
+    val is24Hour = systemUses24Hour()
+    val nextMs = upcoming(plan, System.currentTimeMillis(), 1).firstOrNull() ?: plan.nextAtMs
+    val when_ = if (plan.enabled) tr(R.string.plans_next, repeat, formatPlanTime(nextMs, is24Hour)) else "$repeat · $status"
     val subtitle = plan.conditionGoal?.let {
         tr(if (plan.notifyWhen == ConditionNotify.EachTimeMet) R.string.plans_condition_each else R.string.plans_condition, it, when_)
     } ?: when_
     val sourceSubtitle = "${planSourceLabel(plan.source)} · $subtitle"
     val c = MikaTheme.colors
-    val delivered = last?.state == TriggerWindowState.Delivered
+    val detailColor = when {
+        last?.state == TriggerWindowState.Delivered -> c.ok
+        !plan.enabled && last?.state == TriggerWindowState.Failed -> c.bad
+        !plan.enabled && last?.state == TriggerWindowState.Unknown -> c.warn
+        else -> c.ink3
+    }
     ListRow(
         null, plan.reminderText ?: plan.goal, sourceSubtitle, first = first,
-        detail = last?.let { lastResult(plan, it) } ?: tr(R.string.plans_never_run),
-        detailColor = if (delivered) c.ok else c.ink3,
+        detail = last?.let { lastResult(plan, it, is24Hour) } ?: tr(R.string.plans_never_run),
+        detailColor = detailColor,
         onClick = onClick,
     ) { MikaSwitch(plan.enabled, onToggle, enabled = canToggle) }
 }
 
-private val PLAN_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-private fun formatPlanTime(ms: Long): String = PLAN_TIME.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+/** 列表里的时间:日期用界面语言的中等格式,钟点跟系统的 12/24 小时制。 */
+internal fun formatPlanTime(ms: Long, use24Hour: Boolean): String {
+    val zdt = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+    val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(uiLocale()).format(zdt)
+    return "$date ${PlanTimeFormat.formatTime(zdt.toLocalTime(), use24Hour, uiLocale())}"
+}
 
 /** 计划是谁建的,列表里标出来源好追溯。 */
 private fun planSourceLabel(source: TriggerSource): String = when (source) {
@@ -270,10 +322,10 @@ private fun planSourceLabel(source: TriggerSource): String = when (source) {
     TriggerSource.External -> tr(R.string.plans_source_external)
 }
 /** 上次结果:时间、结果;那次检查记下了值时一起显示(检查失败、结果未知的那一次没有值,不拿更早的充数)。 */
-private fun lastResult(plan: TriggerDefinition, w: TriggerWindow): String {
+private fun lastResult(plan: TriggerDefinition, w: TriggerWindow, use24Hour: Boolean): String {
     val value = plan.lastValue?.takeIf { w.state in setOf(TriggerWindowState.Skipped, TriggerWindowState.ActionDispatched, TriggerWindowState.Delivered) }
-    return if (value != null) tr(R.string.plans_last_value, formatPlanTime(w.dueAtMs), windowLabel(w), value)
-    else tr(R.string.plans_last, formatPlanTime(w.dueAtMs), windowLabel(w))
+    return if (value != null) tr(R.string.plans_last_value, formatPlanTime(w.dueAtMs, use24Hour), windowLabel(w), value)
+    else tr(R.string.plans_last, formatPlanTime(w.dueAtMs, use24Hour), windowLabel(w))
 }
 
 private fun windowLabel(w: TriggerWindow): String = when (w.state) {
@@ -282,6 +334,7 @@ private fun windowLabel(w: TriggerWindow): String = when (w.state) {
         CONDITION_NOT_MET -> tr(R.string.plans_not_met)
         CONDITION_COOLDOWN -> tr(R.string.plans_cooldown)
         CONDITION_PLAN_EDITED -> tr(R.string.trace_cancelled)
+        PauseFlag.REASON -> tr(R.string.plans_skipped_paused)
         else -> tr(R.string.plans_unchanged)
     }
     TriggerWindowState.Failed -> tr(R.string.step_failed)

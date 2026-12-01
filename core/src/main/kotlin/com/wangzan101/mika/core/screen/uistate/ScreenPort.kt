@@ -133,6 +133,26 @@ data class OpenedElsewhere(
 /** 从当前任务的虚拟屏收到的界面事件；通知事件可以来自整台设备。 */
 data class ScreenEvent(val type: String, val packageName: String?, val text: String?)
 
+/** 开屏「跳过」的定向查找结果(见 [ScreenPort.skipScan]):最上面 App 窗口的包、按文字 / 控件 id 命中的少数控件;[width]/[height] 是屏幕像素。 */
+data class SkipScan(val packageName: String?, val nodes: List<SkipNode>, val width: Int, val height: Int)
+
+/** 一个命中的控件:[bounds] 0–999,[centerX]/[centerY] 像素;[key] 交回 [ScreenPort.clickSkip]。 */
+data class SkipNode(val key: Int, val text: String, val id: String?, val bounds: List<Int>, val centerX: Int, val centerY: Int)
+
+/**
+ * 记住每个 App 点掉过的开屏「跳过」按钮的控件 id(完整的 `包名:id/名字`),下次打开先按它查,一次就命中。
+ * 只是程序用的小表,不进 App 知识和提示词;最近点中的排前面。
+ */
+interface SplashMemory {
+    fun ids(pkg: String): List<String>
+    fun remember(pkg: String, id: String)
+
+    object None : SplashMemory {
+        override fun ids(pkg: String) = emptyList<String>()
+        override fun remember(pkg: String, id: String) {}
+    }
+}
+
 /** 本机 OCR 从当前屏幕图像读出的文字行，边界采用与无障碍元素相同的 0–999 坐标；[confidence] 是识别给的 0–1 置信度，没有为 null。 */
 data class VisibleTextLine(val text: String, val bounds: List<Int>, val confidence: Float? = null)
 
@@ -285,6 +305,15 @@ interface ScreenPort {
      */
     suspend fun shareImage(packageName: String, path: String, text: String?): ActionResult = ActionResult.Failed("unsupported")
 
+    /** 这个端口能不能分享视频;不能时手机工具不提供 phone_share_video。 */
+    val canShareVideo: Boolean get() = false
+
+    /**
+     * 把工作区里的一段视频分享给 [packageName](ACTION_SEND + EXTRA_STREAM,content URI 允许对方读取),在 Agent 的屏上打开分享页;
+     * 只打开,不发出。这个 App 没有收视频分享的页面时失败 cannot_share;不支持的端口返回 unsupported。
+     */
+    suspend fun shareVideo(packageName: String, path: String, text: String?): ActionResult = ActionResult.Failed("unsupported")
+
     /**
      * 经安卓标准接口做一个系统动作(见 [SystemAction]):先查有没有 App 接,没有报 not_supported;有就在 Agent 的屏上交给它
      * (第一次用时建屏,用户正在主屏用那个 App 时不打开)。不支持的端口返回 unsupported。
@@ -332,11 +361,39 @@ interface ScreenPort {
      */
     val afterTask: AfterTaskMarks? get() = null
 
+    /** 把用户主屏上正开着的 App 接到 Agent 的屏上接着做;不支持的端口报 unsupported。 */
+    suspend fun takeUserApp(): ActionResult = ActionResult.Failed("unsupported")
+
+    /** 把 Agent 屏上正在用的 App 挪到用户主屏的最上面(交还给用户)。 */
+    suspend fun presentToUser(): ActionResult = ActionResult.Failed("unsupported")
+
     /** 屏幕诊断;端口不支持时为 null,由调用方按元素列表粗判。 */
     suspend fun checkScreen(): ScreenCheck? = null
 
     /** 当前页面是否受系统防截屏保护。 */
     suspend fun isProtected(): Boolean = false
+
+    /**
+     * 开屏广告的定向查找:让系统在 App 进程里按「跳过 / skip」等字和常见广告控件 id 找,只传回命中的几个,不读整棵树(大页面也快)。
+     * [thorough] 为 false 时只查最常见的字(每查一样都要 App 答一次,刚启动时它正忙)。
+     * [ids] 是记住的按钮 id(见 [SplashMemory]),每轮最先查,命中了这轮就不再查字。不支持的端口为 null。
+     */
+    suspend fun skipScan(thorough: Boolean = true, ids: List<String> = emptyList()): SkipScan? = null
+
+    /** 这台手机上记住的各 App 跳过按钮;不支持的端口什么都不记。 */
+    val splashMemory: SplashMemory get() = SplashMemory.None
+
+    /** 最上面 App 窗口里有字或可点的控件数,数到 [cap] 就停:分「开屏页 / 正常页」用。大页面要逐个取节点,慢(秒级),别放在要快的路径上。 */
+    suspend fun pageContent(cap: Int): Int? = null
+
+    /** 点 [skipScan] 最近一次给出的 [key]:对控件(或可点的上层)发无障碍点击,不行再在中心做手势。 */
+    suspend fun clickSkip(key: Int): Boolean = false
+
+    /** 在 ([x],[y]) 快点一下,不等效果核对(跳过按钮第二次点用,要快);默认走 [tapXY]。 */
+    suspend fun tapSkip(x: Int, y: Int): Boolean = tapXY(x, y) is ActionResult.Ok
+
+    /** 这块屏上界面变了(内容、页面、窗口)的信号,只是个提醒,不带内容;不支持的端口没有信号。 */
+    fun uiChanges(): kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
 
     /** 此刻画面缩成的亮度格子(判动作效果用,见 [FrameGrid.sample]);没有画面、端口不支持时为 null。要便宜:不编码图片。 */
     suspend fun frameGrid(): FrameGrid? = null

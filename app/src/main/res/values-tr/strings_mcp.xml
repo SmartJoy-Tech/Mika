@@ -31,7 +31,6 @@
     <string name="mcp_last_request">Son istek %1$s</string>
     <string name="mcp_advanced">Gelişmiş ayarlar</string>
     <string name="mcp_advanced_hide">Gelişmiş ayarları gizle</string>
-    <string name="mcp_advanced_sub">Erişim anahtarları, belirteçler ve uzaktan uyandırma</string>
     <string name="mcp_port_detail">Port %1$d. USB erişimi telefon yeniden başladığında kapanır.</string>
     <string name="mcp_port_title">Dinleme portu</string>
     <string name="mcp_port_dialog_sub">Varsayılan port bu telefondaki başka bir hizmet tarafından alındığında değiştirin. Anında geçerli olur; bilgisayar yeni porta yeniden bağlanır.</string>
@@ -71,6 +70,19 @@
     <string name="mcp_cli_connection_check">connect, bağlantıyı doğrular. Başarılı bir istek yukarıdaki saati günceller.</string>
     <string name="mcp_history_title">Bilgisayarların geçmişi görüntülemesine izin ver</string>
     <string name="mcp_history_detail">Bağlı bilgisayarlar, redakte edilmiş model istekleri ve yanıtları dahil tüm konuşmaları, çalıştırma kayıtlarını ve kaydedilen Trace gövdelerini okuyabilir. USB ve özel ağ bağlantıları için geçerlidir.</string>
+    <string name="mcp_notif_setting_title">Bilgisayar bağlantısı bildirimi</string>
+    <string name="mcp_notif_setting_detail">Yalnızca bu bildirime ait Android ayarını açar. Orada gizleyin veya daraltın; bilgisayar bağlantısı ve diğer bildirimler çalışmaya devam eder.</string>
     <string name="progress_calling_mcp">MCP üzerinden %1$s çağrılıyor…</string>
     <string name="progress_called_mcp">MCP üzerinden %1$s çağrıldı</string>
+    <string name="mcp_task_log_title">Uzak görev kaydı</string>
+    <string name="mcp_task_log_sub">Bilgisayarların bu telefonda başlattığı görevler: ne zaman, nasıl ve ne</string>
+    <string name="mcp_task_log_empty">Henüz hiçbir bilgisayar görev başlatmadı</string>
+    <string name="mcp_task_log_foot">Yalnızca son %1$d kayıt tutulur. Kayıt hiçbir görevi engellemez.</string>
+    <string name="mcp_task_log_clear">Kaydı temizle</string>
+    <string name="mcp_task_log_clear_confirm">Bu telefondaki tüm uzak görev kaydı silinsin mi? Çalıştırma kayıtları etkilenmez.</string>
+    <string name="mcp_task_log_open_run">Çalıştırmayı görüntüle</string>
+    <string name="mcp_task_log_close">Kapat</string>
+    <string name="mcp_task_log_via_usb">USB</string>
+    <string name="mcp_task_log_via_network">Wi-Fi / VPN</string>
+    <string name="mcp_task_log_via_relay">Uzak ağ geçidi</string>
 </resources>

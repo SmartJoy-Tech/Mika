@@ -31,7 +31,6 @@
     <string name="mcp_last_request">Última solicitud %1$s</string>
     <string name="mcp_advanced">Ajustes avanzados</string>
     <string name="mcp_advanced_hide">Ocultar ajustes avanzados</string>
-    <string name="mcp_advanced_sub">Interruptores de acceso, tokens y activación remota</string>
     <string name="mcp_port_detail">Puerto %1$d. El acceso por USB se desactiva al reiniciar el teléfono.</string>
     <string name="mcp_port_title">Puerto de escucha</string>
     <string name="mcp_port_dialog_sub">Cámbialo cuando otra parte use el puerto predeterminado en este teléfono. Se aplica al momento; el equipo se reconecta por el nuevo puerto.</string>
@@ -43,7 +42,7 @@
     <string name="mcp_cli_install">1. Prepara tu ordenador</string>
     <string name="mcp_cli_install_sub">Envía la guía de instalación a la IA de tu ordenador, o síguela tú mismo en el ordenador.</string>
     <string name="mcp_copy_install">Copiar guía de instalación</string>
-    <string name="mcp_cli_install_prompt">Follow https://github.com/wangzan101/Mika/blob/main/docs/agent-quickstart.en.md to install Mika CLI or the Skill for this agent. Use the connection method selected on the phone: USB uses authorized ADB; Wi-Fi/private VPN uses the HTTP address and a private token file. Run connect to verify the connection. With only the Skill, use its bundled script. Do not submit phone tasks or print tokens in the conversation.</string>
+    <string name="mcp_cli_install_prompt">Sigue https://github.com/wangzan101/Mika/blob/main/docs/agent-quickstart.en.md para instalar Mika CLI o la Skill para este agente. Usa el método de conexión elegido en el teléfono: USB usa ADB autorizado; Wi-Fi/VPN privada usa la dirección HTTP y un archivo de token privado. Ejecuta connect para verificar la conexión. Si solo tienes la Skill, usa su script incluido. No envíes tareas al teléfono ni muestres tokens en la conversación.</string>
     <string name="mcp_cli_connect">2. Conecta el teléfono</string>
     <string name="mcp_cli_connect_sub">Ejecútalo en tu ordenador por USB o con la depuración inalámbrica vinculada. connect verifica la conexión. Si solo tienes la Skill, pide al agente que ejecute su cliente incluido.</string>
     <string name="mcp_copy_command">Copiar comando</string>
@@ -56,7 +55,7 @@
     <string name="mcp_usb_client">3. Configura tu cliente MCP</string>
     <string name="mcp_usb_client_sub">El comando de inicio muestra en el ordenador la dirección y el token. Añádelos a tu cliente y comprueba que la hora de la solicitud de arriba se actualiza.</string>
     <string name="mcp_copy_instructions">Copiar instrucciones de configuración</string>
-    <string name="mcp_usb_client_instructions">Add a Streamable HTTP MCP server at http://127.0.0.1:%1$d/mcp on this computer. Set the Authorization header to Bearer followed by the token printed by the Mika start command. Do not print the token in the conversation. Connect or refresh the tool list and check that the request time on the phone updates. Guide: https://github.com/wangzan101/Mika/blob/main/docs/mcp.en.md</string>
+    <string name="mcp_usb_client_instructions">Añade un servidor MCP Streamable HTTP en http://127.0.0.1:%1$d/mcp en este ordenador. Configura el encabezado Authorization como Bearer seguido del token que muestra el comando de inicio de Mika. No muestres el token en la conversación. Conecta o actualiza la lista de herramientas y comprueba que la hora de la solicitud del teléfono se actualiza. Guía: https://github.com/wangzan101/Mika/blob/main/docs/mcp.en.md</string>
     <string name="mcp_network_enable">Permitir esta conexión de red</string>
     <string name="mcp_network_enable_action">Activar el acceso por red</string>
     <string name="mcp_network_address_step">1. Elige una dirección accesible</string>
@@ -71,6 +70,19 @@
     <string name="mcp_cli_connection_check">connect verifica la conexión. Una solicitud correcta actualiza la hora de arriba.</string>
     <string name="mcp_history_title">Permitir que los equipos vean el historial</string>
     <string name="mcp_history_detail">Los equipos conectados pueden leer todas las conversaciones, los registros de ejecución y el contenido de los Trace grabados, incluidas las solicitudes y respuestas del modelo con los datos sensibles ocultos. Se aplica a USB y a las conexiones por redes privadas.</string>
+    <string name="mcp_notif_setting_title">Notificación de conexión con el ordenador</string>
+    <string name="mcp_notif_setting_detail">Abre el interruptor de Android solo para esta notificación. Ocúltala o contráela allí; la conexión con el ordenador y las demás notificaciones siguen funcionando.</string>
     <string name="progress_calling_mcp">Llamando a %1$s mediante MCP…</string>
     <string name="progress_called_mcp">%1$s llamado mediante MCP</string>
+    <string name="mcp_task_log_title">Registro de tareas remotas</string>
+    <string name="mcp_task_log_sub">Tareas que los ordenadores iniciaron en este teléfono: cuándo, cómo y qué</string>
+    <string name="mcp_task_log_empty">Ningún ordenador ha iniciado una tarea todavía</string>
+    <string name="mcp_task_log_foot">Solo se guardan las %1$d más recientes. El registro nunca bloquea una tarea.</string>
+    <string name="mcp_task_log_clear">Borrar registro</string>
+    <string name="mcp_task_log_clear_confirm">¿Borrar todo el registro de tareas remotas de este teléfono? Los registros de ejecución no se ven afectados.</string>
+    <string name="mcp_task_log_open_run">Ver ejecución</string>
+    <string name="mcp_task_log_close">Cerrar</string>
+    <string name="mcp_task_log_via_usb">USB</string>
+    <string name="mcp_task_log_via_network">Wi-Fi / VPN</string>
+    <string name="mcp_task_log_via_relay">Pasarela remota</string>
 </resources>

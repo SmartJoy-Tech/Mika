@@ -15,6 +15,7 @@
     <string name="stop_summarizing">Wrapping up what was done…</string>
     <string name="notifications_title">Notifications</string>
     <string name="channel_progress">Task progress</string>
+    <string name="channel_computer">Computer connection</string>
     <string name="notif_normal">Normal</string>
     <plurals name="notif_lowered">
         <item quantity="one">%1$d won’t pop up</item>

@@ -32,7 +32,6 @@
     <string name="memory_tasks">記住辦過的任務</string>
     <string name="memory_tasks_sub">每次任務結束記一條摘要，下次同類任務能查到</string>
     <string name="memory_tasks_title">辦過的任務</string>
-    <string name="memory_clear_sub">刪掉所有記憶和學到的技能</string>
     <string name="edit_it">改一改</string>
     <string name="unpin">取消置頂</string>
     <string name="pin">置頂</string>
@@ -86,8 +85,8 @@
     <string name="skills_changed_lines">改了這幾行:</string>
     <string name="skills_get">獲取技能</string>
     <string name="skills_share">分享技能</string>
+    <string name="skills_edit_full">編輯全文</string>
     <string name="skills_import">匯入技能</string>
-    <string name="skills_import_sub">貼上別人分享的技能全文</string>
     <string name="skills_import_hint">會先放進「待確認」，你看過、收下後才會用。</string>
     <string name="skills_import_confirm">匯入</string>
     <string name="skill_imported">已匯入，到「待確認」裡看看再收下。</string>
@@ -95,7 +94,6 @@
     <string name="skill_builtin_name">和內建技能重名了，改個名字再試。</string>
     <string name="skill_draft_pending">已經有一份同名草稿在等你確認，先處理那份。</string>
     <string name="market_title">技能市場</string>
-    <string name="market_sub">瀏覽 GitHub 上分享的技能</string>
     <string name="market_source">技能來源</string>
     <string name="market_add">加入待確認</string>
     <string name="market_network_error">下載失敗，請檢查儲存庫名稱和網路後重試。</string>

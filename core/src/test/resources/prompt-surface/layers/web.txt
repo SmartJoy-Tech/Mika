@@ -380,7 +380,7 @@ Mika has its own built-in browser, in which you can get things done on websites.
 - Downloaded files are saved under /workspace/downloads/ in the workspace. Say a file is downloaded only when web_downloads shows status=done. When a download fails, error gives the reason (with the kind of failure): use it to decide whether to retry, try another link or tell the user plainly.
 - web_upload takes the ref of a file picker control (an element with role file in the screen read) and can only upload files under /workspace/. When the user wants to upload a file from their phone, ask them to send it as an attachment in the chat first (it goes into /workspace/inbox/).
 
-==== tools (49) ====
+==== tools (50) ====
 ## wait
 Wait briefly for an app to load or an animation to finish.
 {"type":"object","properties":{"seconds":{"type":"number","description":"0.2-10 seconds.","minimum":0.2,"maximum":10},"reason":{"type":"string","description":"Short note shown to the user as the step label."}},"required":["seconds"],"additionalProperties":false}
@@ -461,6 +461,10 @@ List the apps installed on the phone, as package + label. Use an exact returned 
 ## phone_launch_app
 Open an installed app on the phone's virtual display by exact package name (cold=true restarts it from its initial screen). From your next call on you also get the tools that read and operate the phone screen (phone_observe, phone_tap, phone_type_text, ...).
 {"type":"object","properties":{"package":{"type":"string","description":"Exact package name, e.g. com.example.app."},"cold":{"type":"boolean","description":"Restart the app first (default false)."},"user":{"type":"integer","description":"Only to open another copy of the app (a clone or work-profile copy): the user value of that copy's phone_list_apps entry. Leave out for the main app.","minimum":0,"maximum":99999},"wait":{"type":"integer","description":"Only when another task is using this app: seconds to wait for it to be free, then open it (at most 180). Leave out to get the in-use result at once.","minimum":1,"maximum":180},"reason":{"type":"string","description":"Short note shown to the user as the step label."}},"required":["package"],"additionalProperties":false}
+
+## phone_take_user_app
+Take over the app the user has open on their screen right now, on the page they are on, and continue in it on your display. From your next call on you also get the tools that read and operate the phone screen.
+{"type":"object","properties":{"reason":{"type":"string","description":"Short note shown to the user as the step label."}},"required":[],"additionalProperties":false}
 
 ## phone_set_alarm
 Set an alarm in the phone's clock app at a 24-hour local hour and minute, one call per alarm, without opening the clock's screens; the result says whether the system confirms it.
@@ -580,6 +584,6 @@ Keep the current tab running after this task ends. By default every page this ta
 {"type":"object","properties":{"reason":{"type":"string","description":"Why this page must keep running after the task, in a few words (e.g. the user wants the video to keep playing)."},"keep":{"type":"boolean","description":"false takes back an earlier keep in this task (default true)."}},"required":["reason"],"additionalProperties":false}
 
 ## run_command
-Run a shell command in the Linux sandbox (Alpine, /bin/sh -lc) with /workspace as the working directory. Returns exitCode and the output; ok is true only when the exit code is 0 and it did not time out. From your next call on you also get the file tools (read_file, write_file, search_files, share_file, run_bundled_script).
-{"type":"object","properties":{"command":{"type":"string","description":"The shell command, 1-20000 characters.","minLength":1,"maxLength":20000},"timeoutSec":{"type":"integer","description":"Time limit in seconds, 1-600 (default 60). The command is stopped when it runs out.","minimum":1,"maximum":600},"cwd":{"type":"string","description":"Optional working directory, a relative path under /workspace."},"reason":{"type":"string","description":"Short note shown to the user as the step label."}},"required":["command"],"additionalProperties":false}
+Run a shell command in the Linux sandbox (Alpine, /bin/sh -lc) with /workspace as the working directory. Returns exitCode and the output; ok is true only when the exit code is 0 and it did not time out. From your next call on you also get the file tools (read_file, write_file, edit_file, list_files, search_files, share_file, run_bundled_script) and the background job tools.
+{"type":"object","properties":{"command":{"type":"string","description":"The shell command, 1-20000 characters.","minLength":1,"maxLength":20000},"timeoutSec":{"type":"integer","description":"Time limit in seconds, 1-600 (default 60). The command is stopped when it runs out.","minimum":1,"maximum":600},"cwd":{"type":"string","description":"Optional working directory, a relative path under /workspace."},"background":{"type":"boolean","description":"Start it in the background and return a jobId at once (default false); timeoutSec does not apply. Use for servers and long builds."},"reason":{"type":"string","description":"Short note shown to the user as the step label."}},"required":["command"],"additionalProperties":false}
 

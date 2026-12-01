@@ -1,6 +1,6 @@
 package com.wangzan101.mika.core.learn.memory
 
-import com.wangzan101.mika.core.agent.TokenEstimate
+import com.wangzan101.mika.core.model.TokenEstimate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -34,6 +34,20 @@ class MemoryContextFullModeTest {
         val message = block.message
         assertNotNull(message)
         assertTrue(TokenEstimate.of(message!!) <= MemoryContext.MAX_TOKENS)
+    }
+
+    @Test fun fullBudgetFollowsTheContextWindow() {
+        assertEquals(MemoryContext.FULL_MAX_TOKENS, MemoryContext.fullBudget(null))
+        assertEquals(MemoryContext.FULL_MAX_TOKENS, MemoryContext.fullBudget(32_000))
+        assertEquals(16_000, MemoryContext.fullBudget(256_000))
+        assertEquals(MemoryContext.FULL_CAP_TOKENS, MemoryContext.fullBudget(1_000_000))
+        // 小窗口放不下的那批,大窗口照样全量给
+        val filler = "很".repeat(120)
+        val items = (1..120).map { mem("第${it}条$filler") }
+        val small = MemoryContext.build(items, goal = "随便", lastUserTurn = null, mode = MemoryContext.Mode.Auto, contextTokens = 64_000)
+        val large = MemoryContext.build(items, goal = "随便", lastUserTurn = null, mode = MemoryContext.Mode.Auto, contextTokens = 1_000_000)
+        assertTrue(small.usedIds.size < items.size)
+        assertEquals(items.size, large.usedIds.size)
     }
 
     @Test fun fullDropsOldestFactsBeforePinned() {

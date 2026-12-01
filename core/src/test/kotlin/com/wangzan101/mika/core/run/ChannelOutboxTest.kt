@@ -34,6 +34,7 @@ class ChannelOutboxTest {
             override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice): Boolean { received += "confirm:$choice"; active = null; return true }
             override suspend fun stop(runId: RunId) { received += "stop" }
             override suspend fun cancelAsk(threadId: String) { received += "cancelAsk"; active = null }
+            override suspend fun paused(peer: ChannelPeer, messageId: String): Unit = error("not paused")
         })
         gateway.start(channel)
         val input = Delivery.Ask("d1", "thread", "a1", Delivery.Ask.Kind.Input, "which?")
@@ -62,6 +63,7 @@ class ChannelOutboxTest {
             override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice): Boolean { events += "confirm"; return true }
             override suspend fun stop(runId: RunId) = Unit
             override suspend fun cancelAsk(threadId: String) = Unit
+            override suspend fun paused(peer: ChannelPeer, messageId: String): Unit = error("not paused")
         })
         gateway.start(channel)
         channel.receive(ChannelInput.Confirm(peer, "a", ConfirmChoice.Once))
@@ -79,6 +81,7 @@ class ChannelOutboxTest {
             override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
             override suspend fun stop(runId: RunId) = Unit
             override suspend fun cancelAsk(threadId: String) { events += "cancelAsk" }
+            override suspend fun paused(peer: ChannelPeer, messageId: String): Unit = error("not paused")
         })
         gateway.start(channel)
 
@@ -99,6 +102,7 @@ class ChannelOutboxTest {
             override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
             override suspend fun stop(runId: RunId) = Unit
             override suspend fun cancelAsk(threadId: String) = Unit
+            override suspend fun paused(peer: ChannelPeer, messageId: String): Unit = error("not paused")
         })
         gateway.start(channel)
 
@@ -106,6 +110,106 @@ class ChannelOutboxTest {
 
         assertEquals(1, answerCalls)
         assertEquals(emptyList<String>(), channel.acknowledged)
+    }
+
+    @Test fun newMessageWhilePausedGetsPausedReplyAndIsNotQueuedForResume() = runBlocking {
+        val channel = FakeChannel()
+        val outbox = Outbox()
+        var paused = true
+        val events = mutableListOf<String>()
+        val gateway = ChannelGateway(MemoryOwnerIdentity().also { it.bind(peer) }, { null }, object : ChannelGateway.Route {
+            override suspend fun newTask(peer: ChannelPeer, messageId: String, text: String) { events += "new:$text" }
+            override suspend fun answer(threadId: String, askId: String, text: String) = false
+            override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
+            override suspend fun stop(runId: RunId) = Unit
+            override suspend fun cancelAsk(threadId: String) = Unit
+            override suspend fun paused(peer: ChannelPeer, messageId: String) {
+                events += "paused:$messageId"
+                outbox.deliver(channel, peer, Delivery.Notice("paused:$messageId", peer.threadId, "Mika is paused"))
+            }
+        }, paused = PauseFlag { paused })
+        gateway.start(channel)
+
+        channel.receive(ChannelInput.Text(peer, "m1", "order lunch"))
+        // 确认收到:渠道不会把这条留着重交,恢复后也就不会自动开任务
+        assertEquals(listOf("m1"), channel.acknowledged)
+        assertEquals(listOf<Delivery>(Delivery.Notice("paused:m1", "thread", "Mika is paused")), channel.sent)
+
+        paused = false
+        channel.receive(ChannelInput.Text(peer, "m2", "check weather"))
+        assertEquals(listOf("paused:m1", "new:check weather"), events)
+    }
+
+    @Test fun pausedMessageIsAcknowledgedEvenWhenThePausedReplyFails() = runBlocking {
+        val channel = FakeChannel()
+        val gateway = ChannelGateway(MemoryOwnerIdentity().also { it.bind(peer) }, { null }, object : ChannelGateway.Route {
+            override suspend fun newTask(peer: ChannelPeer, messageId: String, text: String): Unit = error("must not start while paused")
+            override suspend fun answer(threadId: String, askId: String, text: String) = false
+            override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
+            override suspend fun stop(runId: RunId) = Unit
+            override suspend fun cancelAsk(threadId: String) = Unit
+            override suspend fun paused(peer: ChannelPeer, messageId: String): Unit = error("reply could not be recorded")
+        }, paused = PauseFlag { true })
+        gateway.start(channel)
+
+        // 回复只是尽力而为:发不出去也照样确认收到,渠道不重交,恢复后也不会自己跑起来
+        channel.receive(ChannelInput.Text(peer, "m1", "order lunch"))
+        assertEquals(listOf("m1"), channel.acknowledged)
+    }
+
+    /** #861:前面的任务卡在等人到手机上处理时,主人发「停止」要能停掉这个对话的任务,而不是又排一个新任务。 */
+    @Test fun stopCommandStopsThreadInsteadOfQueueingANewTask() = runBlocking {
+        val channel = FakeChannel()
+        val events = mutableListOf<String>()
+        var ask: Delivery.Ask? = Delivery.Ask("ask-1", "thread", "a1", Delivery.Ask.Kind.Input, "Which account?")
+        val gateway = ChannelGateway(MemoryOwnerIdentity().also { it.bind(peer) }, { ask }, object : ChannelGateway.Route {
+            override suspend fun newTask(peer: ChannelPeer, messageId: String, text: String) { events += "new:$text" }
+            override suspend fun answer(threadId: String, askId: String, text: String) = true.also { events += "answer:$text" }
+            override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
+            override suspend fun stop(runId: RunId) = Unit
+            override suspend fun cancelAsk(threadId: String) { events += "cancelAsk" }
+            override suspend fun paused(peer: ChannelPeer, messageId: String) = Unit
+            override suspend fun stopThread(peer: ChannelPeer, messageId: String, text: String) { events += "stop:${peer.threadId}" }
+        })
+        gateway.start(channel)
+
+        channel.receive(ChannelInput.Text(peer, "m1", " 停止 "))
+        channel.receive(ChannelInput.Text(peer, "m2", "/STOP"))
+        assertEquals(listOf("stop:thread", "stop:thread"), events)
+        assertEquals(listOf("m1", "m2"), channel.acknowledged)
+
+        // 明确回复 Mika 的提问时仍是回答;句子里带「停止」的普通消息照常开任务
+        events.clear()
+        channel.receive(ChannelInput.Text(peer, "m3", "停止", replyToAskId = "a1"))
+        ask = null
+        channel.receive(ChannelInput.Text(peer, "m4", "停止播放音乐"))
+        assertEquals(listOf("answer:停止", "new:停止播放音乐"), events)
+    }
+
+    @Test fun stopCommandFromSomeoneElseIsIgnored() = runBlocking {
+        val channel = FakeChannel()
+        val events = mutableListOf<String>()
+        val gateway = ChannelGateway(MemoryOwnerIdentity().also { it.bind(peer) }, { null }, object : ChannelGateway.Route {
+            override suspend fun newTask(peer: ChannelPeer, messageId: String, text: String) { events += "new" }
+            override suspend fun answer(threadId: String, askId: String, text: String) = false
+            override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
+            override suspend fun stop(runId: RunId) = Unit
+            override suspend fun cancelAsk(threadId: String) = Unit
+            override suspend fun paused(peer: ChannelPeer, messageId: String) = Unit
+            override suspend fun stopThread(peer: ChannelPeer, messageId: String, text: String) { events += "stop" }
+        })
+        gateway.start(channel)
+        channel.receive(ChannelInput.Text(ChannelPeer("fake", "stranger", "thread"), "m1", "停止"))
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test fun stopWordsAreExactCommandsOnly() {
+        listOf("停止", "停止任务", "取消任务", "全部停止", "stop", "/stop", "/停止", "Stop ").forEach {
+            assertEquals(it, true, ChannelCommands.isStop(it))
+        }
+        listOf("取消", "停", "停止播放", "please stop the music", "").forEach {
+            assertEquals(it, false, ChannelCommands.isStop(it))
+        }
     }
 
     @Test fun uncertainSendIsNeverBlindlyRetried() = runBlocking {

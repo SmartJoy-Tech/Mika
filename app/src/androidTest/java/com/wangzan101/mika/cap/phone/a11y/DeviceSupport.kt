@@ -114,6 +114,91 @@ object DeviceSupport {
         return "$topDisplay $focus focusedApp=$focusedApp topTask=${shell.topTaskId(android.view.Display.DEFAULT_DISPLAY)}"
     }
 
+    /**
+     * 每个要用到主屏或「设置」的真机测试开始前调一次:回桌面,关掉测试会开的 App。
+     * 前一个测试留下的状态(App 停在子页面上、仍在用户屏上)会让后面的测试打开时落在别处,或被当成「用户正在用」拒掉。
+     */
+    fun resetScreens(vararg packages: String = arrayOf(SETTINGS)) {
+        sh("input keyevent KEYCODE_HOME")
+        for (p in packages) sh("am force-stop $p")
+        Thread.sleep(500)
+    }
+
+    /**
+     * 在 [displayId] 上替用户按坐标点 [x],[y]。落点被 Mika 自己的窗口(悬浮胶囊、提示条)盖住时不点、返回 false:
+     * 按坐标点下去会点到 Mika 的按钮上(胶囊上的「停止」会把任务取消),而真人看得见胶囊,不会这样点。
+     */
+    fun tapAsUser(displayId: Int, x: Int, y: Int): Boolean {
+        if (coveredByMika(displayId, x, y)) return false
+        sh("input -d $displayId tap $x $y")
+        return true
+    }
+
+    /** [x],[y] 是否落在 Mika 自己的窗口里。 */
+    fun coveredByMika(displayId: Int, x: Int, y: Int): Boolean {
+        val mika = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+        return service().windowsOn(displayId).any { w ->
+            w.root?.packageName?.toString() == mika && android.graphics.Rect().also(w::getBoundsInScreen).contains(x, y)
+        }
+    }
+
+    /**
+     * [displayId] 上 [packageName] 的窗口里,用户会去点的第一行:可点、不是开关或输入框、看得见字(字常在子节点上,
+     * 可点的是外面那一行),且没被 Mika 的窗口盖住。返回它在屏上的范围;没有返回 null。
+     * 只认自己带字的节点会漏掉大多数列表行,只剩搜索框这类输入框;包着输入框的那一行(设置首页的搜索栏)也不算,
+     * 点下去是进搜索、弹键盘,返回只收起键盘,页面停在搜索里。
+     */
+    fun userTappable(displayId: Int, packageName: String): android.graphics.Rect? {
+        val root = service().windowsOn(displayId).mapNotNull { it.root }.firstOrNull { it.packageName?.toString() == packageName } ?: return null
+        fun label(n: android.view.accessibility.AccessibilityNodeInfo, depth: Int = 0): String? =
+            n.text?.toString()?.takeIf { it.isNotBlank() }
+                ?: n.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+                ?: if (depth < 4) (0 until n.childCount).firstNotNullOfOrNull { i -> n.getChild(i)?.let { label(it, depth + 1) } } else null
+        fun hasField(n: android.view.accessibility.AccessibilityNodeInfo, depth: Int = 0): Boolean =
+            n.isEditable || depth < 4 && (0 until n.childCount).any { i -> n.getChild(i)?.let { hasField(it, depth + 1) } == true }
+        fun find(n: android.view.accessibility.AccessibilityNodeInfo): android.graphics.Rect? {
+            if (n.isClickable && !n.isCheckable && n.isVisibleToUser && !hasField(n) && label(n) != null) {
+                val r = android.graphics.Rect().also(n::getBoundsInScreen)
+                if (!r.isEmpty && !coveredByMika(displayId, r.centerX(), r.centerY())) return r
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { c -> find(c)?.let { return it } }
+            return null
+        }
+        return find(root)
+    }
+
+    /** [userTappable] 找不到时的说明:[packageName] 窗口里每个可点节点的字、标志和是否被 Mika 盖住。 */
+    fun describeClickables(displayId: Int, packageName: String): String {
+        val root = service().windowsOn(displayId).mapNotNull { it.root }.firstOrNull { it.packageName?.toString() == packageName }
+            ?: return "no $packageName window"
+        val out = mutableListOf<String>()
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo) {
+            if (n.isClickable) {
+                val r = android.graphics.Rect().also(n::getBoundsInScreen)
+                out += "${n.className?.toString()?.substringAfterLast('.')}'${n.text ?: n.contentDescription ?: ""}'${r.toShortString()}" +
+                    (if (n.isCheckable) " checkable" else "") + (if (n.isEditable) " editable" else "") +
+                    (if (!n.isVisibleToUser) " hidden" else "") + (if (coveredByMika(displayId, r.centerX(), r.centerY())) " underMika" else "")
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(::walk)
+        }
+        walk(root)
+        return out.joinToString("; ").ifEmpty { "none" }
+    }
+
+    /**
+     * 让屏幕熄掉(测试锁屏时的行为)。手机设了锁屏密码时,熄屏就上锁,只有人能解开:无人值守时跳过这个测试,
+     * 不然后面所有测试都卡在「等解锁」。有人在旁边准备解锁时加 `-e allowLock true` 运行。
+     */
+    fun sleepScreen() {
+        val secure = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
+        org.junit.Assume.assumeTrue(
+            "locking a phone with a screen lock needs a person to unlock it; rerun with -e allowLock true",
+            !secure || InstrumentationRegistry.getArguments().getString("allowLock") == "true",
+        )
+        sh("input keyevent KEYCODE_SLEEP")
+    }
+
     fun <T : Any> pollUntil(timeoutMs: Long, block: () -> T?): T? {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {

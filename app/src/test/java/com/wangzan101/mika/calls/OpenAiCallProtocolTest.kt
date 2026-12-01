@@ -26,6 +26,14 @@ class OpenAiCallProtocolTest {
             CallPcm16To24().convert(byteArrayOf(30, 0, 60, 0), 4))
     }
 
+    @Test fun connectUrlFollowsTheConfiguredEndpoint() {
+        assertEquals("https://api.openai.com/v1/realtime?model=gpt-realtime",
+            OpenAiCallProtocol.url(OpenAiCallProtocol.ENDPOINT, "gpt-realtime").toString())
+        // 地址自带 model 的照用,不再追加
+        assertEquals("https://token-plan.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-audio-3.0-realtime-plus",
+            OpenAiCallProtocol.url("wss://token-plan.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-audio-3.0-realtime-plus", "gpt-realtime").toString())
+    }
+
     @Test fun openAiStringErrorCodesUseTheExistingCredentialAndQuotaMessages() {
         fun kind(code: String) = OpenAiCallProtocol.errorKind(buildJsonObject { put("code", code) })
         assertEquals(VolcRealtimeException.Kind.AUTH, kind("invalid_api_key"))

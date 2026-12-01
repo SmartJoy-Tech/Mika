@@ -14,6 +14,7 @@
     <string name="stop_summarizing">Merangkum apa yang sudah dikerjakan…</string>
     <string name="notifications_title">Notifikasi</string>
     <string name="channel_progress">Kemajuan tugas</string>
+    <string name="channel_computer">Koneksi komputer</string>
     <string name="notif_normal">Normal</string>
     <plurals name="notif_lowered">
         <item quantity="other">%1$d tidak akan muncul di layar</item>

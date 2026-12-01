@@ -59,7 +59,7 @@ open class MikaInCallService : InCallService() {
     private fun debugMute(source: String, muted: Boolean) {
         if (BuildConfig.DEBUG && muteDebugEvents < 24) {
             muteDebugEvents++
-            Log.d("MikaCallMute", "source=$source muted=$muted")
+            if (BuildConfig.DEBUG) Log.d("MikaCallMute", "source=$source muted=$muted")
         }
     }
 

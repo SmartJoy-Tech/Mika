@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.cap.phone.shell.AudioMuteLedger
 import org.junit.Rule
 import com.wangzan101.mika.ChineseUi
 import com.wangzan101.mika.DeviceTaskState
@@ -28,7 +29,6 @@ import com.wangzan101.mika.core.model.ToolSpec
 import com.wangzan101.mika.core.personal.PersonalTask
 import com.wangzan101.mika.core.trigger.TriggerDefinition
 import com.wangzan101.mika.core.trigger.TriggerWindowState
-import com.wangzan101.mika.core.safety.verify.Verifier
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.shell.IMikaShell
 import org.junit.After
@@ -140,9 +140,9 @@ class TaskServiceTest {
                 override val capabilities = Capabilities(toolCalls = false, vision = false, contextTokens = 8_000, reasoning = false)
                 override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
                     // 配了轻量模型时,判意图、起标题先问它;别的只可能是核查,数下来
-                    if (system == INTENT) return ModelReply(listOf(Part.Text("ACT")), StopReason.EndTurn, null)
-                    if (system == TITLE) return ModelReply(listOf(Part.Text("测试对话")), StopReason.EndTurn, null)
-                    if (system == Verifier.PROMPT) lightChecks.incrementAndGet()
+                    if (SideCalls.isRole(system, "intent_gate") || SideCalls.isRole(system, "conversation_title"))
+                        return ModelReply(listOf(Part.Text(SideCalls.reply(system))), StopReason.EndTurn, null)
+                    if (SideCalls.isRole(system, "verifier")) lightChecks.incrementAndGet()
                     return ModelReply(listOf(Part.Text(ScriptedModel.CANNOT_VERIFY)), StopReason.EndTurn, null)
                 }
             }
@@ -225,7 +225,7 @@ class TaskServiceTest {
     fun openingSameAppPauses() {
         val displayId = startWithSettingsOpen()
         // 静音在旁路协程里跟着打开的 App 做,稍等
-        assertEquals("ignore", pollUntil(5_000) { shell.getAudioMode(SETTINGS)?.takeIf { it == "ignore" } } ?: shell.getAudioMode(SETTINGS))
+        assertEquals(AudioMuteLedger.MUTED_MODE, pollUntil(5_000) { shell.getAudioMode(SETTINGS)?.takeIf { it == AudioMuteLedger.MUTED_MODE } } ?: shell.getAudioMode(SETTINGS))
 
         // 模拟用户在主屏打开了同一个 App:任务被挪到主屏
         assertTrue(shell.moveTask(settingsTask, Display.DEFAULT_DISPLAY))
@@ -296,8 +296,8 @@ class TaskServiceTest {
                 override val capabilities = Capabilities(toolCalls = false, vision = false, contextTokens = 8_000, reasoning = false)
                 override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
                     // 开局判意图的那一问答「要操作」,别的轻量调用只有写交代这一次
-                    if (system == INTENT) return ModelReply(listOf(Part.Text("ACT")), StopReason.EndTurn, null)
-                    if (system != SUMMARY) throw IllegalStateException("not for this test")
+                    if (SideCalls.isRole(system, "intent_gate")) return ModelReply(listOf(Part.Text("ACT")), StopReason.EndTurn, null)
+                    if (!SideCalls.isRole(system, "stop_summary")) throw IllegalStateException("not for this test")
                     assertTrue(tools.isEmpty())
                     asked.incrementAndGet()
                     // 交代先别写完:看得到「正在整理」
@@ -329,7 +329,7 @@ class TaskServiceTest {
             object : ChatModel {
                 override val capabilities = Capabilities(toolCalls = false, vision = false, contextTokens = 8_000, reasoning = false)
                 override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
-                    if (system == INTENT) ModelReply(listOf(Part.Text("ACT")), StopReason.EndTurn, null) else throw IllegalStateException("down")
+                    if (SideCalls.isRole(system, "intent_gate")) ModelReply(listOf(Part.Text("ACT")), StopReason.EndTurn, null) else throw IllegalStateException("down")
             }
         }
         startWithSettingsOpen()
@@ -348,7 +348,7 @@ class TaskServiceTest {
     @Test
     fun lockPausesAndUnlockResumes() {
         startWithSettingsOpen()
-        sh("input keyevent KEYCODE_SLEEP")
+        DeviceSupport.sleepScreen()
         model.feed("phone_back")
         assertEquals(TaskState.Held(TaskGate.LOCKED), awaitState { it == TaskState.Held(TaskGate.LOCKED) })
         // 由人解锁;解锁后应自动继续,不需要点继续
@@ -370,7 +370,7 @@ class TaskServiceTest {
         try {
             TaskService.startTrigger(context, "测试定时任务", conversation, conversation, null)
             assertEquals(1, model.awaitCall().number)
-            sh("input keyevent KEYCODE_SLEEP")
+            DeviceSupport.sleepScreen()
             assertNotNull("screen did not turn off", pollUntil(5_000) { true.takeIf { !power.isInteractive } })
 
             model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
@@ -434,7 +434,7 @@ class TaskServiceTest {
         try {
             start("测试普通任务")
             assertEquals(1, model.awaitCall().number)
-            sh("input keyevent KEYCODE_SLEEP")
+            DeviceSupport.sleepScreen()
             assertNotNull("screen did not turn off", pollUntil(5_000) { true.takeIf { !power.isInteractive } })
 
             model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
@@ -448,8 +448,5 @@ class TaskServiceTest {
 
     private companion object {
         const val MAX_TASKS = 4
-        val INTENT by lazy { com.wangzan101.mika.core.prompt.Prompts.role("intent_gate") }
-        val SUMMARY by lazy { com.wangzan101.mika.core.prompt.Prompts.role("stop_summary") }
-        val TITLE by lazy { com.wangzan101.mika.core.prompt.Prompts.role("conversation_title") }
     }
 }

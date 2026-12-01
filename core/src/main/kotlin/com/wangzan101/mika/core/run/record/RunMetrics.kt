@@ -19,8 +19,11 @@ import kotlinx.serialization.Serializable
  * - [observeMs] / [actMs]:顶层工具调用(模型直接调的、回放的)的执行耗时,按执行入口给活动定的种类分:风险为只读的是读
  *   (读屏、读网页、列元素、截图、查资料……),其余是操作(点、输入、滑、打开 App……)。一批动作、页面脚本的外层调用里,
  *   子步中的读计入读、其余计入操作,不重复计;没有活动的控制类调用(等待、问用户、请确认、交给用户、说做不成)不算读也不算操作。
- *   [uiWaitMs] 是等界面的时间:单个工具里端口等界面稳定的部分(端口能报时才有,仍算在那次读或操作里),
- *   加上一批动作里各步做完后按条件等界面的时间——后者和单独调等待工具一样不算操作,落在 [otherMs] 里。
+ *   [uiWaitMs] 是各次调用为节奏有意停的时间(ToolResult.waitMs,一批动作记在外层;名字沿用旧的),不算操作;
+ *   等界面稳定的时间看 [settleMs]。
+ * - [settleMs] / [typeMs] / [paceMs] / [readMs] / [shotMs] / [ocrMs] / [gestureMs]:各步(含子步,各记各的不重复)里等界面稳定或变化、
+ *   一段一段打字、为节奏有意停、读控件树、截图给模型、认屏上文字、动作本身的时间之和(见 [StepTiming]);都含在读、操作的耗时里,
+ *   互不重叠,用来看慢在哪。旧记录没有这几项为 0。
  * - [otherMs]:总时长减模型、读、操作,剩下的是等用户、重试退避、控制类调用、核查与其他开销。
  * - [steps]:主循环走到第几轮(真执行了的回复里最大的步号);[observeCalls] / [actCalls] 是读、操作各做了几次(含子步)。
  * - [outcome]:[RunEvent.TaskEnded.outcome],没结束为 unfinished;[failKind] 是失败的类别;[judged] 是交出回答后另判的结局。
@@ -48,6 +51,13 @@ data class RunMetrics(
     val observeMs: Long = 0,
     val actMs: Long = 0,
     val uiWaitMs: Long = 0,
+    val settleMs: Long = 0,
+    val typeMs: Long = 0,
+    val paceMs: Long = 0,
+    val readMs: Long = 0,
+    val shotMs: Long = 0,
+    val ocrMs: Long = 0,
+    val gestureMs: Long = 0,
     val observeCalls: Int = 0,
     val actCalls: Int = 0,
     val steps: Int = 0,
@@ -88,6 +98,7 @@ data class RunMetrics(
         private var steps = 0
         private var judged: String? = null
         private val tools = mutableListOf<Tool>()
+        private var parts = StepTiming()
         /** (来源, 步, 调用 id) → 活动种类(observe / act)。 */
         private val kinds = HashMap<Triple<String, Int, String?>, String>()
 
@@ -109,7 +120,10 @@ data class RunMetrics(
                         feedback(e.repliedAtMs ?: e.atMs)
                     }
                 }
-                is RunEvent.ToolResult -> tools += Tool(e.step, e.source, e.callId, e.durationMs.coerceAtLeast(0), e.waitMs.coerceAtLeast(0))
+                is RunEvent.ToolResult -> {
+                    tools += Tool(e.step, e.source, e.callId, e.durationMs.coerceAtLeast(0), e.waitMs.coerceAtLeast(0))
+                    e.timing?.let { parts = parts.plus(it) }
+                }
                 is RunEvent.Activity -> {
                     kinds[Triple(e.source, e.step, e.callId)] = e.kind
                     feedback(e.atMs)
@@ -170,6 +184,13 @@ data class RunMetrics(
                 observeMs = observe,
                 actMs = act,
                 uiWaitMs = top.sumOf { it.waitMs },
+                settleMs = parts.settleMs,
+                typeMs = parts.typeMs,
+                paceMs = parts.paceMs,
+                readMs = parts.readMs,
+                shotMs = parts.shotMs,
+                ocrMs = parts.ocrMs,
+                gestureMs = parts.gestureMs,
                 observeCalls = counted.count { it == OBSERVE },
                 actCalls = counted.count { it == ACT },
                 steps = steps,

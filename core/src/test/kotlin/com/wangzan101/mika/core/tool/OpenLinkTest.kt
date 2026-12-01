@@ -3,6 +3,8 @@ package com.wangzan101.mika.core.tool
 import com.wangzan101.mika.core.safety.gate.IrreversibleDetector
 import com.wangzan101.mika.core.safety.gate.needsCheck
 import com.wangzan101.mika.core.learn.knowledge.Link
+import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
+import com.wangzan101.mika.core.learn.knowledge.Surface
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.screen.uistate.ScreenPort
@@ -67,6 +69,32 @@ class OpenLinkTest {
         val r = d(s).execute(call("""{"uri":"https://example.com/a","package":"com.example.app"}"""))
         assertTrue(r.content.toString(), r.content["ok"]!!.jsonPrimitive.boolean)
         assertEquals(listOf(Triple(null, "https://example.com/a", "com.example.app")), s.opened)
+    }
+
+    @Test fun webLinkOnTheAppsOwnSiteOpensWithThatApp() = runTest {
+        val s = LinkScreen()
+        val e = KnowledgeEntry("yt", "YT", Surface.Android, listOf("com.yt"), emptyList(), emptyList(), null, "", "正文", webDomains = listOf("yt.com"))
+        val dd = toolDispatcher(s, deepLinks = true).also { it.allowLinks(e) }
+        for (u in listOf("https://yt.com/results?q=cats", "https://www.yt.com/watch?v=1", "http://m.yt.com/")) {
+            val r = dd.execute(call("""{"uri":"$u","package":"com.yt"}"""))
+            assertTrue(u + r.content, r.content["ok"]!!.jsonPrimitive.boolean)
+        }
+        assertEquals(3, s.opened.size)
+        // 别的包、别的站点、冒充的主机、带用户名或端口、非网页协议:都不放行
+        for ((u, p) in listOf(
+            "https://yt.com/a" to "com.other", "https://example.com/a" to "com.yt", "https://yt.com.evil.io/a" to "com.yt",
+            "https://evilyt.com/a" to "com.yt", "https://a@yt.com/a" to "com.yt", "https://yt.com:8443/a" to "com.yt", "ytapp://yt.com/a" to "com.yt",
+        )) assertEquals(u, "invalid_link", dd.execute(call("""{"uri":"$u","package":"$p"}""")).content.s("error"))
+        assertEquals(3, s.opened.size)
+        assertTrue(dd.linkAllowed(null, "https://yt.com/x", "com.yt"))
+        assertFalse(dd.linkAllowed(null, "https://yt.com/x", null))
+    }
+
+    @Test fun unresolvedWebLinkReportsSoTheModelFallsBackToTheApp() = runTest {
+        val s = LinkScreen(result = ActionResult.Failed("link_unresolved"))
+        val e = KnowledgeEntry("yt", "YT", Surface.Android, listOf("com.yt"), emptyList(), emptyList(), null, "", "正文", webDomains = listOf("yt.com"))
+        val r = toolDispatcher(s, deepLinks = true).also { it.allowLinks(e) }.execute(call("""{"uri":"https://yt.com/x","package":"com.yt"}"""))
+        assertEquals("link_unresolved", r.content.s("error"))
     }
 
     @Test fun unknownSettingsActionRejected() = runTest {

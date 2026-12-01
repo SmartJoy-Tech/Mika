@@ -3,10 +3,13 @@ package com.wangzan101.mika.mcp.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import com.wangzan101.mika.ui.components.MikaDialog
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,55 +18,64 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.core.mcp.McpUsb
-import com.wangzan101.mika.core.remote.RemoteActivity
 import com.wangzan101.mika.core.remote.RelayState
+import com.wangzan101.mika.core.remote.RemoteActivity
+import com.wangzan101.mika.device.ui.DeviceAccessSection
 import com.wangzan101.mika.mcp.McpRuntime
-import com.wangzan101.mika.settings.McpSettings
 import com.wangzan101.mika.mcp.McpServerState
+import com.wangzan101.mika.memory.ui.Link
+import com.wangzan101.mika.settings.McpSettings
+import com.wangzan101.mika.settings.ui.RelaySection
+import com.wangzan101.mika.settings.ui.SettingsFocusKey
+import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.ui.components.ButtonKind
 import com.wangzan101.mika.ui.components.ButtonSize
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
+import com.wangzan101.mika.ui.components.LocalFocusTarget
 import com.wangzan101.mika.ui.components.MikaButton
+import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaSwitch
+import com.wangzan101.mika.ui.components.MikaTextField
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.RowActions
 import com.wangzan101.mika.ui.components.SegmentedControl
 import com.wangzan101.mika.ui.components.TileTone
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
-import com.wangzan101.mika.ui.components.MikaTextField
-import androidx.compose.ui.text.input.KeyboardType
+import com.wangzan101.mika.ui.components.focusHighlightTarget
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import com.wangzan101.mika.device.ui.DeviceAccessSection
-import com.wangzan101.mika.memory.ui.Link
-import com.wangzan101.mika.settings.ui.RelaySection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** 展示现有连接状态,不把启用开关或监听端口当作电脑已连接。刷新仍只在本页,沿用两秒间隔。 */
 @Composable
-fun McpScreen(runtime: McpRuntime, onBack: () -> Unit) {
+fun McpScreen(runtime: McpRuntime, onBack: () -> Unit, onOpenRun: ((String) -> Unit)? = null) {
     val context = LocalContext.current
+    var showLog by rememberSaveable { mutableStateOf(false) }
+    if (showLog) {
+        McpTaskLogScreen(runtime.taskLog, runtime::runIdFor, onOpenRun, onBack = { showLog = false })
+        return
+    }
     val enabled by runtime.settings.enabled.collectAsState()
     val usbOn by runtime.usb.enabled.collectAsState()
     val relayConfig by runtime.relaySettings.config.collectAsState()
@@ -93,14 +105,31 @@ fun McpScreen(runtime: McpRuntime, onBack: () -> Unit) {
         deviceSettings = {
             val historyEnabled by runtime.settings.historyEnabled.collectAsState()
             GroupCard {
-                ListRow(MikaIcons.Desktop, stringResource(R.string.mcp_history_title), note = stringResource(R.string.mcp_history_detail),
-                    first = true, onClick = { runtime.settings.setHistoryEnabled(!historyEnabled) }) {
+                ListRow(
+                    MikaIcons.Desktop, stringResource(R.string.mcp_history_title), note = stringResource(R.string.mcp_history_detail),
+                    first = true, onClick = { runtime.settings.setHistoryEnabled(!historyEnabled) },
+                    modifier = Modifier.focusHighlightTarget(SettingsFocusKey.MCP_HISTORY),
+                ) {
                     MikaSwitch(historyEnabled, runtime.settings::setHistoryEnabled, Modifier.testTag("computer-history"))
                 }
+                // 常驻通知的显示交给系统的频道开关:关掉只是不显示,电脑连接照常可用(#957)
+                ListRow(
+                    MikaIcons.Bell, stringResource(R.string.mcp_notif_setting_title), note = stringResource(R.string.mcp_notif_setting_detail),
+                    onClick = {
+                        TaskService.ensureChannels(context)
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID, TaskService.CHANNEL_COMPUTER)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    },
+                )
             }
             DeviceAccessSection(runtime.device.settings)
         },
         relayGuide = { mcp -> RelaySection(runtime, mcp) { copy(context, it) } },
+        onOpenLog = { showLog = true },
     )
     if (confirmRegenerate) MikaDialog(
         onDismissRequest = { confirmRegenerate = false },
@@ -136,13 +165,24 @@ internal fun ComputerAccessPage(
     onRegenerate: () -> Unit,
     deviceSettings: @Composable () -> Unit,
     relayGuide: (@Composable (Boolean) -> Unit)? = null,
+    onOpenLog: (() -> Unit)? = null,
 ) {
     var client by remember { mutableStateOf(0) }
     var advanced by remember { mutableStateOf(false) }
+    val focusTarget = LocalFocusTarget.current?.current
+    LaunchedEffect(focusTarget) {
+        if (focusTarget?.id == SettingsFocusKey.MCP_HISTORY || focusTarget?.id == SettingsFocusKey.REMOTE_DEVICE_ACCESS) {
+            advanced = true
+        }
+    }
     var editingPort by remember { mutableStateOf(false) }
     var transport by remember { mutableStateOf(0) }
     PageScaffold(stringResource(R.string.mcp_title), onBack) {
         ConnectionStatus(ui)
+        if (onOpenLog != null) GroupCard {
+            ListRow(MikaIcons.Clock, stringResource(R.string.mcp_task_log_title), stringResource(R.string.mcp_task_log_sub),
+                first = true, onClick = onOpenLog, modifier = Modifier.testTag("remote-task-log-open"))
+        }
         GroupLabel(stringResource(R.string.mcp_choose_client))
         SegmentedControl(listOf("CLI / Skill", "MCP"), client, { client = it },
             Modifier.padding(bottom = 12.dp), tags = listOf("computer-cli", "computer-mcp"))

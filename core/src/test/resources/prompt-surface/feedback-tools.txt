@@ -1,5 +1,5 @@
 ### unknown tool
-{"ok":false,"error":"unknown_tool","tool":"phone_fly","message":"Unknown tool 'phone_fly'. Use one of: wait, view_past_screens, ask_user, request_confirmation, hand_to_user, handle_obstacle, end_not_done, phone_observe, phone_list_elements, phone_tap, phone_scroll, phone_swipe, phone_type_text, phone_clear_text, phone_back, phone_press_key, phone_diagnose, phone_query, phone_find, phone_extract, phone_collect, phone_wait, phone_event, phone_dialog, phone_gesture, phone_set_wheel, phone_run, do_each, phone_list_apps, phone_launch_app, phone_app_after_task, phone_share_text, phone_set_alarm, phone_set_timer, phone_show_alarms, phone_add_calendar_event.","recoverable":true}
+{"ok":false,"error":"unknown_tool","tool":"phone_fly","message":"Unknown tool 'phone_fly'. Use one of: wait, view_past_screens, ask_user, request_confirmation, hand_to_user, handle_obstacle, end_not_done, phone_observe, phone_list_elements, phone_tap, phone_scroll, phone_swipe, phone_type_text, phone_clear_text, phone_back, phone_press_key, phone_diagnose, phone_query, phone_find, phone_extract, phone_collect, phone_wait, phone_event, phone_dialog, phone_gesture, phone_set_wheel, phone_run, do_each, phone_list_apps, phone_launch_app, phone_take_user_app, phone_present_to_user, phone_app_after_task, phone_share_text, phone_set_alarm, phone_set_timer, phone_show_alarms, phone_add_calendar_event.","recoverable":true}
 ### invalid: unknown argument
 {"ok":false,"error":"invalid_arguments","message":"bogus: unknown argument for phone_tap; allowed: ref, snapshotId, x, y, target, element, role, clicks. To act on an element, use its ref and snapshotId from the elements of the latest screen read or of the screen in the last action result.","recoverable":true,"moreTools":"From your next call on you also have the full phone tools (phone_observe, phone_list_elements, phone_tap, phone_scroll and the rest), with their descriptions and how to use them."}
 ### invalid: unknown argument (no refs)
@@ -31,7 +31,7 @@
 ### recall unknown
 {"ok":false,"screenshots":[],"missing":[99],"error":"screenshot_not_found","message":"Only the last 20 screens of this task are kept; these ids are unknown or too old. Use the screenshotId from a screen read.","recoverable":true,"counts_as_failure":false}
 ### phone_open_link not listed
-{"ok":false,"error":"invalid_link","message":"Only links from the reference notes can be opened, exactly as listed (with the same package). Use phone_launch_app and navigate instead.","recoverable":true,"moreTools":"From your next call on you also have the full phone tools (phone_observe, phone_list_elements, phone_tap, phone_scroll and the rest), with their descriptions and how to use them."}
+{"ok":false,"error":"invalid_link","message":"Only links from the reference notes can be opened: a listed link exactly as listed (with the same package), or a web link on an app's own website with that app's package, as the notes say. Use phone_launch_app and navigate instead.","recoverable":true,"moreTools":"From your next call on you also have the full phone tools (phone_observe, phone_list_elements, phone_tap, phone_scroll and the rest), with their descriptions and how to use them."}
 ### phone_launch_app bad package
 {"ok":false,"error":"invalid_arguments","message":"package: must be an Android package name","recoverable":true}
 ### tap failed app_in_use_by_user
@@ -177,6 +177,6 @@
 ### history not recorded
 {"ok":true,"turn":1,"said":"之前","status":"succeeded","outcome":"好","recorded":false,"message":"No detailed record of this turn is kept any more (only recent tasks keep one); what it ended with is in outcome."}
 ### sandbox not ready
-{"ok":false,"error":"sandbox_unavailable","message":"The Linux environment is not ready yet (not installed). Try again in a minute, or do the task without these tools.","recoverable":true,"moreTools":"From your next call on you also have the full sandbox tools (run_bundled_script, read_file, write_file, search_files and the rest), with their descriptions and how to use them."}
+{"ok":false,"error":"sandbox_unavailable","message":"The Linux environment is not ready yet (not installed). Try again in a minute, or do the task without these tools.","recoverable":true,"moreTools":"From your next call on you also have the full sandbox tools (run_bundled_script, read_file, write_file, edit_file and the rest), with their descriptions and how to use them."}
 ### read refuses a write
 {"ok":false,"error":"not_a_read","message":"phone_tap changes the device; it must run through the action executor","recoverable":false}

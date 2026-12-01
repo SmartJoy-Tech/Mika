@@ -4,6 +4,7 @@ import com.wangzan101.mika.core.screen.observation.Place
 import com.wangzan101.mika.core.screen.observation.PlaceKind
 import com.wangzan101.mika.core.prompt.Feedback
 import com.wangzan101.mika.core.model.Author
+import com.wangzan101.mika.core.learn.knowledge.AppCandidates
 import com.wangzan101.mika.core.learn.knowledge.ChannelAdvisor
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
 import com.wangzan101.mika.core.learn.memory.MemoryContext
@@ -24,6 +25,7 @@ import com.wangzan101.mika.core.general.HISTORY_READ
 import com.wangzan101.mika.core.general.VIEW_USER_SCREEN
 import com.wangzan101.mika.core.agent.AgentLoop.LoopHistory
 import com.wangzan101.mika.core.agent.AgentLoop.LoopOpening
+import com.wangzan101.mika.core.agent.AgentLoop.Companion.APP_CANDIDATES_STATE
 import com.wangzan101.mika.core.agent.AgentLoop.Companion.STEER_MARKER
 
 // Agent 循环:开场与历史准备、知识注入、运行状态与插话拼接
@@ -57,7 +59,7 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
     // 产品路径用 Auto:记忆总量装得下就全量注入(不漏检索),装不下才退回检索
     val block = memory?.takeIf { it.reloadIfNeeded() }?.let {
         MemoryContext.build(it.items.value, task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
-            mode = MemoryContext.Mode.Auto)
+            mode = MemoryContext.Mode.Auto, contextTokens = model.capabilities.contextTokens)
     }
     if (block?.message != null) {
         usedMemory = block.usedIds
@@ -70,8 +72,18 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
 internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory {
     val installed = try { installedApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     val labels = installed.toMap()
+    openingMark("apps")
     val matched = knowledge?.matchTask(opening.task, Int.MAX_VALUE, installed).orEmpty()
+    openingMark("knowledge")
     stages?.prepare(latestWords, installed, matched)
+    openingMark("stages")
+    // 话里可能指的已装 App:知识条目已给过包名的不重复给
+    val candidates = AppCandidates.resolve(opening.task, installed, appKinds,
+        covered = matched.flatMap { it.packages }.toSet(),
+        otherNames = matched.flatMap { listOf(it.display, it.name) + it.aliases }).also { c ->
+        if (c.isNotEmpty()) emit(RunEvent.State(now(), APP_CANDIDATES_STATE, c.joinToString(",") { it.pkg }))
+    }
+    openingMark("candidates")
     val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, opening.task) else null
     val start = ctx.start(
         opening.task, priorTurns = opening.context?.let { (it.parts.single() as Part.Text).text }?.let { prior ->
@@ -81,24 +93,25 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
         memory = listOfNotNull(ProfileContext.render(profileSnapshot), opening.memoryMessage).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
         observed = observed,
         deskNote = deskNote,
-        channel = if (knowledge != null) channelLine(matched) else null,
+        channel = listOfNotNull(if (knowledge != null) channelLine(matched) else null, AppCandidates.line(candidates)).joinToString("\n").ifEmpty { null },
         knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
         skillsIndex = index,
         taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
     )
     val history = start.messages.toMutableList()
+    openingMark("context")
     // 带了「从通知里得来的」那一段:记一笔(只记长度)。给了就算,不看最后放没放得下
     observed?.let { emit(RunEvent.State(now(), ObservedContext.RUN_STATE, it.length.toString())) }
     start.knowledge.filter { it.trial }.forEach { emit(RunEvent.State(now(), "knowledge_trial_used", it.name)) }
     // 链接只在 open_link 可用时给,且只放行真的给了模型的那几份
-    if (flags.deepLinks) start.knowledge.forEach { if (it.links.isNotEmpty()) tools.allowLinks(it.links) }
+    if (flags.deepLinks) start.knowledge.forEach { tools.allowLinks(it) }
     return LoopHistory(history, labels)
 }
 
 /** 前台 App/站点的参考资料补进历史(确定性,不靠关键词猜);技能开局已全部列出,这里不再补。有屏图的 App 再随 APP.md 接一段页面结构。 */
 internal suspend fun AgentLoop.injectKnowledge(history: MutableList<Message>, e: KnowledgeEntry?, pkg: String?) {
     ctx.knowledge(e, toolsNote(tools.scriptsOffered()), flags.deepLinks)?.let { m ->
-        if (flags.deepLinks && e!!.links.isNotEmpty()) tools.allowLinks(e.links)
+        if (flags.deepLinks) tools.allowLinks(e!!)
         history += m
         if (e?.trial == true) emit(RunEvent.State(now(), "knowledge_trial_used", e.name))
     }

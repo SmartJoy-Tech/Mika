@@ -81,6 +81,8 @@ enum class Advice {
     SetUpPhoneControl,
     /** 建不了虚拟屏。 */
     DisplayFailed,
+    /** 助手以 root(uid 0)身份运行:安卓不让 root 建虚拟屏,要以 shell 身份起助手。 */
+    RootHelper,
     /** 安卓 14 以下虚拟屏没有自己的焦点,后台操作时主屏的输入焦点可能短暂丢失。 */
     FocusShared,
     /** 页面没开到 Mika 的屏上。 */

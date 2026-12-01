@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_personal_start">Abrir o assistente pessoal ao iniciar</string>
-    <string name="settings_personal_start_sub">Usar o assistente pessoal como tela inicial do Mika</string>
     <string name="language_title">Idioma</string>
     <string name="language_prompt_title">Idioma</string>
     <string name="language_prompt_hint">Escolha o idioma que o Mika usará para pensar, narrar etapas e responder.</string>
@@ -9,17 +8,12 @@
     <string name="language_prompt_confirm">Confirmar</string>
     <string name="language_prompt_dismiss">Agora não</string>
     <string name="language_system">Seguir o sistema</string>
-    <string name="language_system_detail">Usa o idioma do sistema se o Mika o tiver; caso contrário, inglês</string>
     <string name="settings_language_appearance">Idioma e aparência</string>
     <string name="settings_model">Modelo</string>
-    <string name="settings_model_sub">Modelos, provedores e uso de tokens</string>
     <string name="settings_not_set">Não definido</string>
     <string name="settings_phone_ops">Controle do celular</string>
     <string name="settings_during_work">Execução de tarefas</string>
-    <string name="settings_during_work_sub">Modo autônomo, ritmo, limite de etapas e som</string>
-    <string name="settings_notif_sub">Quando elas aparecem, mude nas configurações do sistema</string>
     <string name="settings_memory_data">Memória e dados</string>
-    <string name="settings_memory_sub">Memórias, habilidades, roteiros salvos e logins em sites</string>
     <string name="settings_saved_data">Dados salvos</string>
     <string name="settings_web_logins">Logins em sites</string>
     <plurals name="settings_count_sites">
@@ -28,7 +22,6 @@
         <item quantity="other">%1$d sites</item>
     </plurals>
     <string name="settings_advanced">Avançado</string>
-    <string name="settings_advanced_sub">Extensões, rede, runtime e manutenção</string>
     <string name="settings_maintenance">Manutenção</string>
     <string name="settings_sandbox">Arquivos e ambiente de computação</string>
     <string name="settings_routes">Roteiros salvos</string>
@@ -47,28 +40,24 @@
     <string name="sandbox_ready">Pronto</string>
     <string name="sandbox_preparing">Preparando</string>
     <string name="sandbox_not_prepared">Não configurado</string>
-    <string name="settings_all_ready_detail">Modelo configurado · Controle do celular pronto</string>
     <string name="settings_status">Status</string>
     <string name="settings_a11y">Serviço de acessibilidade</string>
-    <string name="settings_a11y_sub">Lê e controla a tela virtual do Mika</string>
-    <string name="settings_notif_progress_sub">Andamento e alertas de “Precisa de você”</string>
     <string name="settings_system_version">Versão do sistema</string>
     <string name="settings_android_focus">Android %1$s · No Android 12–13, o trabalho em segundo plano pode tirar o foco da sua tela; recomendado Android 14 ou superior</string>
     <string name="settings_android">Android %1$s</string>
-    <string name="settings_meets">Compatível</string>
     <string name="settings_notif_master">Todas as notificações</string>
     <string name="settings_allowed">Permitidas</string>
     <string name="settings_task_notifs">Notificações de tarefas</string>
     <string name="settings_live_task_updates">Atualizações de tarefas em tempo real</string>
     <string name="settings_live_task_updates_detail">Escolha se as tarefas em andamento aparecem na barra de status</string>
     <string name="settings_keep_on">Manter a tela ligada</string>
-    <string name="settings_keep_on_sub">A tela fica ligada enquanto uma tarefa roda (escurece como sempre quando você não está usando) e depois volta ao normal</string>
     <string name="settings_mute">Silenciar o app em uso</string>
-    <string name="settings_mute_sub">Os apps que o Mika usa ficam em silêncio; o som volta quando você assume o controle</string>
+    <string name="settings_animations_off">Desativar animações durante o trabalho</string>
+    <string name="settings_animations_off_summary">As telas mudam sem esperar as animações do sistema; suas configurações voltam ao terminar</string>
     <string name="settings_pace">Ritmo de operação</string>
-    <string name="settings_pace_fast">Rápido</string>
+    <string name="settings_pace_fast">Rápido (recomendado)</string>
     <string name="settings_pace_fast_detail">Sem pausas entre os passos; o texto é preenchido de uma vez</string>
-    <string name="settings_pace_standard">Padrão (recomendado)</string>
+    <string name="settings_pace_standard">Padrão</string>
     <string name="settings_pace_standard_detail">Digita como uma pessoa e faz pausas curtas entre os passos; mais lento em apps que bloqueiam o uso rápido</string>
     <string name="settings_pace_human">Como uma pessoa</string>
     <string name="settings_pace_human_detail">Lento em todos os apps, lendo cada tela antes de seguir</string>
@@ -82,8 +71,8 @@
     <string name="settings_pace_per_app_none">Nenhum app correspondente</string>
     <string name="settings_pace_per_app_pick">Escolher</string>
     <string name="settings_pace_per_app_remove">Remover (seguir o ritmo global)</string>
-    <string name="settings_parallel">Tarefas ao mesmo tempo</string>
-    <string name="settings_parallel_sub">As tarefas de conversas diferentes ganham cada uma a sua tela virtual</string>
+    <string name="settings_parallel">Tarefas no celular ao mesmo tempo</string>
+    <string name="settings_parallel_sub">Tarefas que operam apps usam cada uma uma tela virtual; as só de conversa ou web não contam</string>
     <plurals name="settings_count_tasks">
         <item quantity="one">%1$d</item>
         <item quantity="many">%1$d</item>
@@ -118,7 +107,6 @@
     <string name="routes_clear_title">Limpar todos os roteiros salvos?</string>
     <string name="routes_clear_body">Depois de limpar, o Mika voltará a resolver tudo passo a passo da próxima vez. As outras configurações não são afetadas.</string>
     <string name="clear">Limpar</string>
-    <string name="sandbox_proxy_off">%1$s · usado quando o acesso à rede for ativado</string>
     <string name="net_proxy">Proxy de rede</string>
     <string name="net_proxy_row_sub">Para chamadas de modelo, atualizações, navegador integrado e comandos</string>
     <string name="net_proxy_hint">Usado nas chamadas de modelo do Mika (chat, listas de modelos, login com conta), nos downloads de atualização dentro do app, no navegador integrado e nos comandos de Arquivos e ambiente de computação enquanto o acesso à rede estiver ativado lá. Endereços deste celular ou da sua rede local (localhost, 192.168.x.x, 10.x.x.x, nomes terminados em .local) sempre se conectam direto, então modelos locais continuam funcionando. Pode incluir usuário:senha@, que fica criptografado neste celular. Deixe vazio para conexão direta.</string>
@@ -130,8 +118,6 @@
     <string name="net_proxy_browser_socks_auth">O navegador integrado não consegue usar um proxy SOCKS que exige usuário e senha, então se conecta direto.</string>
     <string name="net_proxy_unreachable">Não foi possível conectar ao proxy de rede, ou ele não repassou a solicitação. Verifique se o proxy está ativo e se o endereço em Configurações › Proxy de rede está certo.</string>
     <string name="net_proxy_auth_failed">O proxy de rede recusou o usuário ou a senha. Confira em Configurações › Proxy de rede.</string>
-    <string name="sandbox_proxy_sub">Não definido: os comandos se conectam direto. Altere em Configurações › Proxy de rede</string>
-    <string name="sandbox_proxy_on">%1$s · altere em Configurações › Proxy de rede</string>
     <string name="sandbox_usage">Espaço usado</string>
     <string name="sandbox_usage_total">Total</string>
     <string name="sandbox_usage_runtime">Ambiente de execução</string>
@@ -185,7 +171,6 @@
     <string name="mcp_servers_empty">Ainda não há servidores MCP</string>
     <string name="mcp_servers_empty_sub">Adicione um servidor MCP externo para que o Mika use as ferramentas dele.</string>
     <string name="mcp_servers_add">Adicionar servidor</string>
-    <string name="mcp_servers_edit">Editar servidor</string>
     <string name="mcp_servers_name">Nome</string>
     <string name="mcp_servers_url">URL do servidor</string>
     <string name="mcp_servers_token">Token de acesso (opcional)</string>
@@ -203,7 +188,6 @@
     <string name="mcp_servers_transport_stdio">Processo local</string>
     <string name="mcp_servers_command">Comando (executável e argumentos)</string>
     <string name="mcp_servers_stdio_help">Executa dentro do sandbox Linux. Instale o servidor lá primeiro.</string>
-    <string name="mcp_servers_legacy_sse">Usar transporte HTTP+SSE antigo (2024-11-05)</string>
     <string name="mcp_servers_use_oauth">Usar login OAuth 2.1</string>
     <string name="mcp_servers_sign_in">Entrar</string>
     <string name="mcp_servers_signing_in">Aguardando login no navegador…</string>
@@ -267,7 +251,6 @@
     <string name="mcp_custom_preview">Comprimento da prévia do resultado</string>
     <string name="mcp_custom_budget">Orçamento de custo por tarefa</string>
     <string name="settings_show_task_cost">Mostrar custo da tarefa</string>
-    <string name="settings_show_task_cost_sub">Estima em yuans o custo da API da DeepSeek para novas tarefas.</string>
     <string name="quit_title">Sair do Mika completamente</string>
     <string name="quit_row_sub">Interrompe as tarefas em segundo plano e oculta a cápsula flutuante</string>
     <string name="quit_confirm_body">As tarefas em andamento serão interrompidas, e a cápsula flutuante e as notificações desaparecerão. Ao abrir o Mika de novo, tudo volta.</string>
@@ -279,7 +262,6 @@
     <string name="settings_token_budget_apply">Usar</string>
     <string name="settings_token_budget_invalid">Digite um número inteiro de %1$s a %2$s.</string>
     <string name="settings_auto_archive">Arquivar conversas automaticamente</string>
-    <string name="settings_auto_archive_sub">Conversas sem mensagens novas por um tempo vão para o arquivo</string>
     <string name="settings_auto_archive_hint">As conversas sem mensagens novas pelo tempo escolhido vão para o arquivo.</string>
     <plurals name="settings_auto_archive_days">
         <item quantity="one">%1$d dia</item>
@@ -287,13 +269,14 @@
         <item quantity="other">%1$d dias</item>
     </plurals>
     <string name="settings_scheduled_quiet">Horário silencioso para tarefas agendadas</string>
-    <string name="settings_scheduled_quiet_detail">Resultados e lembretes agendados aparecem silenciosamente no painel de notificações.</string>
     <string name="settings_scheduled_quiet_start">Hora de início</string>
     <string name="settings_scheduled_quiet_end">Hora de término</string>
     <string name="settings_scheduled_quiet_equal">Escolha horários de início e término diferentes para silenciar as notificações.</string>
     <string name="settings_capabilities">Recursos</string>
     <string name="settings_preferences">Preferências</string>
     <string name="settings_data">Dados</string>
+    <string name="settings_keep_run_screens">Manter capturas das execuções</string>
+    <string name="settings_keep_run_screens_sub">Os registros de execução guardam as telas que o Mika leu para você revisar a tarefa depois. Desative para parar de salvá-las e apagar as já salvas.</string>
     <string name="settings_extensions">Extensões e conexões</string>
     <string name="settings_network">Rede</string>
     <string name="settings_runtime">Ambiente de execução</string>
@@ -326,4 +309,8 @@
         <item quantity="many">%1$d GB</item>
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_search_hint">Pesquisar configurações</string>
+    <string name="settings_search_empty">Nenhuma configuração encontrada</string>
+    <string name="settings_splash_skip">Pular anúncios de abertura</string>
+    <string name="settings_splash_skip_sub">Toca em \"Pular\" quando um app que você abre mostra um anúncio de abertura</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.wangzan101.mika.core.agent
 
+import com.wangzan101.mika.core.learn.memory.MemoryContext
+import com.wangzan101.mika.core.model.TokenEstimate
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
 import com.wangzan101.mika.core.learn.knowledge.SiteCommandFile
 import com.wangzan101.mika.core.learn.knowledge.Surface
@@ -76,7 +78,17 @@ data class ContextBudget(
     val maxKnowledge: Int = 3,
     /** 裁到不足这么多 token 的正文不值得给,整份不给。 */
     val minKeep: Int = 150,
-)
+) {
+    companion object {
+        /** 窗口大时记忆全量注入放得更多([MemoryContext.fullBudget]);多出来的那部分加到任务层和总额上,别挤掉 App 知识。不会小于默认值。 */
+        fun forWindow(contextTokens: Int?): ContextBudget {
+            val extra = MemoryContext.fullBudget(contextTokens) - MemoryContext.FULL_MAX_TOKENS
+            val base = ContextBudget()
+            if (extra <= 0) return base
+            return base.copy(total = base.total + extra, layers = base.layers + (ContextLayer.Task to base.layers.getValue(ContextLayer.Task) + extra))
+        }
+    }
+}
 
 /**
  * 除用户原话以外发给模型的上下文,都由这里生成:同一个外壳(种类、来源、可信度),同一套预算。
@@ -191,10 +203,16 @@ class ContextBuilder(
         return Part.Text(envelope(ContextKind.RuntimeState, "runtime", "Current place: $surface\nStep: $steps\nLocal time: $time$goals$language"))
     }
 
+    private fun webLinksLine(e: KnowledgeEntry, withLinks: Boolean): String {
+        val pkg = e.packages.firstOrNull()
+        if (!withLinks || pkg == null || e.webDomains.isEmpty()) return ""
+        return "\n\n" + WEB_LINKS.replace("{{domains}}", e.webDomains.joinToString(", ")).replace("{{package}}", pkg)
+    }
+
     private fun knowledgePiece(e: KnowledgeEntry, note: String, withLinks: Boolean): Piece {
         val links = e.links.takeIf { withLinks && it.isNotEmpty() }?.joinToString("\n", "\n\n$LINKS_HEADER\n") { l ->
             "- ${l.name}: ${l.uri}" + (l.packageName?.let { " (package $it)" } ?: "")
-        }.orEmpty() + e.commands.takeIf { it.isNotEmpty() }?.joinToString("\n", "\n\n$COMMANDS_HEADER\n") { SiteCommandFile.line(it) }.orEmpty()
+        }.orEmpty() + webLinksLine(e, withLinks) + e.commands.takeIf { it.isNotEmpty() }?.joinToString("\n", "\n\n$COMMANDS_HEADER\n") { SiteCommandFile.line(it) }.orEmpty()
         val where = (e.packages.firstOrNull() ?: e.domains.firstOrNull())?.let { " · $it" }.orEmpty()
         val kind = if (e.surface == Surface.Web) ContextKind.SiteKnowledge else ContextKind.AppKnowledge
         return Piece(kind, e.display + where, head = note.takeIf { it.isNotEmpty() }?.let { "$it\n" }.orEmpty(), body = e.body.orEmpty(),
@@ -253,6 +271,10 @@ class ContextBuilder(
 
     companion object {
         const val COMMANDS_HEADER = "Site commands for this site (they run read-only on the current page; call one by name with web_run_site_command; if the page is not the right one, open that page first):"
+        /** App 自家站点的网页链接可以直接交给它打开;接不接由系统判断。 */
+        const val WEB_LINKS = "Web links: an https link on {{domains}} (the service's own website) can open straight in this app with " +
+            "phone_open_link and package {{package}}, written the way the website itself shows it, e.g. its search, item, profile or channel page. " +
+            "This is often faster than tapping through the app. If it returns link_unresolved, the app does not take that link: navigate in the app instead."
         const val LINKS_HEADER = "Pages phone_open_link can open directly (after opening one, look at the screen before acting):"
         const val CLIPPED_HINT = "…(truncated)"
         private const val OPEN = "<context kind=\""

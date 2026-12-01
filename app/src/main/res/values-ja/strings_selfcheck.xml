@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">互換性セルフチェック</string>
-    <string name="selfcheck_row_sub">このスマホで何が動くかを確認して報告</string>
     <string name="selfcheck_intro">約 1 分かかります。ほかのアプリには触れず、設定も変更せず、ネットワークも使いません。実行中は、このページから離れないでください。</string>
     <string name="selfcheck_start">開始</string>
     <string name="selfcheck_again">もう一度実行</string>
@@ -50,6 +49,7 @@
     <string name="selfcheck_advice_battery">バッテリーの使用が制限されているため、Mika がバックグラウンドで停止されることがあります。「復旧と修復」で解除できます。</string>
     <string name="selfcheck_advice_setup">内蔵ヘルパーが動作していません。「設定 › スマホの操作」でセットアップを済ませてから、もう一度実行してください。</string>
     <string name="selfcheck_advice_display">Mika の仮想ディスプレイを作成できませんでした。ヘルパーを再接続してもう一度お試しください。それでも失敗する場合は、ご報告ください。</string>
+    <string name="selfcheck_advice_root_helper">ヘルパーが root として動作していますが、Android は root による仮想ディスプレイの作成を許可していません。Shizuku は root ではなくワイヤレスデバッグで起動するか、Mika の「Shell トランスポート」を「ワイヤレスデバッグ」に変更してください。</string>
     <string name="selfcheck_advice_focus">Mika の仮想ディスプレイには独自のフォーカスがないため、Mika の作業中、あなたの画面が一時的に入力フォーカスを失うことがあります。すべて問題なく動作します。</string>
     <string name="selfcheck_advice_launch">Mika の仮想ディスプレイでページが開きませんでした。ご報告ください。</string>
     <string name="selfcheck_advice_on_main">システム設定が、Mika の仮想ディスプレイではなくあなたの画面で開きました。ご報告ください。</string>

@@ -50,6 +50,9 @@ internal object MainScreenCapture {
         return shot to read
     }
 
+    /** 只读树、不截图:画面由别处给(默认数字助理拿到的截图),再交给 [build]。 */
+    fun read(service: ScreenAccessibility): ScreenRead? = runCatching { readTree(service) }.getOrNull()
+
     /** 截下的画面和树整理成一屏(在后台:编码、认字);[topInset]/[bottomInset] 是状态栏、导航条占掉的像素。 */
     suspend fun build(
         service: ScreenAccessibility, shot: ScreenAccessibility.MainShot, read: ScreenRead?,

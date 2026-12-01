@@ -31,7 +31,6 @@
     <string name="mcp_last_request">آخرین درخواست: %1$s</string>
     <string name="mcp_advanced">تنظیمات پیشرفته</string>
     <string name="mcp_advanced_hide">پنهان کردن تنظیمات پیشرفته</string>
-    <string name="mcp_advanced_sub">گزینه‌های دسترسی، توکن‌ها و روشن کردن صفحه از راه دور</string>
     <string name="mcp_port_detail">پورت %1$d. دسترسی USB پس از راه‌اندازی مجدد گوشی خاموش می‌شود.</string>
     <string name="mcp_network_scope">اجازهٔ دسترسی در Wi-Fi و شبکه‌های خصوصی. هر درخواست به توکن نیاز دارد.</string>
     <string name="mcp_cli_install">۱. رایانهٔ خود را آماده کنید</string>
@@ -65,6 +64,8 @@
     <string name="mcp_cli_connection_check">دستور connect اتصال را بررسی می‌کند. درخواست موفق زمان بالا را به‌روز می‌کند.</string>
     <string name="mcp_history_title">اجازه به رایانه‌ها برای مشاهدهٔ تاریخچه</string>
     <string name="mcp_history_detail">رایانه‌های متصل می‌توانند همهٔ گفتگوها، سوابق اجرا و متن گزارش‌های ثبت‌شده، از جمله درخواست‌ها و پاسخ‌های مدل با اطلاعات پوشانده‌شده، را بخوانند. این تنظیم برای اتصال‌های USB و شبکهٔ خصوصی اعمال می‌شود.</string>
+    <string name="mcp_notif_setting_title">اعلان اتصال رایانه</string>
+    <string name="mcp_notif_setting_detail">تنظیم اندروید را فقط برای همین اعلان باز می‌کند. آنجا پنهان یا جمعش کنید؛ اتصال رایانه و اعلان‌های دیگر کار می‌کنند.</string>
     <string name="mcp_port_apply">اعمال</string>
     <string name="mcp_port_custom">پورت</string>
     <string name="mcp_port_default">پیش‌فرض (%1$d)</string>
@@ -73,4 +74,15 @@
     <string name="mcp_port_title">پورت شنود</string>
     <string name="progress_calling_mcp">در حال فراخوانی %1$s از طریق MCP…</string>
     <string name="progress_called_mcp">‏%1$s از طریق MCP فراخوانی شد</string>
+    <string name="mcp_task_log_title">گزارش کارهای از راه دور</string>
+    <string name="mcp_task_log_sub">کارهایی که رایانه‌ها روی این گوشی شروع کرده‌اند: کی، از چه راهی و چه چیزی</string>
+    <string name="mcp_task_log_empty">هنوز هیچ رایانه‌ای کاری شروع نکرده است</string>
+    <string name="mcp_task_log_foot">فقط %1$d مورد آخر نگه داشته می‌شود. این گزارش هیچ کاری را متوقف نمی‌کند.</string>
+    <string name="mcp_task_log_clear">پاک کردن گزارش</string>
+    <string name="mcp_task_log_clear_confirm">کل گزارش کارهای از راه دور در این گوشی پاک شود؟ سوابق اجرا تغییری نمی‌کنند.</string>
+    <string name="mcp_task_log_open_run">دیدن اجرا</string>
+    <string name="mcp_task_log_close">بستن</string>
+    <string name="mcp_task_log_via_usb">USB</string>
+    <string name="mcp_task_log_via_network">Wi-Fi / VPN</string>
+    <string name="mcp_task_log_via_relay">دروازه راه دور</string>
 </resources>

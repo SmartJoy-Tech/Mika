@@ -90,9 +90,6 @@ The accessibility tree is missing this screen and no text could be read from its
 ## unsupported_browser
 This site refuses this embedded browser. Switch route once: open the app if it is installed, otherwise end_not_done.
 
-## payment_page
-This looks like a payment page. Observe to read it, complete the requested payment, then verify the resulting order status.
-
 ## not_settled
 The page was still loading or changing when the automatic wait ended. Observe again before relying on what it shows, or use web_wait_for.
 
@@ -421,7 +418,7 @@ The latest search returned multiple entries and the current quote does not conta
 content or keywords contain details (names, numbers, addresses) the user did not say in this task. Save only what the user said. Nothing was saved for this item; do not retry it with the same details. In your answer, tell the user which items were saved and which were not, and why: Mika only remembers what they said themselves, unless they turn on the switch on the "Memory & skills" settings page that lets Mika also save its own conclusions.
 
 ## memory.inference_not_requested
-content or keywords contain details the user did not say in this task, and the part of this turn's message you quoted does not ask you to remember or save anything (or says not to). Your own conclusions are saved only when the user asks for it in their own words this turn, in Chinese or English (记住, 写入记忆, 存起来, remember, save and the like); quote the part that asks. Nothing was saved for this item; do not retry it unless the user did ask elsewhere in this turn. Otherwise tell the user it was not saved and that they can ask you to remember it.
+content or keywords contain details the user did not say in this task, and the part of this turn's message you quoted does not ask you to remember or save anything (or says not to). Your own conclusions are saved only when the user asks for it in their own words this turn, in whatever language they write in (记住, 写入记忆, 存起来, remember, save, recuerda, 覚えておいて, 기억해 줘, запомни and the like); quote the part that asks. Nothing was saved for this item; do not retry it unless the user did ask elsewhere in this turn. Otherwise tell the user it was not saved and that they can ask you to remember it.
 
 ## memory.saved_as_inferred
 Saved as your own conclusion, not as something the user said: it contains details the user did not say in this task. Tell the user it was saved that way.
@@ -530,7 +527,7 @@ The screen could not be captured right now.
 The vision model could not describe the screen this time: {{error}}. Read the element list instead, or try again.
 
 ## link_not_listed
-Only links from the reference notes can be opened, exactly as listed (with the same package). Use phone_launch_app and navigate instead.
+Only links from the reference notes can be opened: a listed link exactly as listed (with the same package), or a web link on an app's own website with that app's package, as the notes say. Use phone_launch_app and navigate instead.
 
 ## located_stale
 ref_expired: the screen has changed since it was located, or this located reference is unknown or expired. Locate it on the screen again.

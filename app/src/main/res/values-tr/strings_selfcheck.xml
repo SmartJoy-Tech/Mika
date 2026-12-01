@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Uyumluluk öz denetimi</string>
-    <string name="selfcheck_row_sub">Bu telefonda neyin çalıştığını görün ve bildirin</string>
     <string name="selfcheck_intro">Yaklaşık 1 dakika sürer. Diğer uygulamalarınıza dokunmaz, ayar değiştirmez ve ağı kullanmaz. Çalışırken lütfen bu sayfada kalın.</string>
     <string name="selfcheck_start">Başlat</string>
     <string name="selfcheck_again">Tekrar çalıştır</string>
@@ -50,6 +49,7 @@
     <string name="selfcheck_advice_battery">Pil kullanımı kısıtlı, bu yüzden Mika arka planda durdurulabilir. Bunu Kurtarma ve onarım\'da kaldırabilirsiniz.</string>
     <string name="selfcheck_advice_setup">Yerleşik yardımcı çalışmıyor. Ayarlar › Telefon kontrolü\'nde kurulumu tamamlayın, sonra bunu tekrar çalıştırın.</string>
     <string name="selfcheck_advice_display">Mika\'nın sanal ekranı oluşturulamadı. Yardımcıyı yeniden bağlayıp tekrar deneyin; yine olmazsa lütfen bildirin.</string>
+    <string name="selfcheck_advice_root_helper">Mika\'nın yardımcısı root olarak çalışıyor ve Android root\'un sanal ekran oluşturmasına izin vermiyor. Shizuku\'yu root yerine kablosuz hata ayıklama ile başlatın ya da Mika\'da Shell taşıma ayarını Kablosuz hata ayıklama yapın.</string>
     <string name="selfcheck_advice_focus">Mika\'nın sanal ekranının kendi odağı yok, bu yüzden Mika çalışırken ekranınız odağı kısa süre kaybedebilir. Her şey yine de çalışır.</string>
     <string name="selfcheck_advice_launch">Mika\'nın sanal ekranında bir sayfa açılmadı. Lütfen bildirin.</string>
     <string name="selfcheck_advice_on_main">Sistem Ayarları, Mika\'nın sanal ekranı yerine sizin ekranınızda açıldı. Lütfen bildirin.</string>

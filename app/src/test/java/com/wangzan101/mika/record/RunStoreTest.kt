@@ -225,4 +225,16 @@ class RunStoreTest {
         }
         assertEquals(ids.drop(1), ext.resolve("runs").list()!!.sorted())
     }
+
+    @Test fun clearScreensDropsImagesButKeepsTheRecord() {
+        val s = store()
+        val h = s.open("看天气")
+        h.media(1, byteArrayOf(1, 2))
+        h.event(RunEvent.TaskEnded(clock, "succeeded", "ok"))
+        h.close()
+        assertTrue(s.screen(h.runId, 1) != null)
+        s.clearScreens()
+        assertNull(s.screen(h.runId, 1))
+        assertEquals(1, s.list().size)
+    }
 }

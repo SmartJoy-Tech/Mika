@@ -33,7 +33,7 @@ data class Observed(
     val modelMs: Long = 0,
     /** 工具执行总时长(各 ToolResult.durationMs 之和)。 */
     val toolMs: Long = 0,
-    /** 其中等界面稳定的部分(各 ToolResult.waitMs 之和)。 */
+    /** 其中为节奏有意停的部分(各 ToolResult.waitMs 之和:动作前的停留、对外动作的间隔);等界面稳定的时间见 RunMetrics.settleMs。 */
     val waitMs: Long = 0,
     /** 回放走完的路线数 / 中途交还给模型的路线数。 */
     val replayHits: Int = 0,
@@ -60,6 +60,53 @@ object Checks {
     fun screenKey(c: Check.ScreenHas): String = "${c.packageName}|${c.deepLink.orEmpty()}|${c.text}"
 
     fun webKey(c: Check.WebHas): String = "${c.url}|${c.text}"
+
+    /**
+     * 屏上控件文字里有没有 [text](忽略空白):整屏连起来能找到算有;
+     * 也认「标题截断、预览接着写」——某个控件以 [text] 的前一截(至少 [MIN_SPLIT] 个字)结尾,后面某个控件以剩下的开头。
+     * 比如荣耀笔记把正文前 16 个字当标题,列表里标题和预览之间还夹着别的文字。
+     */
+    fun screenShows(names: List<String>, text: String): Boolean {
+        val want = text.replace(WS, "")
+        if (want.isEmpty()) return false
+        val parts = names.map { it.replace(WS, "") }
+        if (want in parts.joinToString("")) return true
+        for ((i, a) in parts.withIndex()) {
+            for (k in want.length - 1 downTo MIN_SPLIT) {
+                if (!a.endsWith(want.substring(0, k))) continue
+                val rest = want.substring(k)
+                if ((i + 1 until parts.size).any { parts[it].startsWith(rest) }) return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * 列表里只显示了 [text] 前一截的控件(按空白分开的一段或连着几段,去掉末尾省略号后是 [text] 的前缀,至少 [MIN_SPLIT] 个字、不是整串),
+     * 返回它们在 [names] 里的下标,留下的越长越靠前。点进去才看得到全文(列表把标题截短、预览又被别的字占了)。
+     */
+    fun truncatedAt(names: List<String>, text: String): List<Int> {
+        val want = text.replace(WS, "")
+        if (want.length <= MIN_SPLIT) return emptyList()
+        val hits = mutableListOf<Pair<Int, Int>>()
+        for ((i, name) in names.withIndex()) {
+            val segs = name.trim().split(WS).map { it.removeSuffix("…").removeSuffix("...") }.filter { it.isNotEmpty() }
+            var best = 0
+            for (s in segs.indices) {
+                var joined = ""
+                for (e in s until segs.size) {
+                    joined += segs[e]
+                    if (!want.startsWith(joined)) break
+                    if (joined.length in MIN_SPLIT until want.length) best = maxOf(best, joined.length)
+                }
+            }
+            if (best > 0) hits += i to best
+        }
+        return hits.sortedByDescending { it.second }.map { it.first }
+    }
+
+    private const val MIN_SPLIT = 6
+    private val WS = Regex("\\s+")
 
     fun passes(c: Check, o: Observed): Boolean = when (c) {
         is Check.AnswerContains -> c.all.all { it in o.answer }

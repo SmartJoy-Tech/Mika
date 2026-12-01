@@ -137,7 +137,7 @@ class ClipBackup(private val read: () -> String?, private val write: (String?) -
 }
 
 /**
- * Mika 异常退出后留下的系统改动(App 静音、粘贴期间暂时换掉的剪贴板),在下次启动时恢复。
+ * Mika 异常退出后留下的系统改动(App 静音、粘贴期间暂时换掉的剪贴板、关掉的系统动画),在下次启动时恢复。
  * 静音记录每个任务一份(按 [TaskRun.key]),几个任务同时跑时各记各的包。
  * 任务期间的改动由任务自己收尾,恢复只处理没人收尾的那些:还在跑的任务([live])的记录不动,
  * 有任务在跑时也不还原剪贴板(那时它可能正借着剪贴板粘贴)。
@@ -164,7 +164,23 @@ class TaskRecovery(context: Context, private val sharedShell: SharedShell) {
     private fun liveNames() = live.mapTo(HashSet()) { "${MUTED}_$it" }
 
     fun pending(): Boolean =
-        markerNames().any { it !in liveNames() } || (live.isEmpty() && prefs().getBoolean(CLIP_HELD, false))
+        markerNames().any { it !in liveNames() } ||
+            (live.isEmpty() && (prefs().getBoolean(CLIP_HELD, false) || animations(null).holding))
+
+    /** 系统动画的开关;[shell] 只在本进程没有 WRITE_SECURE_SETTINGS 时用。 */
+    private fun animations(shell: IMikaShell?) = AnimationHold(GlobalSettings(app) { shell }, PrefsMarker(prefs(), ANIMATIONS))
+
+    /** 任务干活前关掉系统动画(几个任务同时跑时共用一份原值);关不成也照常干活。 */
+    suspend fun holdAnimations(shell: IMikaShell) = lock.withLock {
+        withContext(Dispatchers.IO) { runCatching { animations(shell).hold() }.onFailure { Log.w(TAG, "animations not turned off", it) } }
+    }
+
+    /** 任务收尾([endRun] 之后):没有别的任务在跑了就还原系统动画;还原不了的留给下次恢复。 */
+    suspend fun releaseAnimations(shell: IMikaShell?) = lock.withLock {
+        if (live.isEmpty()) withContext(Dispatchers.IO) {
+            if (runCatching { animations(shell).restore() }.getOrDefault(false) != true) Log.w(TAG, "animations not restored yet")
+        }
+    }
 
     /** 任务开工:先恢复没人收尾的遗留,再登记为在跑。 */
     suspend fun beginRun(shell: IMikaShell, runKey: String) = lock.withLock {
@@ -198,6 +214,7 @@ class TaskRecovery(context: Context, private val sharedShell: SharedShell) {
         val records = markerNames().associateWith { PrefsMarker(prefs(), it) }
         if (!restoreRuns(records, ShellAudio(shell), liveNames())) Log.w(TAG, "muted apps not restored yet")
         if (live.isNotEmpty()) return
+        if (!runCatching { animations(shell).restore() }.getOrDefault(false)) Log.w(TAG, "animations not restored yet")
         // shell 进程还在就还原它记着的原剪贴板(剪贴板已被用户换掉时它不会动);
         // shell 也被杀过就按加密留底还原,两步都只在剪贴板仍是 Mika 的时才换
         val inShell = runCatching { shell.restoreClip() }.getOrDefault(false)
@@ -206,10 +223,15 @@ class TaskRecovery(context: Context, private val sharedShell: SharedShell) {
     }
 
     /**
-     * 启动时调用:有遗留改动就等内置助手连上后恢复;等不到就留到下次。
+     * 启动时调用:有遗留改动就等内置助手连上后恢复;等不到就留到下次(系统动画本进程能写时不等助手)。
      * 等助手时不占锁,免得新任务跟着等;拿到锁后再确认一次还有没有遗留。
      */
     suspend fun recover() {
+        if (!pending()) return
+        // 系统动画不靠助手:本进程有 WRITE_SECURE_SETTINGS 就先还原(手机重启后助手往往不在)
+        lock.withLock {
+            if (live.isEmpty()) withContext(Dispatchers.IO) { runCatching { animations(null).restore() } }
+        }
         if (!pending()) return
         val connection = sharedShell.acquire()
         try {
@@ -234,8 +256,22 @@ class TaskRecovery(context: Context, private val sharedShell: SharedShell) {
         private const val CLIP_HELD = "clip_held"
         private const val CLIP_BACKUP = "clip_backup"
         private const val CLIP_KEY_ALIAS = "mika-clip-backup"
+        /** 关动画前记下的原值(见 [AnimationHold])。 */
+        private const val ANIMATIONS = "animations"
         /** 每个任务的静音记录名是 muted_<任务 key>;旧版只有一份,名为 muted,照样恢复。 */
         private const val MUTED = "muted"
+
+        /**
+         * Mika 为干活关着系统动画时,用户原来的动画时长缩放(没设过为 1);没关着时为 null。
+         * Mika 自己的界面按它决定要不要动效,不跟着 Mika 临时设的 0 走。
+         */
+        fun userAnimatorScale(context: Context): Float? {
+            val saved = PrefsMarker(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE), ANIMATIONS).load() ?: return null
+            val key = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+            // 这一项已经还原(只剩别的项没还原)时按系统当前值
+            if (key !in saved) return null
+            return saved[key]?.toFloatOrNull() ?: 1f
+        }
 
         fun of(context: Context): TaskRecovery = (context.applicationContext as? Owner)?.taskRecovery
             ?: error("the Application (${context.applicationContext.javaClass.name}) must implement TaskRecovery.Owner to give the task recovery")

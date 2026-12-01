@@ -4,6 +4,7 @@ import com.wangzan101.mika.core.run.Attendance
 import com.wangzan101.mika.core.run.ChannelPeer
 import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.run.RunProvenance
+import com.wangzan101.mika.core.workspace.AtomicFiles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +19,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
-import java.io.FileOutputStream
 
 /** 排队项的来历:用户明确选了「排队」,或引导没赶上当前任务收尾、只能排到下一件。 */
 enum class QueuedSource { Explicit, Fallback }
@@ -81,10 +81,7 @@ class FileFollowUpQueueStore(private val file: File) : FollowUpQueueStore {
             }.distinctBy { it.id }
         }.getOrElse {
             // 坏文件留着,别让下一次写入把它盖掉;同一毫秒重复时加个序号
-            var backup = File(file.parentFile, file.name + ".corrupt-" + System.currentTimeMillis())
-            var n = 1
-            while (backup.exists()) backup = File(file.parentFile, file.name + ".corrupt-" + System.currentTimeMillis() + "-" + n++)
-            runCatching { file.renameTo(backup) }
+            runCatching { AtomicFiles.quarantine(file, AtomicFiles.Quarantine.RenameCorrupt) }
             emptyList()
         }
     }
@@ -110,10 +107,8 @@ class FileFollowUpQueueStore(private val file: File) : FollowUpQueueStore {
                 put("channelMessageId", q.channelMessageId)
             }
         }).toString()
-        val temp = File(file.parentFile, file.name + ".tmp")
-        FileOutputStream(temp).use { out -> out.write(json.toByteArray(Charsets.UTF_8)); out.fd.sync() }
-        if (!temp.renameTo(file)) {
-            temp.delete()
+        if (!AtomicFiles.write(file, json, durable = true, move = AtomicFiles.Move.Rename)) {
+            AtomicFiles.tempFor(file).delete()
             error("follow-up queue rename failed")
         }
     }
@@ -195,6 +190,14 @@ class FollowUpQueue(private val store: FollowUpQueueStore = MemoryFollowUpQueueS
         val current = _changes.value
         if (current.none { it.id == id }) return false
         return publish(current.filterNot { it.id == id })
+    }
+
+    /** 用户暂停了 Mika:整个队列清空并落盘,恢复后不会自己跑起来。返回拿掉的项。 */
+    @Synchronized
+    fun clear(): List<QueuedFollowUp> {
+        val current = _changes.value
+        if (current.isEmpty() || !publish(emptyList())) return emptyList()
+        return current
     }
 
     @Synchronized

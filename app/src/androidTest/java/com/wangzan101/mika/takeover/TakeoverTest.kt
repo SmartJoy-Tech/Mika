@@ -1,5 +1,6 @@
 package com.wangzan101.mika.takeover
 
+import com.wangzan101.mika.cap.phone.shell.AudioMuteLedger
 import org.junit.Rule
 import com.wangzan101.mika.ChineseUi
 import com.wangzan101.mika.DeviceTaskState
@@ -8,7 +9,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
-import android.view.accessibility.AccessibilityNodeInfo
 import android.view.Display
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,6 +18,7 @@ import com.wangzan101.mika.cap.phone.a11y.DeviceSupport.pollUntil
 import com.wangzan101.mika.cap.phone.a11y.DeviceSupport.sh
 import com.wangzan101.mika.core.agent.AgentLoop
 import com.wangzan101.mika.core.agent.TaskState
+import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
@@ -55,6 +56,7 @@ class TakeoverTest {
         shell = DeviceSupport.shell()
         DeviceSupport.service()
         sh("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        DeviceSupport.resetScreens()
         priorAudio = shell.getAudioMode(SETTINGS)!!
         testTasks.modelFactory = { _, _ -> model }
         testTasks.lightModelFactory = { _, _ -> null }
@@ -106,12 +108,12 @@ class TakeoverTest {
         TaskService.start(context, "测试接管")
         model.awaitCall()
         model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-        model.awaitCall()
+        val launched = model.awaitCall()
         val displayId = testTasks.agentDisplayId.value
-        assertTrue(displayId > 0)
+        assertTrue("no agent display; launch said: " + launched.messages.lastOrNull { it.role == Role.Tool }?.parts, displayId > 0)
         val appTask = shell.topTaskId(displayId)
         assertTrue(appTask >= 0)
-        assertEquals("ignore", pollUntil(5_000) { shell.getAudioMode(SETTINGS)?.takeIf { it == "ignore" } })
+        assertEquals(AudioMuteLedger.MUTED_MODE, pollUntil(5_000) { shell.getAudioMode(SETTINGS)?.takeIf { it == AudioMuteLedger.MUTED_MODE } })
         // 打开设置的子页面后在上面请求接管。有的系统把子页面开在另一个任务里(App 的登录、付款页也常这样),
         // 接管挪的应是虚拟屏最上面、用户要处理的那个任务
         sh("am start --display $displayId -a android.settings.DISPLAY_SETTINGS")
@@ -138,7 +140,7 @@ class TakeoverTest {
         val history = model.awaitCall().messages
         assertEquals(settingsTask, pollUntil(5_000) { shell.topTaskId(displayId).takeIf { it == settingsTask } })
         assertTrue(shell.topTaskId(Display.DEFAULT_DISPLAY) != settingsTask)
-        assertEquals("ignore", shell.getAudioMode(SETTINGS))
+        assertEquals(AudioMuteLedger.MUTED_MODE, shell.getAudioMode(SETTINGS))
         // 交回结果就是 hand_to_user 的工具结果:complete,并要求先核实
         val last = history.last()
         assertEquals(Role.Tool, last.role)
@@ -151,13 +153,13 @@ class TakeoverTest {
         val result = afterObserve.last { it.role == Role.Tool }.parts.filterIsInstance<Part.ToolResult>().single()
         assertTrue(result.content, "\"currentApp\":\"$SETTINGS\"" in result.content)
 
-        // 回答引用刚读到的一个元素名:它真读到过,字面核对对得上,结局是已核实的完成
-        val quote = Regex("\"name\":\"([^\"\\\\]{2,40})\"").findAll(result.content).map { it.groupValues[1] }
+        // 回答引用刚读到的一个元素名。产品路径上回答不另请核查(见 TaskServiceTest.answerHandedOverWithoutReview),结局是原样交出的完成
+        val quote = Regex("\"name\":\"([^\"\\\\]{2,40})\"").findAll(result.content).map { it.groupValues[1].substringBefore(',') }
             .firstOrNull { n -> n.count { it.isLetter() } >= 2 && n.none { it.isDigit() } } ?: error("no element name on screen: ${result.content}")
         val answer = "done,设置里有「$quote」"
         model.answer(answer)
         val end = pollUntil(15_000) { DeviceTaskState.state.value.takeIf { !it.running() } }
-        assertTrue("$end", end is TaskState.Succeeded && end.answer == answer && end.verified)
+        assertTrue("$end", end is TaskState.Succeeded && end.answer == answer)
         // 状态先一步变成结束,恢复声音在收尾里做,等 busy 变回 false 再看
         pollUntil(10_000) { DeviceTaskState.busy.value.takeIf { !it } }
         assertEquals(priorAudio, shell.getAudioMode(SETTINGS))
@@ -168,9 +170,9 @@ class TakeoverTest {
         TaskService.start(context, "测试接管")
         model.awaitCall()
         model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-        model.awaitCall()
+        val launched = model.awaitCall()
         val displayId = testTasks.agentDisplayId.value
-        assertTrue(displayId > 0)
+        assertTrue("no agent display; launch said: " + launched.messages.lastOrNull { it.role == Role.Tool }?.parts, displayId > 0)
         settingsTask = shell.topTaskId(displayId)
         assertTrue(settingsTask >= 0)
         model.feed("hand_to_user", """{"reason":"login","message":"请在设置里看一下"}""")
@@ -179,23 +181,17 @@ class TakeoverTest {
         return displayId
     }
 
+    // 工具结果后面可能接着 Mika 自己补的上下文(这一步的画面、App 知识);不能有用户的话
     private fun lastToolResult(history: List<Message>): String {
-        val last = history.last()
-        assertEquals(Role.Tool, last.role)
-        return last.parts.filterIsInstance<Part.ToolResult>().single().content
+        val i = history.indexOfLast { it.role == Role.Tool }
+        assertTrue("no tool result: " + history.map { "${it.role}/${it.author}:" + it.parts.joinToString("|") { p -> p.toString().take(120) } }, i >= 0)
+        assertTrue(history.drop(i + 1).toString(), history.drop(i + 1).all { it.author == Author.Mika })
+        return history[i].parts.filterIsInstance<Part.ToolResult>().single().content
     }
 
-    /** 主屏上设置窗口里第一个可点、不是开关的条目的中心;点它只会进子页面。 */
-    private fun clickableOnMainScreen(): Rect? = DeviceSupport.service().windowsOn(Display.DEFAULT_DISPLAY)
-        .mapNotNull { it.root }.firstOrNull { it.packageName?.toString() == SETTINGS }
-        ?.let { root ->
-            fun find(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-                if (n.isClickable && !n.isCheckable && n.isVisibleToUser && !n.text.isNullOrBlank()) return n
-                for (i in 0 until n.childCount) n.getChild(i)?.let { c -> find(c)?.let { return it } }
-                return null
-            }
-            find(root)?.let { Rect().also(it::getBoundsInScreen) }
-        }
+    private fun mainWindows(): String = DeviceSupport.service().windowsOn(Display.DEFAULT_DISPLAY).joinToString {
+        "${it.root?.packageName}@${Rect().also(it::getBoundsInScreen).toShortString()}"
+    }
 
     @Test
     fun skipButtonPresent() {
@@ -217,8 +213,8 @@ class TakeoverTest {
 
         // 用户在主屏上点该 App 两次:进一个条目,返回,再进一次
         repeat(2) { i ->
-            val target = pollUntil(5_000) { clickableOnMainScreen() } ?: error("nothing clickable in settings on the main screen")
-            sh("input -d ${Display.DEFAULT_DISPLAY} tap ${target.centerX()} ${target.centerY()}")
+            val target = pollUntil(5_000) { DeviceSupport.userTappable(Display.DEFAULT_DISPLAY, SETTINGS) } ?: error("tap $i: nothing clickable in settings on the main screen; windows: " + mainWindows() + "; clickables: " + DeviceSupport.describeClickables(Display.DEFAULT_DISPLAY, SETTINGS))
+            assertTrue("tap landed on Mika's own window", DeviceSupport.tapAsUser(Display.DEFAULT_DISPLAY, target.centerX(), target.centerY()))
             Thread.sleep(1_000)
             if (i == 0) {
                 sh("input -d ${Display.DEFAULT_DISPLAY} keyevent KEYCODE_BACK")

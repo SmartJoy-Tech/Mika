@@ -28,6 +28,11 @@
     <string name="tool_view_image">画像を見る</string>
     <string name="tool_write_file">ファイルに書き込む</string>
     <string name="tool_search_files">ファイルを検索</string>
+    <string name="tool_edit_file">ファイルを編集</string>
+    <string name="tool_list_files">ファイルを一覧表示</string>
+    <string name="tool_job_status">バックグラウンドコマンドを確認</string>
+    <string name="tool_job_output">バックグラウンド出力を読む</string>
+    <string name="tool_job_stop">バックグラウンドコマンドを停止</string>
     <string name="tool_export_file">ファイルをエクスポート</string>
     <string name="tool_open_page">ウェブページを開く</string>
     <string name="tool_switch_tab">タブを切り替える</string>
@@ -81,4 +86,9 @@
     <string name="tool_mika_confirm_login">ログインを確認</string>
     <string name="tool_mika_favorites">よく使うサイト</string>
     <string name="tool_wechat_owner">自分の WeChat に送る</string>
+    <string name="tool_phone_data_read">スマホのデータを読む</string>
+    <string name="tool_phone_data_write">スマホのデータを変更</string>
+    <string name="tool_sms_send">SMS を送信</string>
+    <string name="tool_take_user_app">画面のアプリを引き継ぐ</string>
+    <string name="tool_present_to_user">アプリを画面に戻す</string>
 </resources>

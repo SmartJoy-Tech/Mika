@@ -1,5 +1,6 @@
 package com.wangzan101.mika.backup
 
+import com.wangzan101.mika.core.workspace.AtomicFiles
 import com.wangzan101.mika.settings.KeyCipher
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -60,6 +61,8 @@ data class BackupManifest(
     val skippedPrefs: Map<String, List<String>> = emptyMap(),
     /** Directories and files deliberately not included (large or not transferable). */
     val excluded: List<String> = emptyList(),
+    /** Selected app language tag (BCP-47, e.g. "en", "zh-CN"), or null when following system. */
+    val appLanguageTag: String? = null,
 ) {
     companion object {
         const val CURRENT_FORMAT_VERSION = 1
@@ -73,6 +76,8 @@ class BackupEngine(
     private val clock: () -> Long = System::currentTimeMillis,
     private val appVersionName: String = "",
     private val appVersionCode: Long = 0,
+    private val readAppLanguage: () -> String? = { null },
+    private val applyAppLanguage: (String?) -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -99,8 +104,8 @@ class BackupEngine(
         "sms-login-consent.txt" to "mika-sms-login-profiles",
     )
 
-    /** Directories under [filesDir] that are deliberately not backed up (large, regenerable). */
-    private val excludedDirs = listOf("sandbox", "library-attachments")
+    /** Directories under [filesDir] that are deliberately not backed up (large, regenerable; voice packs are re-downloaded after restore). */
+    private val excludedDirs = listOf("sandbox", "library-attachments", "voice-models")
 
     companion object {
         /** Largest backup the import will read into memory. */
@@ -117,6 +122,8 @@ class BackupEngine(
                 cipherFor = { alias -> com.wangzan101.mika.settings.KeystoreKeyCipher(alias) },
                 appVersionName = com.wangzan101.mika.BuildConfig.VERSION_NAME,
                 appVersionCode = com.wangzan101.mika.BuildConfig.VERSION_CODE.toLong(),
+                readAppLanguage = { com.wangzan101.mika.i18n.AppLanguage.current(app).tag },
+                applyAppLanguage = { tag -> com.wangzan101.mika.i18n.AppLanguage.restoreTag(app, tag) },
             )
         }
     }
@@ -220,6 +227,7 @@ class BackupEngine(
             skippedPrefs = skippedPrefs,
             excluded = excludedDirs.map { "$it/ (large, not included)" } +
                 listOf("noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)"),
+            appLanguageTag = readAppLanguage(),
         )
         ZipOutputStream(output).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST_PATH))
@@ -309,6 +317,7 @@ class BackupEngine(
             if (e is BackupException) throw e
             throw BackupException("Import failed: ${e.message}")
         }
+        if (manifest.appLanguageTag != null) applyAppLanguage(manifest.appLanguageTag)
         return manifest
     }
 
@@ -343,11 +352,7 @@ class BackupEngine(
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, "${file.name}.tmp")
         try {
-            tmp.writeBytes(bytes)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                check(tmp.renameTo(file)) { "cannot write ${file.name}" }
-            }
+            check(AtomicFiles.write(file, bytes, durable = false, move = AtomicFiles.Move.Rename, fallback = AtomicFiles.Fallback.DeleteAndRetry, temp = tmp)) { "cannot write ${file.name}" }
         } catch (e: Exception) {
             tmp.delete()
             throw BackupException("Could not write ${file.name}: ${e.message}")

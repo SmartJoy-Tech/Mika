@@ -101,6 +101,9 @@ interface SandboxProcess : Closeable {
     val stdin: OutputStream
     val stdout: InputStream
     val stderr: InputStream
+
+    /** 等进程退出至多 [timeoutMs](0 为不等),返回退出码;还在跑或实现不知道为 null。 */
+    fun awaitExit(timeoutMs: Long): Int? = null
 }
 
 /**

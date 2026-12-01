@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">호환성 자가 점검</string>
-    <string name="selfcheck_row_sub">이 휴대전화에서 되는 기능을 확인하고 알려 주세요</string>
     <string name="selfcheck_intro">1분 정도 걸려요. 다른 앱을 건드리지 않고, 설정을 바꾸지 않으며, 네트워크도 쓰지 않아요. 점검하는 동안 이 페이지에 머물러 주세요.</string>
     <string name="selfcheck_start">시작</string>
     <string name="selfcheck_again">다시 실행</string>
@@ -50,6 +49,7 @@
     <string name="selfcheck_advice_battery">배터리 사용이 제한되어 있어서 Mika가 백그라운드에서 종료될 수 있어요. 복구 및 수리에서 제한을 풀 수 있어요.</string>
     <string name="selfcheck_advice_setup">내장 도우미가 실행 중이 아니에요. 설정 › 휴대전화 제어에서 설정을 마친 뒤 다시 실행하세요.</string>
     <string name="selfcheck_advice_display">Mika의 가상 디스플레이를 만들지 못했어요. 도우미를 다시 연결하고 시도하세요. 그래도 안 되면 알려 주세요.</string>
+    <string name="selfcheck_advice_root_helper">도우미가 root로 실행 중인데, Android는 root가 가상 디스플레이를 만드는 것을 허용하지 않아요. Shizuku를 root 대신 무선 디버깅으로 시작하거나, Mika에서 「셸 전송」을 「무선 디버깅」으로 바꾸세요.</string>
     <string name="selfcheck_advice_focus">Mika의 가상 디스플레이에는 자체 포커스가 없어서, Mika가 작업하는 동안 내 화면의 입력 포커스가 잠깐 사라질 수 있어요. 모든 기능은 그대로 동작해요.</string>
     <string name="selfcheck_advice_launch">Mika의 가상 디스플레이에서 페이지가 열리지 않았어요. 이 문제를 알려 주세요.</string>
     <string name="selfcheck_advice_on_main">시스템 설정이 Mika의 가상 디스플레이가 아니라 내 화면에서 열렸어요. 이 문제를 알려 주세요.</string>

@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.cap.phone.shell.AudioMuteLedger
 import com.wangzan101.mika.DeviceTaskState
 import android.content.Context
 import android.content.Intent
@@ -30,7 +31,7 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * 真机测试:开关 parallelTasks 打开时,两个对话的任务同时跑,各占一块虚拟屏。
+ * 真机测试:两个对话的任务同时跑,各占一块虚拟屏(座位数按默认的 2 个)。
  * 需要安卓 14+、内置助手在运行、Mika 无障碍服务已开启。脚本模型按开始顺序分给两个任务。
  */
 @RunWith(AndroidJUnit4::class)
@@ -52,7 +53,6 @@ class ParallelDeviceTest {
         // 杀进程测试的第二次运行:第一次被杀时没跑收尾,开关还开着;要还原成第一次开始前记下的,不是此刻的
         priorFlags = killRecord.takeIf { it.exists() }?.let { runCatching { SpeedFlags.parse(JSONObject(it.readText()).getString(FLAGS_KEY)) }.getOrNull() }
             ?: flags.speedFlags()
-        flags.setSpeed(priorFlags.copy(parallelTasks = true))
         testTasks.modelFactory = { _, session ->
             synchronized(bySession) { bySession.getOrPut(session.id) { models[bySession.size.coerceAtMost(1)] } }
         }
@@ -187,8 +187,8 @@ class ParallelDeviceTest {
         b.feed("phone_launch_app", """{"package":"$clock"}""")
         assertEquals(2, a.awaitCall().number)
         assertEquals(2, b.awaitCall().number)
-        assertEquals("ignore", pollUntil(5_000) { shell.getAudioMode(SETTINGS)?.takeIf { it == "ignore" } })
-        assertEquals("ignore", pollUntil(5_000) { shell.getAudioMode(clock)?.takeIf { it == "ignore" } })
+        assertEquals(AudioMuteLedger.MUTED_MODE, pollUntil(5_000) { shell.getAudioMode(SETTINGS)?.takeIf { it == AudioMuteLedger.MUTED_MODE } })
+        assertEquals(AudioMuteLedger.MUTED_MODE, pollUntil(5_000) { shell.getAudioMode(clock)?.takeIf { it == AudioMuteLedger.MUTED_MODE } })
         record.writeText(prior.toString())
         // 进程内放到后台的自杀命令不会执行(随测试的 shell 会话一起结束),只能由外面结束:
         // 看到记录文件出现后在开发机上跑 adb shell am force-stop <包名>。等不到就清掉记录、按失败收尾

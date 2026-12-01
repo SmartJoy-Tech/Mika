@@ -1,5 +1,9 @@
 package com.wangzan101.mika.chat.ui
 
+import com.wangzan101.mika.ui.theme.MikaMotion
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
@@ -45,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.Icon
@@ -95,6 +100,11 @@ internal fun readClipboardText(context: Context): String? {
 @Composable
 internal fun ChatPlusSheet(
     selected: List<PendingAttachment>,
+    /** 第二块第一行「换模型」:右边写当前用的模型;没配模型时这一行不出现。 */
+    mainModel: MainModelUi = MainModelUi(),
+    onMainModel: () -> Unit = {},
+    /** 「换模型」下面一行「思考程度」:当前主模型有思考档位时才出现。 */
+    onThinking: () -> Unit = {},
     onDismiss: () -> Unit,
     onPicked: (List<String>) -> Unit,
     onToggle: (PendingAttachment) -> Boolean,
@@ -118,7 +128,7 @@ internal fun ChatPlusSheet(
             value = withContext(Dispatchers.IO) { loadSkills(context) }
         }
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // 和设置页一样的简约列表配色:浅灰底上放白块,不描边
     PlainListTheme {
     val c = MikaTheme.colors
@@ -131,12 +141,17 @@ internal fun ChatPlusSheet(
         scrimColor = Color.Black.copy(alpha = 0.28f),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // 半屏→展开到整屏的 82%:把手加上内容正好这么高
+            // 首页多高面板就多高,拉不出空白;照片、技能、常用这些子页内容多,长到整屏的 82%(把手加内容正好这么高)
             val body = (maxHeight * 0.82f - PlusHandleHeight).coerceAtLeast(0.dp)
-            Column(Modifier.fillMaxWidth().height(body)) {
+            val main = view == PlusView.Main
+            Column(
+                Modifier.fillMaxWidth()
+                    .then(if (main) Modifier.heightIn(max = body) else Modifier.height(body))
+                    .animateContentSize(if (MikaTheme.reduceMotion) snap() else tween(MikaMotion.PAGE_MS, easing = MikaMotion.Decelerate)),
+            ) {
                 when (view) {
                     PlusView.Main -> Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = PlusInset, vertical = 4.dp),
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PlusInset, vertical = 4.dp),
                     ) {
                         // 第一块:往这条消息里放东西。四个按钮和最近照片放在同一张白卡片里
                         MikaCard {
@@ -148,27 +163,43 @@ internal fun ChatPlusSheet(
                             }
                             val recent = attach.recent.orEmpty()
                             if (attach.access != PhotoAccess.None && recent.isNotEmpty()) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    recent.take(4).forEach { p ->
-                                        Box(Modifier.weight(1f)) { RecentCell(p, AttachTray.order(selected, p.uri)) { attach.toggle(p) } }
-                                    }
-                                    Box(
-                                        Modifier.weight(1f).aspectRatio(1f).clip(MikaShapes.Tile).background(c.fill)
-                                            .clickable(role = Role.Button) { view = PlusView.Photos },
-                                        contentAlignment = Alignment.Center,
-                                    ) { Text(AttachCopy.ALL, style = MikaType.Caption, color = c.ink2) }
-                                }
+                                PlusRecentRow(recent, selected, attach.toggle, onMore = { view = PlusView.Photos })
                             }
                         }
                         Spacer(Modifier.height(12.dp))
                         // 第二块:这一轮怎么做、存下来的拿来再用。和设置页一样的列表
                         MikaCard {
                             var first = true
+                            if (mainModel.available) {
+                                PlusRow(
+                                    MikaIcons.Spark, stringResource(R.string.chat_model_switch), null, first = true,
+                                    onClick = onMainModel, tag = "plus-model",
+                                    trailing = {
+                                        val current = when {
+                                            mainModel.override == null && !mainModel.fallback ->
+                                                stringResource(R.string.chat_model_chip_follow) + (mainModel.label?.let { " · $it" } ?: "")
+                                            else -> mainModel.label.orEmpty()
+                                        }
+                                        Text(current, Modifier.widthIn(max = 160.dp), style = MikaType.Caption,
+                                            color = if (mainModel.fallback) c.warn else c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        RowChevron()
+                                    },
+                                )
+                                first = false
+                                if (mainModel.efforts.isNotEmpty() || mainModel.effort != null) {
+                                    PlusRow(
+                                        MikaIcons.Leaf, stringResource(R.string.chat_thinking_switch), null,
+                                        onClick = onThinking, tag = "plus-thinking",
+                                        trailing = {
+                                            Text(thinkingLevelText(mainModel), Modifier.widthIn(max = 160.dp), style = MikaType.Caption,
+                                                color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            RowChevron()
+                                        },
+                                    )
+                                }
+                            }
                             onTeach?.let { teach ->
-                                PlusRow(MikaIcons.Hand, stringResource(R.string.teach_menu), stringResource(R.string.plus_sub_teach), first = true, onClick = teach, tag = "plus-teach")
+                                PlusRow(MikaIcons.Hand, stringResource(R.string.teach_menu), stringResource(R.string.plus_sub_teach), first = first, onClick = teach, tag = "plus-teach")
                                 first = false
                             }
                             PlusRow(MikaIcons.Book, stringResource(R.string.memory_skills), null, first = first, onClick = { view = PlusView.Skills }, tag = "plus-skills", trailing = { RowChevron() })
@@ -289,7 +320,54 @@ private fun SheetLink(text: String, onClick: () -> Unit) {
     )
 }
 
-/** 相册的二级页:四列最近的照片(点一下选上,右上角是序号;再点取消)。[onGrant] 是没给照片权限时。 */
+/**
+ * 第一张卡片里的最近照片:最新的四张缩略图,末尾一块「更多」进「最近的照片」页。
+ * 点一下选上或取消,长按看大图(选中状态不变);[onPreview] 为空时用 App 自带的查看页。
+ */
+@Composable
+internal fun PlusRecentRow(
+    recent: List<PendingAttachment>,
+    selected: List<PendingAttachment>,
+    onToggle: (PendingAttachment) -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPreview: ((PendingAttachment) -> Unit)? = null,
+) {
+    val preview = onPreview ?: rememberPhotoPreview()
+    Row(
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        recent.take(4).forEach { p ->
+            Box(Modifier.weight(1f)) {
+                RecentCell(p, AttachTray.order(selected, p.uri), onClick = { onToggle(p) }, onPreview = { preview(p) })
+            }
+        }
+        MorePhotosTile(onMore)
+    }
+}
+
+/** 最近照片末尾的「更多」:和缩略图一样大的灰砖,图标加一行字。字放不下时省略,不折行。 */
+@Composable
+private fun RowScope.MorePhotosTile(onClick: () -> Unit) {
+    val c = MikaTheme.colors
+    Box(
+        Modifier.weight(1f).aspectRatio(1f).clip(MikaShapes.Tile).background(c.fill)
+            .clickable(role = Role.Button, onClick = onClick).testTag("plus-more-photos"),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 图标带权重但不撑满:Column 先量文字,格子矮时缩的是图标,字不被裁
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Icon(MikaIcons.Photos, null, Modifier.weight(1f, fill = false).size(22.dp), tint = c.ink2)
+            Text(
+                AttachCopy.MORE, Modifier.testTag("plus-more-photos-label"),
+                style = MikaType.Caption, color = c.ink2, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** 相册的二级页:四列最近的照片(点一下选上,右上角是序号;再点取消;长按看大图,选中状态不变)。[onGrant] 是没给照片权限时。 */
 @Composable
 internal fun PlusPhotosPage(
     access: PhotoAccess,
@@ -301,6 +379,7 @@ internal fun PlusPhotosPage(
     onBack: () -> Unit,
 ) {
     val c = MikaTheme.colors
+    val preview = rememberPhotoPreview()
     Column(Modifier.fillMaxSize().padding(horizontal = PlusInset)) {
         SheetHead(
             title = if (access == PhotoAccess.Partial) AttachCopy.RECENT_PARTIAL else AttachCopy.RECENT,
@@ -331,7 +410,9 @@ internal fun PlusPhotosPage(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp),
             ) {
-                items(recent, key = { it.uri }) { p -> RecentCell(p, AttachTray.order(selected, p.uri)) { onToggle(p) } }
+                items(recent, key = { it.uri }) { p ->
+                    RecentCell(p, AttachTray.order(selected, p.uri), onClick = { onToggle(p) }, onPreview = { preview(p) })
+                }
             }
         }
     }

@@ -7,8 +7,6 @@ import com.wangzan101.mika.ChineseUi
 import com.wangzan101.mika.cap.phone.a11y.DeviceSupport
 import com.wangzan101.mika.cap.phone.a11y.DeviceSupport.pollUntil
 import com.wangzan101.mika.core.model.*
-import com.wangzan101.mika.core.prompt.Prompts
-import com.wangzan101.mika.core.safety.verify.Verifier
 import com.wangzan101.mika.workflow.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -33,11 +31,12 @@ class WorkflowServiceDeviceTest {
             override val capabilities = Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)
             override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
                 fun reply(text: String) = ModelReply(listOf(Part.Text(text)), StopReason.EndTurn, null)
-                if (system == Prompts.role("outcome_judge")) { judgeCount.incrementAndGet(); return reply("""{"outcome":"done","reason":"verified fixture"}""") }
-                if (system == Prompts.role("conversation_title")) return reply("多步骤真机测试")
-                if (system == Prompts.role("intent_gate")) return reply("ACT")
-                if (system == Verifier.PROMPT) return reply(ScriptedModel.PASS)
-                if (tools.isEmpty()) return reply("[]")
+                // 后台另问的一次按结构认,见 SideCalls;这里只数结局判分、给标题换个名字
+                if (!SideCalls.isMain(system)) return when {
+                    SideCalls.isRole(system, "outcome_judge") -> { judgeCount.incrementAndGet(); reply("""{"outcome":"done","reason":"verified fixture"}""") }
+                    SideCalls.isRole(system, "conversation_title") -> reply("多步骤真机测试")
+                    else -> reply(SideCalls.reply(system))
+                }
                 val text = messages.flatMap { it.parts }.filterIsInstance<Part.Text>().joinToString("\n") { it.text }
                 if (text.contains("WORKFLOW_STEP_TWO")) {
                     sawPrevious = text.contains("SETTINGS_OPENED_724")

@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.learn.replay
 
+import com.wangzan101.mika.core.net.jsonObjectOrNull
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeStore
 import com.wangzan101.mika.core.model.ChatModel
@@ -25,7 +26,7 @@ import kotlinx.serialization.json.put
 data class RouteChoice(val route: Route, val slots: List<String>)
 
 /**
- * 任务开始时找一条以往成功的路线:先按 App 与字面相似度取候选,再用一次模型调用(没有候选就不调)选定并抽出槽值。
+ * 任务开始时找一条以往成功的路线:先按 App 与字面相似度取候选,再用一次模型调用(没有候选、或只有一条不带参数且逐字就是原话的就不调)选定并抽出槽值。
  * 代码再核一遍:槽值个数要对,且每个都是本次原话里逐字出现的一段。[store] 也供循环更新路线计数。
  */
 class RouteMatcher(
@@ -50,10 +51,17 @@ class RouteMatcher(
     suspend fun choose(goal: String): RouteChoice? {
         val list = candidates(goal)
         if (list.isEmpty()) return null
+        // 参数可由原话唯一确定、填回模板正好是原话的路线
+        val choices = list.mapNotNull { route -> RouteSlots.extract(route, goal)?.let { validated(route, it, goal) } }
+        // 只有一条、而且没有参数、模板逐字就是原话:不用再问模型选哪条(回放每一步照样核对,对不上交还模型)。
+        // 有参数的照旧问:槽值可能把多出来的要求整个吞进去(「写{1}」对上「写买牛奶然后分享给张三」)
+        choices.singleOrNull()?.takeIf { it.route.slots == 0 }?.let {
+            onDecision("single")
+            return it
+        }
         if (decision != null) {
             // 只把参数可由原话唯一确定的路线交给决策模型,不用它生成文字。
             // 歧义模板、无匹配、服务失败或不确定均保留原模型抽取和原来的严格校验。
-            val choices = list.mapNotNull { route -> RouteSlots.extract(route, goal)?.let { validated(route, it, goal) } }
             if (choices.isNotEmpty()) {
                 val routesById = choices.mapIndexed { i, c -> "route_$i" to c }.toMap()
                 val options = routesById.mapValues { it.value.route.template } +
@@ -121,7 +129,7 @@ class RouteMatcher(
         internal fun parse(text: String, list: List<Route>, goal: String): RouteChoice? {
             val start = text.indexOf('{'); val end = text.lastIndexOf('}')
             if (start < 0 || end <= start) return null
-            val o = try { Json.parseToJsonElement(text.substring(start, end + 1)) as? JsonObject } catch (e: Exception) { null } ?: return null
+            val o = Json.jsonObjectOrNull(text.substring(start, end + 1)) ?: return null
             val pick = o["route"]
             if (pick == null || pick is JsonNull) return null
             val idx = (pick as? JsonPrimitive)?.intOrNull ?: return null

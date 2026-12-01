@@ -20,7 +20,6 @@
     <string name="recommendations_drag_hint">اسحب المقبض لتغيير ترتيب العرض.</string>
     <string name="recommendations_move_up">نقل لأعلى</string>
     <string name="recommendations_move_down">نقل لأسفل</string>
-    <string name="recommendations_sub">إدارة المهام والنصوص المعروضة في الشاشة الرئيسية</string>
     <string name="recommendations_add">إضافة مهمة</string>
     <string name="recommendations_edit">تعديل مهمة</string>
     <string name="recommendations_empty">لا توجد مهام مقترحة</string>
@@ -43,7 +42,6 @@
     <string name="chat_working_on">جارٍ العمل على %1$s</string>
     <string name="chat_working">جارٍ العمل</string>
     <string name="share_draft_failed">تعذّرت إضافة المحتوى المشارَك إلى المحادثة</string>
-    <string name="chat_wait_previous_task">سيبدأ بعد اكتمال المهمة السابقة</string>
     <string name="chat_wait_unlock">بانتظار إلغاء قفل الهاتف</string>
     <string name="chat_waiting_for_you">بانتظارك</string>
     <string name="chat_paused">متوقف مؤقتًا</string>
@@ -67,7 +65,6 @@
     <string name="drawer_personal">المساعد الشخصي</string>
     <string name="chat_new">محادثة جديدة</string>
     <string name="chat_expand_steps">عرض الخطوات</string>
-    <string name="chat_collapse_steps">إخفاء الخطوات</string>
     <string name="chat_view_process">عرض ما حدث</string>
     <string name="chat_unlock_body">هاتفك مقفل. ستتابع Mika العمل بعد إلغاء قفله.</string>
     <string name="chat_input_body">%1$s\nانقر على خيار أو اكتب أدناه. %2$s</string>
@@ -80,9 +77,7 @@
     <string name="chat_restart_task">البدء من جديد</string>
     <string name="chat_resume_request">تابع من نقطة التوقف: %1$s</string>
     <string name="chat_restart_request">ابدأ من جديد: %1$s</string>
-    <string name="chat_view_source">عرض المصدر</string>
     <string name="chat_open">فتح</string>
-    <string name="chat_attach_rejected">تعذّر الإضافة: %1$s (يجب أن يكون حجم كل ملف أقل من 200 MB)</string>
     <string name="chat_stop">إيقاف</string>
     <string name="chat_send">إرسال</string>
     <string name="chat_scroll_to_bottom">الانتقال إلى الأسفل</string>
@@ -95,7 +90,6 @@
     <string name="memory_and_skills">الذاكرة والمهارات</string>
     <string name="drawer_browser">المتصفح</string>
     <string name="drawer_recent">الأخيرة</string>
-    <string name="drawer_busy">هناك مهمة قيد التشغيل. يمكنك التبديل بين المحادثات عند انتهائها.</string>
     <string name="drawer_delete_title">هل تريد حذف هذه المحادثة؟</string>
     <string name="drawer_delete_body">سيتم حذف «%1$s» والملفات الموجودة فيها.</string>
     <string name="drawer_delete_running">سيتم إيقاف المهمة قيد التشغيل فيها.</string>
@@ -204,14 +198,6 @@
     <string name="steer_interrupted_reply">قوطعت رسالتك</string>
     <string name="steer_next">انتهت المهمة الحالية؛ أُضيفت إلى قائمة الانتظار كمهمة تالية</string>
     <string name="steer_cancelled">أُلغيت</string>
-    <plurals name="chat_steps_done">
-        <item quantity="zero">لا توجد خطوات (%1$d)</item>
-        <item quantity="one">خطوة واحدة (%1$d)</item>
-        <item quantity="two">خطوتان (%1$d)</item>
-        <item quantity="few">%1$d من الخطوات</item>
-        <item quantity="many">%1$d خطوة</item>
-        <item quantity="other">%1$d خطوة</item>
-    </plurals>
     <string name="step_viewed">تم عرض %1$s</string>
     <string name="step_viewed_part">تم عرض %2$s في %1$s</string>
     <string name="step_failed">فشلت</string>
@@ -230,7 +216,6 @@
         <item quantity="other">%1$d لقطة شاشة</item>
     </plurals>
     <string name="attach_add">إضافة مرفق</string>
-    <string name="attach_close">إغلاق لوحة المرفقات</string>
     <string name="attach_blocked_running">لا يمكن إضافة مرفقات أثناء تشغيل المهمة — بدّل إلى وضع الانتظار أولاً</string>
     <string name="attach_camera">الكاميرا</string>
     <string name="attach_album">الصور</string>
@@ -238,6 +223,7 @@
     <string name="attach_recent">الصور الأخيرة</string>
     <string name="attach_recent_partial">الصور التي سمحت لـ Mika بالوصول إليها</string>
     <string name="attach_all">كل الصور</string>
+    <string name="attach_more">المزيد</string>
     <string name="attach_change">تغيير إمكانية الوصول</string>
     <string name="attach_no_photos">لا توجد صور بعد</string>
     <string name="attach_need_access">لاختيار الصور هنا، اسمح لـ Mika بالوصول إلى صورك</string>
@@ -276,9 +262,6 @@
     <string name="zoom_in">تكبير</string>
     <string name="chat_message_actions">خيارات الرسالة</string>
     <string name="chat_copy">نسخ</string>
-    <string name="share_card_question">سؤال</string>
-    <string name="share_card_answer">الإجابة</string>
-    <string name="share_card_made_by">أنجزها Mika</string>
     <string name="chat_quote">اقتباس</string>
     <string name="chat_select_text">تحديد النص</string>
     <string name="chat_copied">تم النسخ</string>
@@ -290,7 +273,6 @@
     <string name="chat_branch_attachments_skipped">لم تُنسخ كل المرفقات</string>
     <string name="chat_branch_retry">اسأل مجددًا من هنا</string>
     <string name="chat_branch_attachments_readd">أعد إضافة المرفقات التي تريد تضمينها</string>
-    <string name="chat_attach_unavailable">تعذّرت إضافة: %1$s. تأكد من توفر الملفات وأن حجمها ضمن الحد المسموح.</string>
     <string name="chat_attach_too_large">%1$s: يتجاوز حد %2$s</string>
     <string name="chat_attach_low_device_space">%1$s: مساحة تخزين الهاتف غير كافية؛ أفرغ بعض المساحة وحاول مجددًا</string>
     <string name="chat_attach_workspace_limit">%1$s: بلغت مساحة تخزين مساحة العمل الحد الأقصى؛ احذف ملفات من مساحة العمل وحاول مجددًا</string>
@@ -300,6 +282,8 @@
     <string name="chat_retry_failed">%1$s: تعذّر النسخ</string>
     <string name="chat_conversation_tokens">هذه المحادثة: %1$s</string>
     <string name="chat_conversation_tokens_partial">هذه المحادثة: %1$s على الأقل</string>
+    <string name="chat_current_model">النموذج الحالي</string>
+    <string name="chat_usage_view_details">عرض استخدام الرموز</string>
     <string name="chat_select_hint">اضغط مطولًا على النص لتحديده</string>
     <string name="chat_quote_remove">إزالة الاقتباس</string>
     <string name="chat_quoting_mika">اقتباس من Mika: %1$s</string>
@@ -318,9 +302,6 @@
     <string name="chat_task_cost_unavailable">تعذّر تقدير التكلفة</string>
     <string name="follow_up_steer">توجيه</string>
     <string name="follow_up_queue">انتظار</string>
-    <string name="follow_up_steer_hint">ستعدّل الخطوة التالية المهمة الحالية</string>
-    <string name="follow_up_steer_hint_paused">المهمة متوقفة مؤقتًا؛ سيسري هذا عند متابعتها</string>
-    <string name="follow_up_steer_hint_queued">سيسري هذا عند بدء المهمة</string>
     <string name="follow_up_queue_hint">تبدأ بعد انتهاء المهمة الحالية</string>
     <string name="follow_up_count">في الانتظار · %1$d</string>
     <string name="follow_up_edit">تعديل</string>
@@ -329,7 +310,6 @@
     <string name="follow_up_idle_hint">ستعمل واحدة تلو الأخرى عند بدء مهمة</string>
     <string name="follow_up_already_started">بدأت هذه المهمة بالفعل؛ أوقفها مباشرة إذا لزم</string>
     <string name="chat_placeholder_queue">اكتب المهمة التالية…</string>
-    <string name="voice_placeholder_queue">تحدّث عن المهمة التالية…</string>
     <string name="steer_received_paused">تم الاستلام — سيُستخدم عند متابعة المهمة</string>
     <plurals name="drawer_archive_many_done">
         <item quantity="zero">%1$d محادثة مؤرشفة</item>
@@ -363,20 +343,11 @@
     <string name="task_field_insert">إدراج</string>
     <string name="task_fields_too_many">استخدم %1$d حقول مختلفة كحد أقصى.</string>
     <string name="task_fill_apply">ملء مربع الإدخال</string>
-    <string name="chat_read_aloud">Read aloud</string>
-    <string name="chat_stop_speaking">Stop speaking</string>
-    <string name="chat_audio">Audio</string>
-    <string name="chat_audio_play">Play</string>
-    <string name="chat_audio_stop">Stop</string>
-    <string name="plus_sub_album">اختر من صورك، يمكن اختيار عدة صور</string>
-    <string name="plus_sub_files">مستندات وملفات PDF وأرشيفات</string>
-    <string name="plus_sub_device">تصفّح مجلدات هذا الهاتف</string>
+    <string name="chat_audio">الصوت</string>
+    <string name="chat_audio_play">تشغيل</string>
+    <string name="chat_audio_stop">إيقاف</string>
     <string name="plus_clipboard">الحافظة</string>
-    <string name="plus_sub_clipboard">الصق ما نسخته للتو</string>
     <string name="plus_sub_teach">أظهرها مرة واحدة ليتعلّمها Mika</string>
-    <string name="plus_sub_skills">استخدم مهارة لهذه الجولة</string>
-    <string name="plus_sub_tasks">املأ مهمة محفوظة في حقل الإدخال</string>
-    <string name="plus_sub_browser">المتصفح المدمج</string>
     <string name="plus_skills_empty">لا توجد مهارات شخصية بعد. المهارات التي يتعلّمها Mika من المهام المكتملة ستظهر هنا.</string>
     <string name="plus_clipboard_empty">لا يوجد نص للصقه من الحافظة</string>
     <string name="plus_skill_directive">استخدم مهارة «%1$s»: </string>
@@ -401,4 +372,6 @@
     <string name="chat_example_share_title">شارك Mika مع صديق</string>
     <string name="chat_example_share_blurb">انصح به من سيستفيد منه</string>
     <string name="chat_example_share">شارك رابط مشروع Mika https://github.com/wangzan101/mika مع صديق، وأخبره أنه يستطيع تشغيل الهاتف نيابةً عنه.</string>
+    <string name="chat_video">فيديو</string>
+    <string name="chat_video_play">تشغيل</string>
 </resources>

@@ -80,15 +80,13 @@
     <string name="about_auto_update_confirm_title">새 Mika 버전이 준비됐어요</string>
     <string name="about_auto_update_confirm_detail">지금 %1$s을 설치하거나 자동 업데이트를 끄고 설정에서 수동으로 확인할 수 있습니다.</string>
     <string name="about_auto_update_now">지금 업데이트</string>
-    <string name="about_mirror_download">업데이트에 미러 사용</string>
-    <string name="about_mirror_download_detail">업데이트 확인에는 미러와 GitHub를 사용하고, 다운로드는 미러를 먼저 시도합니다. 설치 전 서명 확인은 그대로입니다.</string>
+    <string name="about_mirror_download">다운로드에 미러 사용</string>
+    <string name="about_mirror_download_detail">앱 업데이트와 오프라인 음성 팩에 사용합니다. 업데이트 확인에는 미러와 GitHub를 사용하고, 다운로드는 미러를 먼저 시도합니다. 앱은 설치 전에 서명을, 음성 팩은 체크섬을 확인합니다.</string>
     <string name="about_mirror_sources">업데이트 미러</string>
-    <string name="about_mirror_sources_detail">순서 변경, 추가, 삭제</string>
     <string name="about_mirrors_intro">업데이트 확인은 미러와 GitHub를 동시에 시도합니다. 다운로드는 미러를 순서대로 시도한 뒤 마지막으로 GitHub를 사용합니다. 설치 전 패키지 이름, 버전, 서명을 확인합니다.</string>
     <string name="about_mirrors_empty">미러 없음</string>
     <string name="about_mirrors_empty_sub">아래에서 추가하거나 GitHub 공식만 계속 사용하세요.</string>
     <string name="about_mirrors_official">GitHub 공식</string>
-    <string name="about_mirrors_official_sub">항상 마지막 대비책이며 삭제할 수 없습니다</string>
     <string name="about_mirrors_add">미러 추가</string>
     <string name="about_mirrors_edit">미러 편집</string>
     <string name="about_mirrors_name">이름(선택)</string>

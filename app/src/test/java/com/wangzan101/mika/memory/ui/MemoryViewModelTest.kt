@@ -198,6 +198,21 @@ class MemoryViewModelTest {
         assertTrue(vm.ui.value.skills.installed.isEmpty())
     }
 
+    @Test fun editInstalledSkillKeepsSourceStatusAndOutcomes() = runTest {
+        val s = com.wangzan101.mika.core.learn.skills.PersonalSkill("meeting-notes", fullMd("meeting-notes", "1. 用 `phone_tap` 点搜索"),
+            com.wangzan101.mika.core.learn.skills.SkillStatus.active, null, null, 7, listOf("verified"), source = com.wangzan101.mika.core.learn.skills.PersonalSkill.SOURCE_USER)
+        val skills = com.wangzan101.mika.task.MapSkills(s)
+        val vm = skillsVm(skills)
+        // 不过校验:原因交给编辑框,原技能不动
+        assertTrue(vm.editSkill("meeting-notes", skillMd("meeting-notes", "## 步骤\n1. 点搜索框"))!!.contains("五个小节"))
+        assertEquals(s, skills.get("meeting-notes"))
+        assertEquals(null, vm.editSkill("meeting-notes", fullMd("renamed", "1. 用 `phone_tap` 点搜索框\n2. 先确认日期"))); runCurrent()
+        val got = skills.get("meeting-notes")!!
+        assertTrue(got.markdown.startsWith("---\nname: meeting-notes\n"))
+        assertTrue(got.markdown.contains("先确认日期"))
+        assertEquals(listOf(s.status, s.source, s.outcomes, s.createdAt), listOf(got.status, got.source, got.outcomes, got.createdAt))
+    }
+
     // ---- 导入别人分享的技能(#165) ----
 
     @Test fun importedSkillWaitsInPendingThenTrial() = runTest {

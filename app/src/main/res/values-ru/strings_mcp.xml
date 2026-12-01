@@ -31,7 +31,6 @@
     <string name="mcp_last_request">Последний запрос: %1$s</string>
     <string name="mcp_advanced">Расширенные настройки</string>
     <string name="mcp_advanced_hide">Скрыть расширенные настройки</string>
-    <string name="mcp_advanced_sub">Переключатели доступа, токены и удалённое пробуждение</string>
     <string name="mcp_port_detail">Порт %1$d. Доступ по USB выключается после перезагрузки телефона.</string>
     <string name="mcp_port_title">Порт прослушивания</string>
     <string name="mcp_port_dialog_sub">Смените, если порт по умолчанию занят другим сервисом на этом телефоне. Применяется сразу; компьютер переподключается по новому порту.</string>
@@ -71,6 +70,19 @@
     <string name="mcp_cli_connection_check">Команда connect проверяет подключение. После успешного запроса время выше обновится.</string>
     <string name="mcp_history_title">Разрешить компьютерам просмотр истории</string>
     <string name="mcp_history_detail">Подключённые компьютеры смогут читать все диалоги, записи запусков и сохранённые Trace, включая запросы и ответы модели со скрытыми конфиденциальными данными. Действует для USB и подключений через частные сети.</string>
+    <string name="mcp_notif_setting_title">Уведомление о подключении к компьютеру</string>
+    <string name="mcp_notif_setting_detail">Открывает настройку Android только для этого уведомления. Скройте или сверните его там — подключение к компьютеру и другие уведомления продолжат работать.</string>
     <string name="progress_calling_mcp">Вызов %1$s через MCP…</string>
     <string name="progress_called_mcp">Вызван %1$s через MCP</string>
+    <string name="mcp_task_log_title">Журнал удалённых задач</string>
+    <string name="mcp_task_log_sub">Задачи, которые компьютеры запускали на этом телефоне: когда, как и что</string>
+    <string name="mcp_task_log_empty">Компьютеры ещё не запускали задачи</string>
+    <string name="mcp_task_log_foot">Хранятся только последние %1$d. Журнал никогда не блокирует задачи.</string>
+    <string name="mcp_task_log_clear">Очистить журнал</string>
+    <string name="mcp_task_log_clear_confirm">Удалить весь журнал удалённых задач на этом телефоне? Записи выполнения не затрагиваются.</string>
+    <string name="mcp_task_log_open_run">Открыть выполнение</string>
+    <string name="mcp_task_log_close">Закрыть</string>
+    <string name="mcp_task_log_via_usb">USB</string>
+    <string name="mcp_task_log_via_network">Wi-Fi / VPN</string>
+    <string name="mcp_task_log_via_relay">Удалённый шлюз</string>
 </resources>

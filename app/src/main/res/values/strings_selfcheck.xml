@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Compatibility self-check</string>
-    <string name="selfcheck_row_sub">See what works on this phone and report it</string>
     <string name="selfcheck_intro">Takes about 1 minute. It doesn’t touch your other apps, doesn’t change settings and doesn’t use the network. Please stay on this page while it runs.</string>
     <string name="selfcheck_start">Start</string>
     <string name="selfcheck_again">Run again</string>
@@ -50,6 +49,7 @@
     <string name="selfcheck_advice_battery">Battery use is restricted, so Mika may be stopped in the background. You can lift this in Recovery &amp; repair.</string>
     <string name="selfcheck_advice_setup">The built-in helper isn’t running. Finish setup in Settings › Phone control, then run this again.</string>
     <string name="selfcheck_advice_display">Mika’s virtual display couldn’t be created. Reconnect the helper and try again; if it still fails, please report it.</string>
+    <string name="selfcheck_advice_root_helper">Mika’s helper is running as root, and Android doesn’t let root create virtual displays. In Shizuku, start it with wireless debugging instead of root; or in Mika set Shell transport to Wireless debugging.</string>
     <string name="selfcheck_advice_focus">Mika’s virtual display has no focus of its own, so your screen may briefly lose input focus while Mika works. Everything still works.</string>
     <string name="selfcheck_advice_launch">A page didn’t open on Mika’s virtual display. Please report this.</string>
     <string name="selfcheck_advice_on_main">System Settings opened on your screen instead of Mika’s virtual display. Please report this.</string>

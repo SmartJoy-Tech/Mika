@@ -95,6 +95,12 @@ class AppAccessScreenPort(
     override suspend fun screenshotPng() = checked { inner.screenshotPng() }
     override suspend fun readVisibleText() = checked { inner.readVisibleText() }
     override suspend fun frameGrid() = checked { inner.frameGrid() }
+    override suspend fun skipScan(thorough: Boolean, ids: List<String>) = checked { inner.skipScan(thorough, ids) }
+    override val splashMemory get() = inner.splashMemory
+    override suspend fun pageContent(cap: Int) = checked { inner.pageContent(cap) }
+    override suspend fun clickSkip(key: Int) = checked { inner.clickSkip(key) }
+    override fun uiChanges() = inner.uiChanges()
+    override suspend fun tapSkip(x: Int, y: Int) = checked { inner.tapSkip(x, y) }
     override suspend fun isProtected() = checked { inner.isProtected() }
     override suspend fun checkScreen() = checked { inner.checkScreen() }
 
@@ -155,6 +161,14 @@ class AppAccessScreenPort(
         return inner.shareImage(packageName, path, text)
     }
 
+    /** 视频分享和图片一样:只看实现,不碰界面。 */
+    override val canShareVideo: Boolean get() = inner.canShareVideo
+
+    override suspend fun shareVideo(packageName: String, path: String, text: String?): ActionResult {
+        target(packageName)
+        return inner.shareVideo(packageName, path, text)
+    }
+
     /** 指定了 App 的在这里看;没指定的由端口按名单挑接手的 App(由谁打开只有端口知道)。 */
     override suspend fun openLink(action: String?, uri: String?, packageName: String?): ActionResult {
         packageName?.let(::target)
@@ -177,6 +191,9 @@ class AppAccessScreenPort(
     override suspend fun otherProfiles() = inner.otherProfiles()
     override suspend fun appCopies() = inner.appCopies()
     override val afterTask: AfterTaskMarks? get() = inner.afterTask
+    /** 接手前后都看名单:接过来的是受限 App 时照样拒,模型可再 presentToUser 放回去。 */
+    override suspend fun takeUserApp() = checked { inner.takeUserApp() }
+    override suspend fun presentToUser() = inner.presentToUser()
 
     companion object {
         /** 有认不出归属的窗口时,隔多久再问一次(刚开的窗口要一会儿才读得到)。 */

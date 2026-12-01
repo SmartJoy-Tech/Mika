@@ -84,6 +84,14 @@ fun ModelSetupViewModel.setName(name: String) = edit {
     it.copy(name = if (n <= MAX_NAME) name else name.substring(0, name.offsetByCodePoints(0, MAX_NAME)))
 }
 
+fun ModelSetupViewModel.setNickname(nickname: String) = edit { it.copy(nickname = nicknameInput(nickname)) }
+
+/** 输入备注时按字符(码点)截到 [Provider.MAX_NICKNAME];首尾空白存的时候才去(见 [Provider.cleanNickname])。 */
+internal fun nicknameInput(text: String): String {
+    val n = text.codePointCount(0, text.length)
+    return if (n <= Provider.MAX_NICKNAME) text else text.substring(0, text.offsetByCodePoints(0, Provider.MAX_NICKNAME))
+}
+
 /** 连接信息变了:进行中的测试和上次的失败原因作废。 */
 internal fun ModelSetupViewModel.edit(change: (AddForm) -> AddForm) {
     testJob?.cancel()
@@ -124,6 +132,7 @@ fun ModelSetupViewModel.testAndSave() {
                 store.connect(
                     f.providerName, f.kind, baseUrl, key, models, f.sessionHeader,
                     typed = setOfNotNull(typed.takeIf { it.isNotEmpty() && models.none { model -> model.id == it } }),
+                    nickname = f.nickname,
                 )
             }
         } catch (e: CancellationException) {
@@ -178,6 +187,7 @@ fun ModelSetupViewModel.saveWithoutTest() {
             withContext(io) {
                 store.connect(
                     f.providerName, f.kind, baseUrl, key.ifEmpty { null }, emptyList(), f.sessionHeader, untested = true,
+                    nickname = f.nickname,
                 ).also { p -> if (typed.isNotEmpty()) store.markTyped(p.id, typed) }
             }
         } catch (e: CancellationException) {
@@ -227,8 +237,7 @@ internal fun ModelSetupViewModel.listFailure(e: Exception): ModelListResult.Fail
     else -> ModelListResult.Failed(ListFailure.of(e), e.message.orEmpty())
 }
 
-internal fun ModelSetupViewModel.listMessage(r: ModelListResult.Failed): String =
-    if (r.reason == ListFailure.IllegalKey) tr(R.string.model_key_illegal_chars) else r.message
+internal fun ModelSetupViewModel.listMessage(r: ModelListResult.Failed): String = ModelsCopy.listFailure(r)
 
 /** 列模型以外的失败给人看的一句。头值不合法时不把异常原文(可能含 Key)露出去。 */
 internal fun ModelSetupViewModel.listFailureText(e: Exception): String = when (e) {

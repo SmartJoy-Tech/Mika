@@ -1,7 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="selfcheck_title">فحص التوافق الذاتي</string>
-    <string name="selfcheck_row_sub">تعرّف على ما يعمل على هذا الهاتف وأرسل تقريرًا</string>
     <string name="selfcheck_intro">يستغرق نحو دقيقة واحدة. لا يؤثر في تطبيقاتك الأخرى، ولا يغيّر الإعدادات، ولا يستخدم الشبكة. يُرجى البقاء في هذه الصفحة أثناء تشغيله.</string>
     <string name="selfcheck_start">ابدأ</string>
     <string name="selfcheck_again">إعادة التشغيل</string>
@@ -50,6 +49,7 @@
     <string name="selfcheck_advice_battery">استخدام البطارية مقيّد، لذا قد يتوقف Mika في الخلفية. يمكنك إلغاء هذا القيد من الاستعادة والإصلاح.</string>
     <string name="selfcheck_advice_setup">المساعد المضمّن لا يعمل. أكمل الإعداد من الإعدادات › التحكم بالهاتف، ثم أعد الفحص.</string>
     <string name="selfcheck_advice_display">تعذّر إنشاء الشاشة الافتراضية لـ Mika. أعد توصيل المساعد وحاول مجددًا؛ وإذا استمر الإخفاق، يُرجى الإبلاغ عنه.</string>
+    <string name="selfcheck_advice_root_helper">يعمل مساعد Mika بصلاحية root، ولا يسمح Android لـ root بإنشاء شاشات افتراضية. شغّل Shizuku عبر التصحيح اللاسلكي بدلًا من root، أو اضبط «وسيلة نقل Shell» في Mika على «التصحيح اللاسلكي».</string>
     <string name="selfcheck_advice_focus">لا تملك شاشة Mika الافتراضية تركيزًا مستقلًا، لذا قد تفقد شاشتك تركيز الإدخال لفترة وجيزة أثناء عمل Mika. سيظل كل شيء يعمل.</string>
     <string name="selfcheck_advice_launch">لم تُفتح صفحة على شاشة Mika الافتراضية. يُرجى الإبلاغ عن ذلك.</string>
     <string name="selfcheck_advice_on_main">فُتحت إعدادات النظام على شاشتك بدلًا من شاشة Mika الافتراضية. يُرجى الإبلاغ عن ذلك.</string>

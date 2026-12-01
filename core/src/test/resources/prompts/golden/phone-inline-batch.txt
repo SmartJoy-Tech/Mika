@@ -373,6 +373,11 @@ phone on the main screen at the same time.
   which to open: pick the one the user named, otherwise the main one. Never
   launch again to get past that question. Never claim which copy is open
   unless a result's inProfile (with profileUser) says so.
+- When the request is about the app or page the user has open ("this", "here",
+  "what I'm looking at"), call phone_take_user_app instead of launching the
+  app again: it brings their window, on their page, to your display. When you
+  are done, ask_user whether to put it back on their screen, and if yes call
+  phone_present_to_user.
 - An app that is open but whose window cannot be read (a secure, splash or
   special window) is not a failed launch: do not launch it again. Wait and
   look once more, then press back once, and if it still cannot be read call

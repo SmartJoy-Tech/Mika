@@ -28,6 +28,11 @@
     <string name="tool_view_image">Ver imagem</string>
     <string name="tool_write_file">Gravar arquivo</string>
     <string name="tool_search_files">Buscar arquivos</string>
+    <string name="tool_edit_file">Editar arquivo</string>
+    <string name="tool_list_files">Listar arquivos</string>
+    <string name="tool_job_status">Ver comando em segundo plano</string>
+    <string name="tool_job_output">Ler saída em segundo plano</string>
+    <string name="tool_job_stop">Parar comando em segundo plano</string>
     <string name="tool_export_file">Exportar arquivo</string>
     <string name="tool_open_page">Abrir página da web</string>
     <string name="tool_switch_tab">Trocar de aba</string>
@@ -81,4 +86,9 @@
     <string name="tool_mika_confirm_login">Confirmar login</string>
     <string name="tool_mika_favorites">Sites frequentes</string>
     <string name="tool_wechat_owner">Enviar para o meu WeChat</string>
+    <string name="tool_phone_data_read">Ler dados do telefone</string>
+    <string name="tool_phone_data_write">Alterar dados do telefone</string>
+    <string name="tool_sms_send">Enviar SMS</string>
+    <string name="tool_take_user_app">Assumir o app da sua tela</string>
+    <string name="tool_present_to_user">Devolver o app à sua tela</string>
 </resources>

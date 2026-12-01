@@ -1,5 +1,7 @@
 package com.wangzan101.mika.voice.model
 
+import com.wangzan101.mika.voice.ondevice.OnDeviceCatalog
+import com.wangzan101.mika.voice.ondevice.VoicePackEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -101,6 +103,62 @@ class VoiceCatalogStore(
         }
     }
 
+    /** 装好一个语音包:本机服务(第一次时)和这个包的模型一次写进快照。已有的同名模型按新版本覆盖。 */
+    @Synchronized
+    fun installVoicePack(entry: VoicePackEntry) {
+        val model = OnDeviceCatalog.model(entry)
+        commit { current ->
+            val services = if (current.services.any { it.id == OnDeviceCatalog.SERVICE_ID }) {
+                current.services.map { if (it.id == OnDeviceCatalog.SERVICE_ID) OnDeviceCatalog.SERVICE else it }
+            } else {
+                current.services + OnDeviceCatalog.SERVICE
+            }
+            val existing = current.models.any { it.sameIdentity(model.serviceId, model.id) }
+            val models = if (existing) current.models.map { if (it.sameIdentity(model.serviceId, model.id)) model else it }
+            else current.models + model
+            current.copy(services = services, models = models, selections = pruneSelections(current.selections, models))
+        }
+    }
+
+    /**
+     * 启动时补登记:文件装着、快照里却没有模型的语音包(上次进程在提交和登记之间被杀)。
+     * 只加缺的模型(第一次时连同本机服务),选择、备援链一概不动;什么都不缺,或快照读不出来时不写。
+     */
+    @Synchronized
+    fun restoreVoicePacks(entries: List<VoicePackEntry>) {
+        val current = mutable.value
+        if (current.error != null) return
+        val missing = entries.filter { e -> current.models.none { it.sameIdentity(OnDeviceCatalog.SERVICE_ID, e.id) } }
+        if (missing.isEmpty()) return
+        commit { snapshot ->
+            val services = if (snapshot.services.any { it.id == OnDeviceCatalog.SERVICE_ID }) snapshot.services
+            else snapshot.services + OnDeviceCatalog.SERVICE
+            snapshot.copy(services = services, models = snapshot.models + missing.map(OnDeviceCatalog::model))
+        }
+    }
+
+    /**
+     * 用户删掉一个语音包:删它的模型,备援链里有它的照 [deleteModel] 去掉。
+     * 和 [deleteModel] 有一处故意不同:语音输入选中的是它时回到「自动」,不是「关闭」。
+     * 删模型设成关闭,是为了不悄悄换成要花钱的服务商;「自动」只用手机自带识别或别的本机语音包,不花钱、不出手机。
+     */
+    @Synchronized
+    fun removeVoicePack(packId: String) {
+        val ref = OnDeviceCatalog.ref(packId)
+        commit { current ->
+            val models = current.models.filterNot { it.sameIdentity(ref.serviceId, ref.modelId) }
+            val pruned = pruneSelections(current.selections, models)
+            val selected = (current.selections.stt as? SttSelection.Model)?.ref == ref
+            current.copy(
+                models = models,
+                selections = if (selected) pruned.copy(stt = SttSelection.Auto) else pruned,
+                verifications = current.verifications.filterNot {
+                    it.ref.serviceId == ref.serviceId && it.ref.modelId == ref.modelId
+                },
+            )
+        }
+    }
+
     /** Deletes one service with every dependent model, selection and verification in a single snapshot. */
     @Synchronized
     fun deleteService(serviceId: String) {
@@ -133,12 +191,35 @@ class VoiceCatalogStore(
 
     @Synchronized
     fun setSttSelection(selection: SttSelection) {
-        commit { it.copy(selections = it.selections.copy(stt = selection)) }
+        commit { it.copy(selections = tidyFallbacks(it.selections.copy(stt = selection), it.models)) }
     }
 
     @Synchronized
     fun setTtsSelection(ref: VoiceModelRef?) {
-        commit { it.copy(selections = it.selections.copy(tts = ref)) }
+        commit { it.copy(selections = tidyFallbacks(it.selections.copy(tts = ref), it.models)) }
+    }
+
+    /**
+     * 改 [capability](STT / TTS)备援链的第 [slot] 位,规则见 [VoiceFallbacks.set];[ref] 为 null 是撤掉这一位。
+     * 越界、链满、或 [ref] 进不了这条链(能力不对、流式识别、就是链头本身)时不改,返回 false。
+     */
+    @Synchronized
+    fun setFallback(capability: VoiceCapability, slot: Int, ref: VoiceModelRef?): Boolean {
+        val current = mutable.value
+        if (ref != null && !fallbackUsable(ref, capability, current.models)) return false
+        if (ref != null && ref == primaryOf(current.selections, capability)) return false
+        val next = VoiceFallbacks.set(fallbacksOf(current.selections, capability) ?: return false, slot, ref) ?: return false
+        commit { it.copy(selections = tidyFallbacks(withFallbacks(it.selections, capability, next), it.models)) }
+        return true
+    }
+
+    /** 备援链里第 [from] 位挪到第 [to] 位;越界不改,返回 false。 */
+    @Synchronized
+    fun moveFallback(capability: VoiceCapability, from: Int, to: Int): Boolean {
+        val chain = fallbacksOf(mutable.value.selections, capability) ?: return false
+        val next = VoiceFallbacks.moved(chain, from, to) ?: return false
+        commit { it.copy(selections = withFallbacks(it.selections, capability, next)) }
+        return true
     }
 
     @Synchronized
@@ -176,6 +257,63 @@ class VoiceCatalogStore(
                 },
             ))
         }
+    }
+
+    @Synchronized
+    fun setThinkUseFallbackChain(enabled: Boolean) {
+        commit { it.copy(selections = it.selections.copy(thinkUseFallbackChain = enabled)) }
+    }
+
+    @Synchronized
+    fun setThinkOwnModel(configId: String?) {
+        val clean = configId?.takeIf { it.isNotBlank() }
+        commit {
+            val s = it.selections
+            val nextFallbacks = if (clean == null) s.thinkOwnFallbacks else s.thinkOwnFallbacks.filter { id -> id != clean }
+            it.copy(selections = s.copy(thinkOwnConfigId = clean, thinkOwnFallbacks = nextFallbacks))
+        }
+    }
+
+    @Synchronized
+    fun addThinkFallback(configId: String): Boolean {
+        val clean = configId.trim().takeIf { it.isNotEmpty() } ?: return false
+        var added = false
+        commit {
+            val s = it.selections
+            if (clean == s.thinkOwnConfigId || clean in s.thinkOwnFallbacks || s.thinkOwnFallbacks.size >= VoiceSelections.MAX_THINK_FALLBACKS) {
+                return@commit it
+            }
+            added = true
+            it.copy(selections = s.copy(thinkOwnFallbacks = s.thinkOwnFallbacks + clean))
+        }
+        return added
+    }
+
+    @Synchronized
+    fun removeThinkFallback(index: Int) {
+        commit {
+            val s = it.selections
+            if (index !in s.thinkOwnFallbacks.indices) return@commit it
+            val next = s.thinkOwnFallbacks.toMutableList().apply { removeAt(index) }
+            it.copy(selections = s.copy(thinkOwnFallbacks = next))
+        }
+    }
+
+    @Synchronized
+    fun moveThinkFallback(from: Int, to: Int): Boolean {
+        var moved = false
+        commit {
+            val s = it.selections
+            if (from !in s.thinkOwnFallbacks.indices || to !in s.thinkOwnFallbacks.indices || from == to) {
+                return@commit it
+            }
+            val next = s.thinkOwnFallbacks.toMutableList()
+            val item = next.removeAt(from)
+            next.add(to, item)
+            moved = true
+            it.copy(selections = s.copy(thinkOwnFallbacks = next))
+        }
+        return moved
     }
 
     /**
@@ -314,9 +452,42 @@ class VoiceCatalogStore(
         }
     }
 
+    private fun fallbacksOf(selections: VoiceSelections, capability: VoiceCapability): List<VoiceModelRef>? = when (capability) {
+        VoiceCapability.STT -> selections.sttFallbacks
+        VoiceCapability.TTS -> selections.ttsFallbacks
+        VoiceCapability.REALTIME -> null
+    }
+
+    private fun withFallbacks(selections: VoiceSelections, capability: VoiceCapability, chain: List<VoiceModelRef>): VoiceSelections =
+        when (capability) {
+            VoiceCapability.STT -> selections.copy(sttFallbacks = chain)
+            VoiceCapability.TTS -> selections.copy(ttsFallbacks = chain)
+            VoiceCapability.REALTIME -> selections
+        }
+
+    private fun primaryOf(selections: VoiceSelections, capability: VoiceCapability): VoiceModelRef? = when (capability) {
+        VoiceCapability.STT -> (selections.stt as? SttSelection.Model)?.ref
+        VoiceCapability.TTS -> selections.tts
+        VoiceCapability.REALTIME -> selections.realtime
+    }
+
+    private fun fallbackUsable(ref: VoiceModelRef, capability: VoiceCapability, models: List<VoiceModel>): Boolean =
+        ref.capability == capability &&
+            models.any { it.sameIdentity(ref.serviceId, ref.modelId) && VoiceFallbacks.eligible(it, capability) }
+
+    /** 备援链去重、去掉链头自己和已删/不能进链的模型。链头换成流式识别时链照存,用不上而已(见 SttSelectionController.backupsFor)。 */
+    private fun tidyFallbacks(selections: VoiceSelections, models: List<VoiceModel>): VoiceSelections = selections.copy(
+        sttFallbacks = VoiceFallbacks.normalized(selections.sttFallbacks, primaryOf(selections, VoiceCapability.STT), VoiceCapability.STT) {
+            fallbackUsable(it, VoiceCapability.STT, models)
+        },
+        ttsFallbacks = VoiceFallbacks.normalized(selections.ttsFallbacks, selections.tts, VoiceCapability.TTS) {
+            fallbackUsable(it, VoiceCapability.TTS, models)
+        },
+    )
+
     private fun pruneSelections(selections: VoiceSelections, models: List<VoiceModel>): VoiceSelections {
         val stt = (selections.stt as? SttSelection.Model)?.ref
-        return selections.copy(
+        return tidyFallbacks(selections, models).copy(
             stt = if (stt == null || stt == SYSTEM_STT_REF || stt.selectable(models)) selections.stt else SttSelection.Off,
             tts = selections.tts?.takeIf { it == SYSTEM_TTS_REF || it.selectable(models) },
             realtime = selections.realtime?.takeIf { it.selectable(models) },

@@ -85,6 +85,8 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
     /** 开跑时主屏最上面的任务;之后每到一个节点再看一次,变了的节点记下来。 */
     private var mainBefore: Int? = null
     private val mainChanged = mutableListOf<String>()
+    /** 虚拟屏没有自己的焦点:主屏被动到时按已知限制报部分支持。 */
+    @Volatile private var focusShared = false
 
     private class Web(val host: WebHost, val pool: WebTabPool, val screen: WebScreen) {
         fun close() {
@@ -349,6 +351,8 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
 
     // ---------- 3 内置助手 ----------
 
+    private var helperUid = -1
+
     private suspend fun helper(): CheckOutcome {
         val st = status().builtinShell
         // 没配过对就不去连(连的时候会提示去设置);配过对的,看门狗可能正在起它,等一会儿
@@ -359,6 +363,7 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         shell = sh
         return withContext(Dispatchers.IO) {
             val uid = sh.identity().getOrNull(0) ?: -1
+            helperUid = uid
             val path = when {
                 uid == ROOT_UID -> "root"
                 phone.shellControl.paired -> "paired wireless debugging"
@@ -384,10 +389,15 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         val made = withContext(NonCancellable + Dispatchers.IO) {
             runCatching { AgentDisplay(sh, m.widthPixels, m.heightPixels, m.densityDpi, app.getSystemService(DisplayManager::class.java)) }.onSuccess { display = it }
         }
-        val d = made.getOrElse { return CheckOutcome.fail("could not be created (${it.javaClass.simpleName})", Advice.DisplayFailed) }
+        val d = made.getOrElse {
+            // 经 Shizuku 的 root 模式起的助手是 uid 0:安卓建虚拟屏要核对「包名属于调用方 uid」,root 名下没有包,一定建不成
+            if (helperUid == ROOT_UID) return CheckOutcome.fail("could not be created: Android does not allow a root (uid 0) helper to create virtual displays", Advice.RootHelper)
+            return CheckOutcome.fail("could not be created (${it.javaClass.simpleName})", Advice.DisplayFailed)
+        }
         val flags = runCatching { app.getSystemService(DisplayManager::class.java).getDisplay(d.displayId)?.flags }.getOrNull()
         val own = flags?.let { it and ownFocusFlag() != 0 }
         val detail = "created ${d.width}x${d.height}, own focus " + when (own) { true -> "yes"; false -> "no"; null -> "unknown" }
+        focusShared = Build.VERSION.SDK_INT < DeviceFacts.OWN_FOCUS_SDK || own == false
         return when {
             Build.VERSION.SDK_INT < DeviceFacts.OWN_FOCUS_SDK -> CheckOutcome.partial("$detail (own focus needs Android 14)", Advice.FocusShared)
             own == false -> CheckOutcome.partial(detail, Advice.FocusShared)
@@ -584,8 +594,7 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         val before = mainBefore ?: return CheckOutcome.fail("main screen was not readable at the start", Advice.Error)
         sampleMain(sh, "end")
         val who = if (withContext(Dispatchers.IO) { runCatching { sh.packageOfTask(before) }.getOrNull() } == app.packageName) "TinyFox" else "another app"
-        return if (mainChanged.isEmpty()) CheckOutcome.pass("top task unchanged ($who stayed on top)")
-        else CheckOutcome.fail("top task changed during: ${mainChanged.joinToString()}", Advice.MainScreenChanged)
+        return MainScreenOutcome.of(mainChanged.toList(), focusShared, who)
     }
 
     // ---------- 10 内置浏览器 ----------

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_personal_start">啟動時開啟個人助理</string>
-    <string name="settings_personal_start_sub">將個人助理設為 Mika 的起始畫面</string>
     <string name="language_title">語言</string>
     <string name="language_prompt_title">語言偏好</string>
     <string name="language_prompt_hint">選擇 Mika 進行思考、執行步驟旁白與回覆的語言。</string>
@@ -9,24 +8,18 @@
     <string name="language_prompt_confirm">確定</string>
     <string name="language_prompt_dismiss">暫不設定</string>
     <string name="language_system">跟隨系統</string>
-    <string name="language_system_detail">系統語言 Mika 有譯文時用它,沒有時用英文</string>
     <string name="settings_language_appearance">語言與外觀</string>
     <string name="settings_model">模型</string>
-    <string name="settings_model_sub">模型、服務商與 Token 用量</string>
     <string name="settings_not_set">未設定</string>
     <string name="settings_phone_ops">手機操作</string>
     <string name="settings_during_work">任務運行</string>
-    <string name="settings_during_work_sub">自主模式、操作節奏、步數上限與聲音</string>
-    <string name="settings_notif_sub">什麼時候彈出、去系統裡改</string>
     <string name="settings_memory_data">記憶與資料</string>
-    <string name="settings_memory_sub">記憶、技能、操作路線與網站登入</string>
     <string name="settings_saved_data">儲存的資料</string>
     <string name="settings_web_logins">網站登入</string>
     <plurals name="settings_count_sites">
         <item quantity="other">%1$d 個</item>
     </plurals>
     <string name="settings_advanced">進階</string>
-    <string name="settings_advanced_sub">擴充、網路、執行環境與維護</string>
     <string name="settings_maintenance">維護</string>
     <string name="settings_sandbox">檔案與計算環境</string>
     <string name="settings_routes">記住的操作路線</string>
@@ -43,28 +36,24 @@
     <string name="sandbox_ready">已就緒</string>
     <string name="sandbox_preparing">準備中</string>
     <string name="sandbox_not_prepared">未準備</string>
-    <string name="settings_all_ready_detail">模型已設定 · 手機操作可用</string>
     <string name="settings_status">狀態</string>
     <string name="settings_a11y">無障礙服務</string>
-    <string name="settings_a11y_sub">讀取和操作 Mika 的虛擬螢幕</string>
-    <string name="settings_notif_progress_sub">進度和「需要你」提醒</string>
     <string name="settings_system_version">系統版本</string>
     <string name="settings_android_focus">Android %1$s · Android 12、13 上背景操作可能影響主螢幕焦點,建議 Android 14+</string>
     <string name="settings_android">Android %1$s</string>
-    <string name="settings_meets">滿足</string>
     <string name="settings_notif_master">通知總開關</string>
     <string name="settings_allowed">已允許</string>
     <string name="settings_task_notifs">任務通知</string>
     <string name="settings_live_task_updates">即時任務通知</string>
     <string name="settings_live_task_updates_detail">在系統設定中選擇是否在狀態列顯示進行中的任務</string>
     <string name="settings_keep_on">螢幕保持常亮</string>
-    <string name="settings_keep_on_sub">任務進行時螢幕不熄滅(沒在用時照常變暗),結束後恢復</string>
     <string name="settings_mute">被操作的 App 靜音</string>
-    <string name="settings_mute_sub">Mika 操作的 App 不出聲,你接手時恢復聲音</string>
+    <string name="settings_animations_off">工作時關掉系統動畫</string>
+    <string name="settings_animations_off_summary">切換頁面不用等動畫播完，快一些；任務結束後還原你原來的設定</string>
     <string name="settings_pace">操作節奏</string>
-    <string name="settings_pace_fast">快</string>
+    <string name="settings_pace_fast">快（預設）</string>
     <string name="settings_pace_fast_detail">步與步之間不停，文字一次填好</string>
-    <string name="settings_pace_standard">標準（預設）</string>
+    <string name="settings_pace_standard">標準</string>
     <string name="settings_pace_standard_detail">像人一樣打字，步與步之間稍停；在會攔快速操作的 App 裡更慢</string>
     <string name="settings_pace_human">像人</string>
     <string name="settings_pace_human_detail">在所有 App 裡都放慢，每個畫面先看一會兒再往下點</string>
@@ -78,8 +67,8 @@
     <string name="settings_pace_per_app_none">沒有相符的 App</string>
     <string name="settings_pace_per_app_pick">選它</string>
     <string name="settings_pace_per_app_remove">刪除（跟隨全域檔位）</string>
-    <string name="settings_parallel">同時進行的任務</string>
-    <string name="settings_parallel_sub">不同對話的任務各佔一塊虛擬螢幕</string>
+    <string name="settings_parallel">同時操作手機的任務</string>
+    <string name="settings_parallel_sub">操作 App 的任務各用一塊虛擬螢幕；只聊天、查網頁的任務不佔</string>
     <plurals name="settings_count_tasks">
         <item quantity="other">%1$d 個</item>
     </plurals>
@@ -110,7 +99,6 @@
     <string name="routes_clear_title">清除全部已記住的操作路線?</string>
     <string name="routes_clear_body">清除後,做過的事下次會重新一步步來做,不影響別的設定。</string>
     <string name="clear">清除</string>
-    <string name="sandbox_proxy_off">%1$s · 允許連網後才生效</string>
     <string name="net_proxy">網路代理</string>
     <string name="net_proxy_row_sub">呼叫模型、下載更新、內建瀏覽器和指令都走它</string>
     <string name="net_proxy_hint">Mika 呼叫模型（對話、模型清單、帳號登入）、在 App 裡下載更新、內建瀏覽器，以及「檔案與計算環境」裡的指令（那裡允許連網時）都走這個代理。這台手機和區域網路裡的位址（localhost、192.168.x.x、10.x.x.x、以 .local 結尾的名稱）一律直連，本機模型照常能用。可以帶「使用者:密碼@」，加密保存在這台手機上。留空表示直連。</string>
@@ -122,8 +110,6 @@
     <string name="net_proxy_browser_socks_auth">內建瀏覽器用不了需要帳號密碼的 SOCKS 代理，它直連。</string>
     <string name="net_proxy_unreachable">連不上網路代理，或代理沒有轉送這個請求。請檢查代理是否開著、設定 › 網路代理 裡的位址是否正確。</string>
     <string name="net_proxy_auth_failed">網路代理拒絕了帳號或密碼，請在 設定 › 網路代理 裡檢查。</string>
-    <string name="sandbox_proxy_sub">沒設定：指令直接連網。在 設定 › 網路代理 裡改</string>
-    <string name="sandbox_proxy_on">%1$s · 在 設定 › 網路代理 裡改</string>
     <string name="sandbox_usage">已用空間</string>
     <string name="sandbox_usage_total">合計</string>
     <string name="sandbox_usage_runtime">執行環境</string>
@@ -177,7 +163,6 @@
     <string name="mcp_servers_empty">還沒有 MCP 伺服器</string>
     <string name="mcp_servers_empty_sub">新增外部 MCP 伺服器，把它的工具交給 Mika。</string>
     <string name="mcp_servers_add">新增伺服器</string>
-    <string name="mcp_servers_edit">編輯伺服器</string>
     <string name="mcp_servers_name">名稱</string>
     <string name="mcp_servers_url">伺服器位址</string>
     <string name="mcp_servers_token">存取權杖（選填）</string>
@@ -195,7 +180,6 @@
     <string name="mcp_servers_transport_stdio">本機程序</string>
     <string name="mcp_servers_command">命令(可執行檔與參數)</string>
     <string name="mcp_servers_stdio_help">在 Linux 沙箱裡執行,請先在沙箱裡裝好伺服器。</string>
-    <string name="mcp_servers_legacy_sse">使用舊版 HTTP+SSE 傳輸(2024-11-05)</string>
     <string name="mcp_servers_use_oauth">使用 OAuth 2.1 登入</string>
     <string name="mcp_servers_sign_in">登入</string>
     <string name="mcp_servers_signing_in">等待瀏覽器登入…</string>
@@ -259,7 +243,6 @@
     <string name="mcp_custom_preview">結果預覽長度</string>
     <string name="mcp_custom_budget">單次任務成本預算</string>
     <string name="settings_show_task_cost">顯示任務費用</string>
-    <string name="settings_show_task_cost_sub">以人民幣估算新任務的 DeepSeek API 費用。</string>
     <string name="quit_title">完全結束 Mika</string>
     <string name="quit_row_sub">停止背景任務，收起浮動膠囊</string>
     <string name="quit_confirm_body">正在進行的任務會停止，浮動膠囊和通知都會收起。下次開啟 Mika 就回來。</string>
@@ -271,19 +254,19 @@
     <string name="settings_token_budget_apply">使用</string>
     <string name="settings_token_budget_invalid">請輸入 %1$s 到 %2$s 的整數。</string>
     <string name="settings_auto_archive">自動歸檔對話</string>
-    <string name="settings_auto_archive_sub">太久沒有新訊息的對話自動收進歸檔</string>
     <string name="settings_auto_archive_hint">超過選定的時間沒有新訊息的對話會收進歸檔。</string>
     <plurals name="settings_auto_archive_days">
         <item quantity="other">%1$d 天</item>
     </plurals>
     <string name="settings_scheduled_quiet">定時任務勿擾時段</string>
-    <string name="settings_scheduled_quiet_detail">定時任務的結果和提醒會靜默顯示在通知欄。</string>
     <string name="settings_scheduled_quiet_start">開始時間</string>
     <string name="settings_scheduled_quiet_end">結束時間</string>
     <string name="settings_scheduled_quiet_equal">請設定不同的開始與結束時間，通知才會靜音。</string>
     <string name="settings_capabilities">能力</string>
     <string name="settings_preferences">偏好</string>
     <string name="settings_data">資料</string>
+    <string name="settings_keep_run_screens">保留執行截圖</string>
+    <string name="settings_keep_run_screens_sub">執行記錄會留下 Mika 讀到的螢幕畫面，方便事後查看。關閉後不再儲存，已存的也會刪除。</string>
     <string name="settings_extensions">擴充與連線</string>
     <string name="settings_network">網路</string>
     <string name="settings_runtime">執行環境</string>
@@ -308,4 +291,8 @@
     <plurals name="settings_workspace_size_limit_gb_n">
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_search_hint">搜尋設定</string>
+    <string name="settings_search_empty">沒有符合的設定項目</string>
+    <string name="settings_splash_skip">自動跳過開屏廣告</string>
+    <string name="settings_splash_skip_sub">你打開 App 時出現開屏廣告，自動點「跳過」</string>
 </resources>

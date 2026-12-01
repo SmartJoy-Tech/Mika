@@ -7,6 +7,7 @@
     <string name="export_format">형식</string>
     <string name="export_format_markdown">Markdown</string>
     <string name="export_format_json">JSON</string>
+    <string name="export_format_html">HTML</string>
     <string name="export_include_tool_steps">도구 단계</string>
     <string name="export_include_attachments">첨부 파일</string>
     <string name="export_include_screens">스크린샷</string>
@@ -15,6 +16,8 @@
     <string name="export_redact_pii">전화번호, 이메일, 경로도 숨기기</string>
     <string name="export_bundle_note">첨부 파일이나 스크린샷이 포함되어 zip으로 내보냅니다.</string>
     <string name="export_button">내보내기</string>
+    <string name="export_preview">미리보기</string>
+    <string name="export_preview_truncated">미리보기가 잘렸습니다. 내보낸 파일에는 전체 내용이 포함됩니다.</string>
     <string name="export_cancel">취소</string>
     <string name="export_close">닫기</string>
     <string name="export_preparing">준비 중…</string>
@@ -24,7 +27,6 @@
     <string name="export_done">내보냈습니다</string>
     <string name="export_failed">내보내기 실패: %1$s</string>
     <string name="export_no_messages">내보낼 메시지가 없습니다</string>
-    <string name="export_current_turn">실행 중인 턴은 포함되지 않습니다.</string>
     <string name="export_warnings">%1$d개 항목을 포함하지 못했습니다.</string>
     <string name="export_filename_fallback">Mika 대화</string>
     <string name="export_label_user">사용자</string>

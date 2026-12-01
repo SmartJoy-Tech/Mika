@@ -36,11 +36,12 @@ class DeviceAccessSectionTest {
             PageScaffold("电脑连接", {}) { DeviceAccessSection(settings) }
         } }
         compose.onNodeWithText("锁屏凭据").performClick()
-        compose.onNodeWithText("保存凭据").performScrollTo().assertIsNotEnabled()
+        // 凭据在弹窗里编辑(#937):保存按钮在弹窗底部,不在滚动区里
+        compose.onNodeWithText("保存").assertIsNotEnabled()
         compose.onNodeWithTag("device-access-credential").performScrollTo().performTextInput("123456")
-        compose.onNodeWithText("保存凭据").assertIsNotEnabled()
+        compose.onNodeWithText("保存").assertIsNotEnabled()
         compose.onNodeWithTag("device-access-repeat").performScrollTo().performTextInput("123456")
-        compose.onNodeWithText("保存凭据").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText("保存").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { settings.credentialConfigured }
         compose.onNodeWithText("已保存 PIN · 点此更换").performScrollTo().assertIsDisplayed()
         settings.credential()!!.use { assertEquals("123456", String(it.value)) }

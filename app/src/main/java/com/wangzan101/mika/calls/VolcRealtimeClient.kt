@@ -97,6 +97,7 @@ class VolcRealtimeClient internal constructor(
     private val endpoint: String,
     private val connectTimeoutMs: Long = 10_000,
     private val closeTimeoutMs: Long = 3_000,
+    private val noticeMatchTimeoutMs: Long = 15_000,
 ) {
     constructor() : this(defaultHttp, VolcRealtimeProtocol.ENDPOINT)
     constructor(endpoint: String) : this(defaultHttp, endpoint)
@@ -110,13 +111,11 @@ class VolcRealtimeClient internal constructor(
         config: VolcRealtimeConfig = VolcRealtimeConfig(),
     ): VolcRealtimeSession {
         val request = if (config.protocol == CallVoiceProtocol.OPENAI_REALTIME) {
-            require(endpoint == OpenAiCallProtocol.ENDPOINT)
             require(credentials.valid && credentials.apiKey.isNotBlank())
-            val url = okhttp3.HttpUrl.Builder().scheme("https").host("api.openai.com")
-                .addPathSegments("v1/realtime").addQueryParameter("model", config.model).build()
+            val url = OpenAiCallProtocol.url(endpoint, config.model)
             Request.Builder().url(url).header("Authorization", "Bearer " + credentials.apiKey).build()
         } else Request.Builder().url(endpoint).apply { credentials.applyHeaders(this) }.build()
-        val session = VolcRealtimeSession(config, closeTimeoutMs)
+        val session = VolcRealtimeSession(config, closeTimeoutMs, noticeMatchTimeoutMs)
         try {
             session.attach(client.newWebSocket(request, session.listener))
             return withTimeoutOrNull(connectTimeoutMs) { session.awaitReady(); session }
@@ -146,6 +145,7 @@ class VolcRealtimeClient internal constructor(
 class VolcRealtimeSession internal constructor(
     private val config: VolcRealtimeConfig,
     private val closeTimeoutMs: Long,
+    private val noticeMatchTimeoutMs: Long = 15_000,
 ) : CallRealtimeSession {
     private enum class Phase { CONNECTING, CREATING, CONFIGURING_TOOLS, ACTIVE, ENDING_SESSION, ENDING_SOCKET, ENDED }
     private var phase = Phase.CONNECTING
@@ -255,8 +255,9 @@ class VolcRealtimeSession internal constructor(
      */
     @Synchronized override fun sendNotice(text: String, ended: (spoken: Boolean) -> Unit): Boolean {
         if (phase != Phase.ACTIVE || text.isBlank() || text.length > VolcRealtimeProtocol.MAX_TOOL_RESULT_CHARS) return false
-        val sent = send(if (openAi) OpenAiCallProtocol.greeting(text) else VolcRealtimeProtocol.greeting(nextId(), text))
-        if (sent) notices.addLast(PendingNotice(ended))
+        val id = "mika_notice_${UUID.randomUUID()}"
+        val sent = send(if (openAi) OpenAiCallProtocol.greeting(text, id) else VolcRealtimeProtocol.greeting(id, text))
+        if (sent) trackNotice(id, ended)
         return sent
     }
 
@@ -267,8 +268,9 @@ class VolcRealtimeSession internal constructor(
      */
     @Synchronized override fun sendCue(text: String, ended: (spoken: Boolean) -> Unit): Boolean {
         if (!openAi || phase != Phase.ACTIVE || text.isBlank() || text.length > VolcRealtimeProtocol.MAX_TOOL_RESULT_CHARS) return false
-        if (!send(OpenAiCallProtocol.systemNote(text)) || !send(OpenAiCallProtocol.respond())) return false
-        notices.addLast(PendingNotice(ended))
+        val id = "mika_notice_${UUID.randomUUID()}"
+        if (!send(OpenAiCallProtocol.systemNote(text)) || !send(OpenAiCallProtocol.respond(id))) return false
+        trackNotice(id, ended)
         return true
     }
 
@@ -278,23 +280,64 @@ class VolcRealtimeSession internal constructor(
         return send(OpenAiCallProtocol.systemNote(text))
     }
 
-    /** 交出去还没说完的汇报;[playing] 表示交出去之后已经有一段新回复开播,它播完这条就算说完。 */
-    private class PendingNotice(val ended: (Boolean) -> Unit, var playing: Boolean = false)
+    /** 未确认播完的汇报;只认服务端明确关联的回复,不把下一段音频猜成自己的。 */
+    private class PendingNotice(val id: String, val ended: (Boolean) -> Unit) {
+        var responseId: String? = null
+        var playing = false
+        var timeout: Job? = null
+        var lastProgressNanos = System.nanoTime()
+    }
     private val notices = ArrayDeque<PendingNotice>()
 
-    /** 一段新回复开播了:排在最前、还没开播的汇报就是它。 */
-    private fun noticeAudioStarted() {
-        notices.firstOrNull { !it.playing }?.playing = true
+    private fun trackNotice(id: String, ended: (Boolean) -> Unit) {
+        val pending = PendingNotice(id, ended)
+        notices.addLast(pending)
+        // 可选关联字段缺失、或关联后一直不开播时,交回上层写回会话,不堵住后续汇报。
+        pending.timeout = cleanupScope.launch {
+            while (true) {
+                delay(noticeMatchTimeoutMs)
+                synchronized(this@VolcRealtimeSession) {
+                    if (pending !in notices) return@launch
+                    if ((System.nanoTime() - pending.lastProgressNanos) / 1_000_000 >= noticeMatchTimeoutMs) {
+                        finishNotice(pending, false)
+                        return@launch
+                    }
+                }
+            }
+        }
     }
 
-    /** 一段回复播完了:正在播的那条汇报说完了。 */
-    private fun noticeAudioDone() {
-        if (notices.firstOrNull()?.playing == true) notices.removeFirst().ended(true)
+    private fun bindNotice(requestId: String?, responseId: String?) {
+        if (requestId == null || responseId == null) return
+        val pending = notices.firstOrNull { it.id == requestId } ?: return
+        if (pending.responseId != null && pending.responseId != responseId) return
+        pending.responseId = responseId
+        if (audioActive && audioId == responseId) noticeAudioStarted(responseId)
+    }
+
+    private fun noticeAudioStarted(responseId: String?) {
+        if (responseId == null) return
+        notices.firstOrNull { it.responseId == responseId }?.let {
+            it.playing = true
+            it.lastProgressNanos = System.nanoTime()
+        }
+    }
+
+    private fun noticeResponseDone(responseId: String?, completed: Boolean) {
+        if (responseId == null) return
+        val pending = notices.firstOrNull { it.responseId == responseId } ?: return
+        finishNotice(pending, completed && pending.playing)
+    }
+
+    private fun finishNotice(pending: PendingNotice, spoken: Boolean) {
+        if (!notices.remove(pending)) return
+        pending.timeout?.cancel()
+        pending.ended(spoken)
     }
 
     /** 用户开口、回复被取消、通话断了:交出去的汇报都算没说完。 */
     private fun cutNotices() {
-        while (notices.isNotEmpty()) notices.removeFirst().ended(false)
+        while (notices.isNotEmpty()) finishNotice(notices.first(), false)
     }
 
     @Synchronized override fun setMuted(muted: Boolean): Boolean {
@@ -391,9 +434,12 @@ class VolcRealtimeSession internal constructor(
         }
         if (phase != Phase.ACTIVE) return
         val responseId = frame.string("response_id")?.takeIf { it.isNotBlank() }
+        if (!openAi) bindNotice(frame.string("event_id"), responseId)
         when (type) {
             "response.created" -> if (openAi) {
-                acceptResponseIdentity((frame["response"] as? JsonObject)?.string("id"))
+                val response = frame["response"] as? JsonObject
+                bindNotice((response?.get("metadata") as? JsonObject)?.string("mika_notice_id"), response?.string("id"))
+                acceptResponseIdentity(response?.string("id"))
             }
             "response.done" -> if (openAi) handleOpenAiResponse(frame)
             VolcRealtimeProtocol.FUNCTION_CALL -> if (!openAi) receiveFunctionCalls(frame, responseId)
@@ -505,7 +551,7 @@ class VolcRealtimeSession internal constructor(
                 if (!audioActive || (responseId != null && responseId != audioId)) {
                     audioId = responseId
                     audioActive = true
-                    noticeAudioStarted()
+                    noticeAudioStarted(responseId)
                     publish(VolcRealtimeEvent.AssistantAudioStarted)
                 }
             }
@@ -516,13 +562,13 @@ class VolcRealtimeSession internal constructor(
                 acceptResponseIdentity(responseId)
                 if (!audioActive) {
                     audioActive = true
-                    noticeAudioStarted()
                     publish(VolcRealtimeEvent.AssistantAudioStarted)
                 }
                 if (responseId != null) {
                     if (audioId != null && responseId != audioId) retireResponse(audioId)
                     audioId = responseId
                 }
+                noticeAudioStarted(responseId)
                 if (openAi) {
                     val itemId = frame.string("item_id")
                     val index = (frame["content_index"] as? JsonPrimitive)?.intOrNull
@@ -530,11 +576,14 @@ class VolcRealtimeSession internal constructor(
                     publish(VolcRealtimeEvent.Audio(pcm, itemId, index))
                 } else publish(VolcRealtimeEvent.Audio(pcm))
             }
-            VolcRealtimeProtocol.AUDIO_DONE -> if (!isRetiredResponse(responseId) && audioActive && (responseId == null || responseId == audioId || audioId == null)) {
-                audioActive = false
-                audioId = null
-                noticeAudioDone()
-                publish(VolcRealtimeEvent.AssistantAudioEnded)
+            VolcRealtimeProtocol.AUDIO_DONE -> if (!isRetiredResponse(responseId)) {
+                // 匿名结束仍按原规则处理播放,但不能证明某条汇报已经播完。
+                if (!openAi) noticeResponseDone(responseId, completed = true)
+                if (audioActive && (responseId == null || responseId == audioId || audioId == null)) {
+                    audioActive = false
+                    audioId = null
+                    publish(VolcRealtimeEvent.AssistantAudioEnded)
+                }
             }
             VolcRealtimeProtocol.CANCELED -> {
                 // A late cancellation for an older response must not flush the replacement.
@@ -550,6 +599,10 @@ class VolcRealtimeSession internal constructor(
     private fun handleOpenAiResponse(frame: JsonObject) {
         val response = frame["response"] as? JsonObject ?: return
         val id = response.string("id")
+        when (response.string("status")) {
+            "completed" -> noticeResponseDone(id, completed = true)
+            "cancelled", "failed", "incomplete" -> noticeResponseDone(id, completed = false)
+        }
         when (response.string("status")) {
             "completed" -> {
                 val calls = (response["output"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -676,6 +729,7 @@ class VolcRealtimeSession internal constructor(
 
     private fun retireResponse(id: String?) {
         if (id == null) return
+        noticeResponseDone(id, completed = false)
         retiredResponseIds.add(id)
         if (retiredResponseIds.size > MAX_RETIRED_RESPONSES) retiredResponseIds.remove(retiredResponseIds.first())
     }

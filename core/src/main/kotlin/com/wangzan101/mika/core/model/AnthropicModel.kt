@@ -50,7 +50,8 @@ class AnthropicModel(
     private val thinkingTypes: List<String>? = null,
 ) : StreamingChatModel {
     override val name: String get() = model
-    private val endpoint = baseUrl.trimEnd('/') + "/v1/messages"
+    // 地址末尾带了 /v1 的(不少兼容服务的文档这样写)去掉,免得拼成 /v1/v1/messages
+    private val endpoint = baseUrl.trim().trimEnd('/').removeSuffix("/v1") + "/v1/messages"
     /** 实际发出的 `thinking.type`:`adaptive`、`disabled`,或 null(不发)。 */
     private val thinkingType: String? = when (reasoningEffort) {
         null -> null
@@ -152,8 +153,7 @@ class AnthropicModel(
         status == 413 || body.contains("prompt is too long") || ModelHttp.contextTooLong(status, body) -> ModelError.ContextTooLong()
         status == 404 -> ModelError.ModelNotFound(model, ModelAccessErrors.jsonDetail(body))
         status == 529 || body.contains("overloaded_error") -> ModelError.Server(529)
-        status in 500..599 -> ModelError.Server(status)
-        else -> if (status >= 400) ModelError.Server(status, ModelAccessErrors.detail(body)) else ModelError.BadResponse("HTTP $status ${body.take(200)}")
+        else -> ModelHttp.fallback(status, body)
     }
 
     private fun toolJson(t: ToolSpec, last: Boolean): JsonObject = buildJsonObject {

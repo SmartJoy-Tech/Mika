@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.agent
 
+import com.wangzan101.mika.core.model.TokenEstimate
 import com.wangzan101.mika.core.screen.observation.Place
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
@@ -123,6 +124,16 @@ class ContextBuilderTest {
         assertTrue(ContextBuilder.LINKS_HEADER in on && KNOWLEDGE_TRUNCATED_HINT in on)
         val off = ContextBuilder.bodyOf(ContextBuilder().knowledge(e, "", withLinks = false)!!)!!
         assertFalse("someapp://" in off)
+    }
+
+    @Test fun webLinksLineNamesTheAppsOwnSiteOnlyWhenAsked() {
+        val e = app("yt", pkg = "com.yt").copy(webDomains = listOf("yt.com", "y.tu"))
+        val on = ContextBuilder.bodyOf(ContextBuilder().knowledge(e, "", withLinks = true)!!)!!
+        assertTrue(on, "an https link on yt.com, y.tu" in on && "package com.yt" in on && "link_unresolved" in on)
+        val off = ContextBuilder.bodyOf(ContextBuilder().knowledge(e, "", withLinks = false)!!)!!
+        assertFalse("Web links:" in off)
+        // 没有关联站点的 App 不写这一行
+        assertFalse("Web links:" in ContextBuilder.bodyOf(ContextBuilder().knowledge(app("b"), "", withLinks = true)!!)!!)
     }
 
     @Test fun runtimeStateFormats() {

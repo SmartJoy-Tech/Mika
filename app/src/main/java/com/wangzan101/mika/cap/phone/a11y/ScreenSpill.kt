@@ -78,7 +78,7 @@ internal class ScreenSpill(private val screen: AndroidScreen) {
     internal fun armSpillWatch(): Watch? {
         if (!screen.hasDisplay || screen.handedOver()) return null
         val count = ScreenAccessibility.mainInteractionCount()
-        val userActiveBefore = lastInteractions >= 0 && count != lastInteractions
+        val userActiveBefore = MainScreenSpill.userActive(false, lastInteractions, count)
         lastInteractions = count
         val since = SystemClock.uptimeMillis()
         watchUserTaps(since + AndroidScreen.SPILL_WINDOW_MS)
@@ -119,13 +119,13 @@ internal class ScreenSpill(private val screen: AndroidScreen) {
      * 动作之后:问内置助手这次动作开始后主屏冒出来的任务,按 [MainScreenSpill] 判;开到主屏上的挪回 Mika 的屏,
      * 开在用户正用着的 App 里的只报不动。没有为 null。
      */
-    internal suspend fun takeSpill(w: Watch?): Spill? {
+    internal suspend fun takeSpill(w: Watch?, userActiveBefore: Boolean = w?.userActiveBefore == true): Spill? {
         if (w == null || screen.handedOver()) return null
         val b = runCatching { screen.shell.mainArrivals(maxOf(w.since, consumed + 1)) }.getOrNull() ?: return null
         val arrivals = parseArrivals(b)
         arrivals.maxOfOrNull { it.at }?.let { consumed = maxOf(consumed, it) }
         var last: Spill? = null
-        for (v in MainScreenSpill.decide(arrivals, w.since, AndroidScreen.SPILL_WINDOW_MS, w.topBefore, notSpills, userTaps.toList(), homeApps, w.userActiveBefore)) {
+        for (v in MainScreenSpill.decide(arrivals, w.since, AndroidScreen.SPILL_WINDOW_MS, w.topBefore, notSpills, userTaps.toList(), homeApps, userActiveBefore)) {
             val a = v.arrival
             val pkg = a.packageName ?: continue
             // 开到用户主屏上的不在应用访问边界看的那块屏上:被禁用的不挪、不读
@@ -147,7 +147,10 @@ internal class ScreenSpill(private val screen: AndroidScreen) {
     internal suspend fun lateSpill(): Spill? {
         pendingReport?.let { pendingReport = null; return it }
         val w = watch ?: return null
-        val spill = takeSpill(w)
+        // 动作结束到下一次读屏/动作之间用户又动了主屏时,不能沿用动作前冻结的 userActiveBefore=false 把用户刚开的 App 拉走;
+        // 这里不推进 lastInteractions,免得吃掉紧接着 armSpillWatch 对下一次动作的判断。
+        val userActive = MainScreenSpill.userActive(w.userActiveBefore, lastInteractions, ScreenAccessibility.mainInteractionCount())
+        val spill = takeSpill(w, userActive)
         if (SystemClock.uptimeMillis() > w.since + AndroidScreen.SPILL_WINDOW_MS) watch = null
         return spill
     }

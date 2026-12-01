@@ -28,6 +28,11 @@
     <string name="tool_view_image">이미지 보기</string>
     <string name="tool_write_file">파일 쓰기</string>
     <string name="tool_search_files">파일 검색</string>
+    <string name="tool_edit_file">파일 수정</string>
+    <string name="tool_list_files">파일 목록 보기</string>
+    <string name="tool_job_status">백그라운드 명령 확인</string>
+    <string name="tool_job_output">백그라운드 출력 읽기</string>
+    <string name="tool_job_stop">백그라운드 명령 중지</string>
     <string name="tool_export_file">파일 내보내기</string>
     <string name="tool_open_page">웹페이지 열기</string>
     <string name="tool_switch_tab">탭 전환</string>
@@ -81,4 +86,9 @@
     <string name="tool_mika_confirm_login">로그인 확인</string>
     <string name="tool_mika_favorites">자주 쓰는 사이트</string>
     <string name="tool_wechat_owner">내 WeChat으로 보내기</string>
+    <string name="tool_phone_data_read">휴대폰 데이터 읽기</string>
+    <string name="tool_phone_data_write">휴대폰 데이터 변경</string>
+    <string name="tool_sms_send">문자 보내기</string>
+    <string name="tool_take_user_app">내 화면의 앱 이어받기</string>
+    <string name="tool_present_to_user">앱을 내 화면으로 돌려놓기</string>
 </resources>

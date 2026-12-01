@@ -6,6 +6,8 @@ import com.wangzan101.mika.voice.Pcm16
  * Cuts a stream of 16 kHz mono frames into utterances by loudness: an adaptive noise floor, a short run of loud
  * frames to open a turn, [silenceMs] of quiet to close it, a hard cap per utterance and a little pre-roll so the
  * first syllable is not lost. Not thread-safe; one caller feeds it in order.
+ *
+ * Robust against background fan, AC, line static, and isolated noise blips (breathing, pops, clicks) during pauses.
  */
 class UtteranceDetector(
     private val silenceMs: Int,
@@ -27,6 +29,7 @@ class UtteranceDetector(
     private var prerollSamples = 0
     private var voicedMs = 0
     private var silentMs = 0
+    private var speechBreakoutMs = 0
     private var utteranceMs = 0
 
     /**
@@ -49,6 +52,7 @@ class UtteranceDetector(
             if (voicedMs >= if (strict) bargeInSpeechMs else minSpeechMs) {
                 inSpeech = true
                 silentMs = 0
+                speechBreakoutMs = 0
                 utteranceMs = prerollSamples * 1000 / sampleRate
                 return Signal.Start
             }
@@ -56,7 +60,20 @@ class UtteranceDetector(
         }
         utteranceMs += ms
         val keep = maxOf(floor * KEEP_RATIO, MIN_KEEP)
-        if (level > keep) silentMs = 0 else silentMs += ms
+        if (level > keep) {
+            speechBreakoutMs += ms
+            // Only cancel the silence countdown if the sound persists for minSpeechMs (genuine speech resumed),
+            // rather than a transient line pop, breath, or acoustic glitch.
+            if (speechBreakoutMs >= minSpeechMs) {
+                silentMs = 0
+            }
+        } else {
+            speechBreakoutMs = 0
+            silentMs += ms
+            // Slowly track background noise during pauses so long-running fan/AC noise doesn't trap the detector.
+            floor = if (level < floor) floor * 0.98f + level * 0.02f else floor * 0.999f + level * 0.001f
+            floor = floor.coerceIn(MIN_FLOOR, MAX_FLOOR)
+        }
         if (silentMs >= silenceMs || utteranceMs >= maxUtteranceMs) {
             reset()
             return Signal.End
@@ -79,6 +96,7 @@ class UtteranceDetector(
         inSpeech = false
         voicedMs = 0
         silentMs = 0
+        speechBreakoutMs = 0
         utteranceMs = 0
         preroll.clear()
         prerollSamples = 0

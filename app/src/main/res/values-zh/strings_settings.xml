@@ -7,26 +7,19 @@
     <string name="language_prompt_confirm">确定</string>
     <string name="language_prompt_dismiss">暂不设置</string>
     <string name="language_system">跟随系统</string>
-    <string name="language_system_detail">系统语言 Mika 有译文时用它,没有时用英文</string>
     <string name="settings_language_appearance">语言与外观</string>
     <string name="settings_personal_start">启动时打开个人助手</string>
-    <string name="settings_personal_start_sub">把个人助手设为 Mika 首屏</string>
     <string name="settings_model">模型</string>
-    <string name="settings_model_sub">模型、服务商与 Token 用量</string>
     <string name="settings_not_set">未设置</string>
     <string name="settings_phone_ops">手机操作</string>
     <string name="settings_during_work">任务运行</string>
-    <string name="settings_during_work_sub">自主模式、操作节奏、步数上限与声音</string>
-    <string name="settings_notif_sub">什么时候弹出、去系统里改</string>
     <string name="settings_memory_data">记忆与数据</string>
-    <string name="settings_memory_sub">记忆、技能、操作路线与网站登录</string>
     <string name="settings_saved_data">保存的数据</string>
     <string name="settings_web_logins">网站登录</string>
     <plurals name="settings_count_sites">
         <item quantity="other">%1$d 个</item>
     </plurals>
     <string name="settings_advanced">高级</string>
-    <string name="settings_advanced_sub">扩展、网络、运行环境与维护</string>
     <string name="settings_maintenance">维护</string>
     <string name="settings_sandbox">文件与计算环境</string>
     <string name="settings_routes">记住的操作路线</string>
@@ -43,28 +36,24 @@
     <string name="sandbox_ready">已就绪</string>
     <string name="sandbox_preparing">准备中</string>
     <string name="sandbox_not_prepared">未准备</string>
-    <string name="settings_all_ready_detail">模型已配置 · 手机操作可用</string>
     <string name="settings_status">状态</string>
     <string name="settings_a11y">无障碍服务</string>
-    <string name="settings_a11y_sub">读取和操作 Mika 的虚拟屏</string>
-    <string name="settings_notif_progress_sub">进度和「需要你」提醒</string>
     <string name="settings_system_version">系统版本</string>
     <string name="settings_android_focus">安卓 %1$s · 安卓 12、13 上后台操作可能影响主屏焦点,建议安卓 14+</string>
     <string name="settings_android">安卓 %1$s</string>
-    <string name="settings_meets">满足</string>
     <string name="settings_notif_master">通知总开关</string>
     <string name="settings_allowed">已允许</string>
     <string name="settings_task_notifs">任务通知</string>
     <string name="settings_live_task_updates">实时任务通知</string>
     <string name="settings_live_task_updates_detail">在系统设置中选择是否在状态栏显示进行中的任务</string>
     <string name="settings_keep_on">屏幕保持常亮</string>
-    <string name="settings_keep_on_sub">任务进行时屏幕不熄灭(没在用时照常变暗),结束后恢复</string>
     <string name="settings_mute">被操作的 App 静音</string>
-    <string name="settings_mute_sub">Mika 操作的 App 不出声,你接手时恢复声音</string>
+    <string name="settings_animations_off">干活时关掉系统动画</string>
+    <string name="settings_animations_off_summary">切换页面不用等动画播完，快一些；任务结束后还原你原来的设置</string>
     <string name="settings_pace">操作节奏</string>
-    <string name="settings_pace_fast">快</string>
+    <string name="settings_pace_fast">快（默认）</string>
     <string name="settings_pace_fast_detail">步与步之间不停，文字一次填好</string>
-    <string name="settings_pace_standard">标准（默认）</string>
+    <string name="settings_pace_standard">标准</string>
     <string name="settings_pace_standard_detail">像人一样打字，步与步之间稍停；在会拦快速操作的 App 里更慢</string>
     <string name="settings_pace_human">像人</string>
     <string name="settings_pace_human_detail">在所有 App 里都放慢，每一屏先看一会儿再往下点</string>
@@ -78,8 +67,8 @@
     <string name="settings_pace_per_app_none">没有匹配的 App</string>
     <string name="settings_pace_per_app_pick">选它</string>
     <string name="settings_pace_per_app_remove">删除（跟随全局档位）</string>
-    <string name="settings_parallel">同时进行的任务</string>
-    <string name="settings_parallel_sub">不同对话的任务各占一块虚拟屏</string>
+    <string name="settings_parallel">同时操作手机的任务</string>
+    <string name="settings_parallel_sub">操作 App 的任务各用一块虚拟屏；只聊天、查网页的任务不占</string>
     <plurals name="settings_count_tasks">
         <item quantity="other">%1$d 个</item>
     </plurals>
@@ -110,7 +99,6 @@
     <string name="routes_clear_title">清除全部已记住的操作路线?</string>
     <string name="routes_clear_body">清除后,做过的事下次会重新一步步来做,不影响别的设置。</string>
     <string name="clear">清除</string>
-    <string name="sandbox_proxy_off">%1$s · 允许联网后才生效</string>
     <string name="net_proxy">网络代理</string>
     <string name="net_proxy_row_sub">调模型、下更新、内置浏览器和命令都走它</string>
     <string name="net_proxy_hint">Mika 调模型（对话、模型列表、账号登录）、在 App 里下载更新、内置浏览器，以及「文件与计算环境」里的命令（那里允许联网时）都走这个代理。这台手机和局域网里的地址（localhost、192.168.x.x、10.x.x.x、以 .local 结尾的名字）始终直连，本地模型照常能用。可以带「用户:密码@」，加密保存在这台手机上。留空表示直连。</string>
@@ -122,8 +110,6 @@
     <string name="net_proxy_browser_socks_auth">内置浏览器用不了要账号密码的 SOCKS 代理，它直连。</string>
     <string name="net_proxy_unreachable">连不上网络代理，或代理没有转发这个请求。请检查代理是否开着、设置 › 网络代理 里的地址是否正确。</string>
     <string name="net_proxy_auth_failed">网络代理拒绝了账号或密码，请在 设置 › 网络代理 里检查。</string>
-    <string name="sandbox_proxy_sub">没设置：命令直接连网。在 设置 › 网络代理 里改</string>
-    <string name="sandbox_proxy_on">%1$s · 在 设置 › 网络代理 里改</string>
     <string name="sandbox_usage">已用空间</string>
     <string name="sandbox_usage_total">合计</string>
     <string name="sandbox_usage_runtime">运行环境</string>
@@ -177,7 +163,6 @@
     <string name="mcp_servers_empty">还没有 MCP 服务器</string>
     <string name="mcp_servers_empty_sub">添加外部 MCP 服务器，把它的工具交给 Mika。</string>
     <string name="mcp_servers_add">添加服务器</string>
-    <string name="mcp_servers_edit">编辑服务器</string>
     <string name="mcp_servers_name">名称</string>
     <string name="mcp_servers_url">服务器地址</string>
     <string name="mcp_servers_token">访问令牌（可选）</string>
@@ -195,7 +180,6 @@
     <string name="mcp_servers_transport_stdio">本机进程</string>
     <string name="mcp_servers_command">命令(可执行文件和参数)</string>
     <string name="mcp_servers_stdio_help">在 Linux 沙箱里运行,请先在沙箱里装好服务器。</string>
-    <string name="mcp_servers_legacy_sse">使用旧版 HTTP+SSE 传输(2024-11-05)</string>
     <string name="mcp_servers_use_oauth">使用 OAuth 2.1 登录</string>
     <string name="mcp_servers_sign_in">登录</string>
     <string name="mcp_servers_signing_in">等待浏览器登录…</string>
@@ -259,7 +243,6 @@
     <string name="mcp_custom_preview">结果预览长度</string>
     <string name="mcp_custom_budget">单次任务成本预算</string>
     <string name="settings_show_task_cost">显示任务费用</string>
-    <string name="settings_show_task_cost_sub">按人民币估算新任务的 DeepSeek API 费用。</string>
     <string name="quit_title">完全退出 Mika</string>
     <string name="quit_row_sub">停止后台任务，收起悬浮胶囊</string>
     <string name="quit_confirm_body">正在进行的任务会停止，悬浮胶囊和通知都会收起。下次打开 Mika 就回来。</string>
@@ -271,19 +254,19 @@
     <string name="settings_token_budget_apply">使用</string>
     <string name="settings_token_budget_invalid">请输入 %1$s 到 %2$s 的整数。</string>
     <string name="settings_auto_archive">自动归档对话</string>
-    <string name="settings_auto_archive_sub">太久没有新消息的对话自动收进归档</string>
     <string name="settings_auto_archive_hint">超过选定的时间没有新消息的对话会收进归档。</string>
     <plurals name="settings_auto_archive_days">
         <item quantity="other">%1$d 天</item>
     </plurals>
     <string name="settings_scheduled_quiet">定时任务免打扰</string>
-    <string name="settings_scheduled_quiet_detail">定时任务的结果和提醒会静默显示在通知栏。</string>
     <string name="settings_scheduled_quiet_start">开始时间</string>
     <string name="settings_scheduled_quiet_end">结束时间</string>
     <string name="settings_scheduled_quiet_equal">开始和结束时间设为不同时间后，通知才会静音。</string>
     <string name="settings_capabilities">能力</string>
     <string name="settings_preferences">偏好</string>
     <string name="settings_data">数据</string>
+    <string name="settings_keep_run_screens">保留运行截图</string>
+    <string name="settings_keep_run_screens_sub">运行记录会留下 Mika 读到的屏幕画面，方便事后查看。关掉后不再保存，已存的也会删掉。</string>
     <string name="settings_extensions">扩展与连接</string>
     <string name="settings_network">网络</string>
     <string name="settings_runtime">运行环境</string>
@@ -308,4 +291,8 @@
     <plurals name="settings_workspace_size_limit_gb_n">
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_search_hint">搜索设置</string>
+    <string name="settings_search_empty">没有匹配的设置项</string>
+    <string name="settings_splash_skip">自动跳过开屏广告</string>
+    <string name="settings_splash_skip_sub">你打开 App 时出现开屏广告，自动点「跳过」</string>
 </resources>

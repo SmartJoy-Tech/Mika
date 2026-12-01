@@ -8,6 +8,7 @@ import com.wangzan101.mika.core.device.shell.HelperRestart
 import com.wangzan101.mika.settings.ui.StatusCopy
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.DeadObjectException
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.os.RemoteException
@@ -21,9 +22,13 @@ import com.wangzan101.mika.cap.phone.a11y.PhoneUnavailable
 import com.wangzan101.mika.cap.phone.a11y.launchableApps
 import com.wangzan101.mika.task.ConfirmationNotifier
 import com.wangzan101.mika.MikaApp
+import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.core.agent.GateReason
 import com.wangzan101.mika.core.agent.TaskState
+import com.wangzan101.mika.core.device.access.AppAccessDenied
 import com.wangzan101.mika.core.run.RunOrigin
+import com.wangzan101.mika.core.safety.gate.TargetAppRestoreFailed
+import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.cap.phone.display.AgentDisplay
 import com.wangzan101.mika.cap.phone.display.LazyAgentDisplay
 import com.wangzan101.mika.settings.FeatureFlags
@@ -74,8 +79,10 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
                 withContext(Dispatchers.IO) { runCatching { AppCopyReader.read(s, launchableApps(service.packageManager, service.packageName)) }.getOrNull() }
             }.orEmpty()
         },
-        // shareWorkspaceAudio is always supplied to AndroidScreen above, so this capability check stays lazy.
+        // 音频、图片、视频的分享文件总会交给 AndroidScreen(见 connectPhone),这里直接报能分享,不为查能力去接手机
         canShareAudio = true,
+        canShareImage = true,
+        canShareVideo = true,
         calendarBulkWriter = { events ->
             withContext(Dispatchers.IO) { CalendarBulkWriter.insert(service, events) }
         },
@@ -91,6 +98,25 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
     return RunPhone(appAccess, metrics, pace, shellUp, states, phoneScreen, accessedPhone, privatePhone)
 }
 
+/**
+ * 第一次接手机前取一个手机座位(座位一直留到任务收尾,由 [TaskCenter] 收尾时放)。
+ * 没座位时停在「等「对话」用完手机」,点了跳到占着第一个座位的那个对话;取到后放回等之前那一句。
+ * 等的话可能在取到之后才发出来(先来先等,和放座位抢),所以只在状态仍是自己发的那句时才放回。
+ */
+private suspend fun TaskRun.takePhoneSeat() {
+    val before = runState._state.value
+    var waiting: TaskState? = null
+    service.center.seats.take(key) { holders ->
+        val holderConv = holders.firstOrNull()?.let { service.center.byKey(it) }?.conversationId
+        val title = holderConv?.let { ConversationStore.shared(service).title(it) }
+        val held = TaskState.Held(GateReason.waitingSeat(seatWaitCopy(title), holderConv))
+        waiting = held
+        publish(held)
+    }
+    // 被取消、暂停打断时不放回:收尾或暂停自己会发状态
+    if (waiting != null && runState._state.value == waiting) publish(before)
+}
+
 /** 接上手机:连内置助手、等无障碍、备好(到第一次 launch_app 才建的)虚拟屏;缺一样就报 phone_unavailable。 */
 internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan101.mika.settings.AppAccessStore, metrics: DisplayMetrics, pace: AppPacePlan, shellUp: MutableStateFlow<Boolean>, states: DeviceStateWatcher): AndroidScreen {
     var connection by a::connection
@@ -102,6 +128,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
     val side = a.side
     // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
     if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
+    takePhoneSeat()
     val conn = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
     val shell = withTimeoutOrNull(SHELL_WAIT_MS) { conn.shell.filterNotNull().first() }
         ?: run {
@@ -119,6 +146,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
     val a11y = AccessibilityRepair.awaitService(ScreenAccessibility.instance, phoneServices.recovery.accessibilityRepair.phase, A11Y_WAIT_MS)
         ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
     recovery.beginRun(shell, key)
+    if (FeatureFlags.get(service).animationsOffInTasks()) recovery.holdAnimations(shell)
     // 只有用过手机的任务才跟着 shell 的死活:shell 没了,虚拟屏和上面的 App 一起没了
     shellDeath = IBinder.DeathRecipient {
         shellDied = true
@@ -133,9 +161,8 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
             create()
         } catch (e: Exception) {
             if (e is CancellationException || e !is IllegalStateException && e !is RemoteException) throw e
-            if (!parallel || !service.otherRunHasDisplay(this@connectPhone)) throw e
-            // 外壳建不出第二块屏:这次运行期间不再并行;本任务排在后面,等别的任务的屏都放掉再建
-            service.taskState.markSecondDisplayFailed()
+            if (!service.otherRunHasDisplay(this@connectPhone)) throw e
+            // 外壳建不出第二块屏:本任务排在后面,等别的任务的屏都放掉再建
             publish(TaskState.Held(GateReason.queued(WAITING_DISPLAY)))
             while (service.otherRunHasDisplay(this@connectPhone)) delay(DISPLAY_RETRY_MS)
             create()
@@ -173,7 +200,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
     }
     val screen = AndroidScreen(
         a11y, shell, agentDisplay, { recovery.markClipHeld(it) },
-        clipLock = service.clipLock, checkOtherTasks = parallel,
+        clipLock = service.clipLock, checkOtherTasks = true,
         reserve = { pkg -> service.reservePackage(pkg, key, stillUsed(pkg, null)) },
         reserveCopy = { pkg, user -> service.reservePackage(claimKey(pkg, user), key, stillUsed(pkg, user)) },
         appFree = { pkg, user -> service.packageFree(claimKey(pkg, user), key, stillUsed(pkg, user)) },
@@ -191,6 +218,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
         appAccess = appAccess,
         shareAudioFile = { path -> phoneRuntime.shareWorkspaceAudio(path) },
         shareImageFile = { path -> shareWorkspaceImage(path) },
+        shareVideoFile = { path -> shareWorkspaceVideo(path) },
     )
     val side0 = PhoneSide(shell, a11y, screen, agentDisplay, muter)
     phone = side0
@@ -211,6 +239,28 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
         return moveTask(taskId, id)
     }
 
+internal suspend fun TaskRun.moveBackTarget(ph: RunPhone, fromMainOnly: Boolean = false): Boolean {
+    val p = phone ?: return false
+    val displayId = p.display.current?.displayId ?: return false
+    val target = p.screen.target.value ?: return true
+    return try {
+        withContext(Dispatchers.IO) {
+            restoreTargetApp(p.screen._target, p.shell, displayId, fromMainOnly, ::moveBackToAgent) { app ->
+                try {
+                    if (app.userId >= 0) ph.accessedPhone.openAppCopy(app.packageName, app.userId, cold = false)
+                    else ph.accessedPhone.openApp(app.packageName, cold = false)
+                } catch (e: AppAccessDenied) {
+                    ActionResult.Failed(e.code)
+                }
+            }
+        }
+    } catch (_: DeadObjectException) {
+        false
+    } catch (_: RemoteException) {
+        throw TargetAppRestoreFailed(target.packageName, "Couldn't check the current task for ${target.packageName}.")
+    }
+}
+
 internal suspend fun TaskRun.assembleGate(ph: RunPhone): TaskGate {
     val shellUp = ph.shellUp
     val states = ph.states
@@ -229,8 +279,10 @@ internal suspend fun TaskRun.assembleGate(ph: RunPhone): TaskGate {
         refreshLocked = states::refresh,
         unattendedUnlock = unlockAuthorized?.let { authorized ->
             {
-                // 回锁走无障碍的全局动作、守卫走通知;两样都不在就立不住「锁回去」的义务,不去解锁
-                if (ScreenAccessibility.instance.value == null) {
+                // 回锁走无障碍的全局动作、守卫走通知;两样都不在就立不住「锁回去」的义务,不去解锁。
+                // 熄屏一夜后无障碍服务可能正断开重连或在自动修复:和接手机时同一个有界等待,等不到照旧不解锁
+                if (AccessibilityRepair.awaitService(ScreenAccessibility.instance,
+                        phoneServices.recovery.accessibilityRepair.phase, A11Y_WAIT_MS) == null) {
                     states.refresh()
                     "accessibility_unavailable"
                 } else if (!service.startUnlockGuard()) {
@@ -269,8 +321,7 @@ internal suspend fun TaskRun.assembleGate(ph: RunPhone): TaskGate {
             })
         },
     ) {
-        val t = phone?.screen?.target?.value
-        t != null && t.taskId >= 0 && moveBackToAgent(t.taskId)
+        moveBackTarget(ph)
     }
     gate = taskGate
     return taskGate

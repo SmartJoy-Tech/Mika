@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
+import android.provider.Settings
 import android.speech.RecognitionService
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -29,13 +30,16 @@ object SystemSpeech {
     fun capability(context: Context, silent: Boolean = false): SystemCapability {
         val onDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
-        val online = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+        // Mika 自己登记的识别服务只是给默认数字助理占位的(见 assist/MikaRecognitionService),不算
+        val online = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false) && services(context).isNotEmpty()
         return SystemCapability(available = online || onDevice, onDevice = onDevice, responsive = !silent)
     }
 
     /**
      * 识别服务的错误码归到哪种失败;null 表示「这一段没听到话」(没匹配上、没开口),按着时重开、松开后照已有的给结果。
-     * 列表外的码(服务端错误、语言不支持等)按服务出了问题处理。
+     * 列表外的码(服务端错误、语言不支持、各家自定的码等)按服务出了问题处理。
+     * 这些错都是服务已经登记、开始识别后才报的,不能说成「这台手机没有自带识别」:
+     * 那是能力检测([capability])的结论,设置页同时会显示可用,两边对不上(#795)。
      */
     fun failureOf(code: Int): SpeechFailure? = when (code) {
         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> null
@@ -45,8 +49,14 @@ object SystemSpeech {
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> SpeechFailure.NoPermission
         SpeechRecognizer.ERROR_AUDIO -> SpeechFailure.AudioError
         SpeechRecognizer.ERROR_CLIENT -> SpeechFailure.Unavailable(SpeechEngineSpec.Why.SystemFailed)
-        else -> SpeechFailure.Unavailable(SpeechEngineSpec.Why.SystemGone)
+        else -> SpeechFailure.Unavailable(SpeechEngineSpec.Why.SystemFailed)
     }
+
+    /**
+     * 本机识别报了这个码、还什么都没听到时,要不要换联网识别再试一次:服务本身出错的换(本机模型没准备好、
+     * 不认这个请求等);网络、忙、权限、麦克风这类换了服务也一样的不换,没听到话的照常重开。
+     */
+    fun onDeviceFallsBack(code: Int): Boolean = failureOf(code) is SpeechFailure.Unavailable
 
     /** 一个错误码到了之后怎么办:重开、按已听到的收尾、报失败。 */
     sealed interface Outcome {
@@ -92,23 +102,43 @@ object SystemSpeech {
      * [RecognizerService.permission] 是绑定它要的权限。给诊断信息和 [attempts] 用。
      */
     fun services(context: Context): List<RecognizerService> = runCatching {
-        context.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0).map { r ->
-            val s = r.serviceInfo
-            RecognizerService(ComponentName(s.packageName, s.name).flattenToShortString(), s.exported, s.permission)
-        }
+        context.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            // Mika 自己的是给默认数字助理占位的,不能识别
+            .filter { it.serviceInfo.packageName != context.packageName }
+            .map { r ->
+                val s = r.serviceInfo
+                RecognizerService(ComponentName(s.packageName, s.name).flattenToShortString(), s.exported, s.permission)
+            }
     }.getOrDefault(emptyList())
+
+    /**
+     * 系统默认的识别服务是不是 Mika 自己:用户把 Mika 设成默认数字助理时,安卓通常把默认识别服务一起换成助理登记的那个(占位的)。
+     * 这时不能交给系统默认的,见 [attempts] 的 skipDefault。
+     */
+    fun defaultIsSelf(context: Context): Boolean = runCatching {
+        Settings.Secure.getString(context.contentResolver, "voice_recognition_service")
+            ?.let(ComponentName::unflattenFromString)?.packageName == context.packageName
+    }.getOrDefault(false)
+
+    /** [attempts] 接上这台手机:登记的识别服务(不含 Mika 自己)、默认的是不是 Mika。 */
+    fun attempts(context: Context, remembered: String?, compatibility: Boolean = false): List<String?> =
+        attempts(services(context), remembered, compatibility, skipDefault = defaultIsSelf(context))
 
     /**
      * 一次会话依次去试的识别服务,null 是系统默认的那个(不点名,由系统挑)。
      * 之前点名试过、回了话的([remembered],还在手机上)排最前;默认的一个回调都不给时,再点名试其余的,对别的 App 开放的先试。
      * 兼容模式下即使只登记了一个服务,也保留点名的候选:登记了服务不代表系统已选好默认的。
      * 其他设备保持原有的候选规则;最多试 [MAX_ATTEMPTS] 个,免得按着的人干等。
+     * [skipDefault]:系统默认的是 Mika 自己(见 [defaultIsSelf]),不试默认的,改为点名试其余登记的(只有一个也试)。
      */
-    fun attempts(services: List<RecognizerService>, remembered: String?, compatibility: Boolean = false): List<String?> {
+    fun attempts(
+        services: List<RecognizerService>, remembered: String?, compatibility: Boolean = false, skipDefault: Boolean = false,
+    ): List<String?> {
         val known = remembered?.takeIf { r -> services.any { it.component == r } }
-        val others = if (services.size < 2 && !compatibility) emptyList() else
+        val others = if (services.size < 2 && !compatibility && !skipDefault) emptyList() else
             services.filter { it.component != known }.sortedBy { !it.open }.map { it.component }
-        return (listOfNotNull(known) + listOf(null) + others).take(MAX_ATTEMPTS)
+        val default = if (skipDefault) emptyList() else listOf(null)
+        return (listOfNotNull(known) + default + others).take(MAX_ATTEMPTS)
     }
 
     /**
@@ -400,6 +430,12 @@ class SystemSpeechSession(
             if (!retag()) toOnline()
             return
         }
+        if (usingOnDevice && holding && segments.full().isEmpty() && SystemSpeech.onDeviceFallsBack(error)) {
+            android.util.Log.i(TAG, "on-device recognition failed with code $error; trying online recognition")
+            heard(remember = false)
+            toOnline()
+            return
+        }
         val outcome = SystemSpeech.afterError(error, holding, heard = segments.full().isNotEmpty(),
             canTryNext = compatibility && attempt + 1 < attempts.size)
         if (outcome == SystemSpeech.Outcome.NextService) {
@@ -601,10 +637,13 @@ class SystemSpeechSession(
 
     // 放在所有属性之后:onMain 在主线程上是当场执行,open 用到的计时器等属性此时都已初始化
     init {
-        onMain { open(onDevice && attempts.firstOrNull() == null) }
+        // 默认的排第一(没记住点名试通的那个),或默认的是 Mika 自己、不在候选里时,先用本机识别
+        onMain { open(onDevice && (attempts.firstOrNull() == null || null !in attempts)) }
     }
 
     companion object {
+        private const val TAG = "MikaSystemSpeech"
+
         /** 松开后等最终结果的上限。 */
         const val FINAL_WAIT_MS = 2_000L
 

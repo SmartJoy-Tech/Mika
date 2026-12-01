@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.learn.replay
 
+import com.wangzan101.mika.core.net.jsonObjectOrNull
 import com.wangzan101.mika.core.action.ActionExecutor
 import com.wangzan101.mika.core.action.ActionOutcome
 import com.wangzan101.mika.core.action.Origin
@@ -7,6 +8,7 @@ import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.run.record.RunSink
+import com.wangzan101.mika.core.safety.gate.TargetAppRestoreFailed
 import com.wangzan101.mika.core.screen.uistate.ScreenSnapshot
 import com.wangzan101.mika.core.screen.uistate.UiElement
 import com.wangzan101.mika.core.screen.uistate.interfaces
@@ -72,6 +74,8 @@ class Replayer(
             // 锁屏、被拿走时先等;等完再读屏,核对和执行都按等完之后的一屏(执行入口不再等第二次)
             try { gate() } catch (_: com.wangzan101.mika.core.safety.gate.ScreenRecoveryRequired) {
                 return diverged("screen changed during lock; read the current state before continuing", "")
+            } catch (e: TargetAppRestoreFailed) {
+                return diverged("could not restore the target app", e.message.orEmpty(), error = TargetAppRestoreFailed.CODE)
             }
             val snap = read() ?: return diverged("the screen could not be read", "")
             if (snap.protected) return diverged("the page is protected", PROTECTED_SEEN)
@@ -162,7 +166,7 @@ class Replayer(
 
     /** 去掉编号;每个字符串参数里的 `{n}` 都换成槽值。槽号超出范围、或非字符串参数里带着槽,为 null。 */
     private fun build(step: RouteStep, slots: List<String>): JsonObject? {
-        val o = try { Json.parseToJsonElement(step.argsJson) as? JsonObject } catch (e: Exception) { null } ?: return null
+        val o = Json.jsonObjectOrNull(step.argsJson) ?: return null
         val out = mutableMapOf<String, JsonElement>()
         for ((k, v) in o) {
             if (k == "ref" || k == "snapshotId" || k == "target") continue
@@ -222,7 +226,7 @@ class Replayer(
 
         /** 给模型看的一步说明。 */
         fun describe(step: RouteStep, slots: List<String>): String {
-            val o = try { Json.parseToJsonElement(step.argsJson) as? JsonObject } catch (e: Exception) { null }
+            val o = Json.jsonObjectOrNull(step.argsJson)
             val what = listOfNotNull(
                 step.target?.name?.let { fill(it, slots) }?.takeIf { it.isNotEmpty() }?.let { "「$it」" },
                 (o?.get("text") as? JsonPrimitive)?.contentOrNull?.let { fill(it, slots) }?.let { "type 「$it」" },

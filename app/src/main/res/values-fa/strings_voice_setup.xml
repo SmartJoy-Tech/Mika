@@ -8,7 +8,6 @@
     <string name="voice_hub_services_sub">%1$d در دسترس</string>
     <string name="voice_hub_footer">برای هر کار انتخاب کنید چه کسی انجامش دهد. سرویس‌های صوتی حساب‌هایی هستند که این گزینه‌ها از آن‌ها می‌آیند.</string>
     <string name="voice_hub_setup">راه‌اندازی</string>
-    <string name="voice_hub_ready">آماده</string>
     <string name="voice_hub_off">خاموش</string>
     <string name="voice_hub_none">انتخاب نشده</string>
     <string name="voice_source_device">این گوشی · رایگان</string>
@@ -31,6 +30,8 @@
     <string name="voice_settings_of">تنظیمات %1$s</string>
     <string name="voice_voice">صدا</string>
     <string name="voice_voice_default">پیش‌فرض</string>
+    <string name="voice_tts_engine">موتور تبدیل متن به گفتار</string>
+    <string name="voice_engine_default">پیش‌فرض سیستم</string>
     <string name="realtime_lead">با Mika صحبت کنید و هر وقت خواستید حرفش را قطع کنید. تماس‌های تلفنی هوش مصنوعی همین انتخاب را به کار می‌برند مگر اینکه انتخاب خودشان را داشته باشند.</string>
     <string name="realtime_empty">هنوز مدل تماس صوتی وجود ندارد</string>
     <string name="realtime_empty_note">یکی را از پایین انتخاب کنید، یا یک سرویس صوتی که تماس را پشتیبانی می‌کند وصل کنید.</string>
@@ -49,7 +50,6 @@
     <string name="voice_services_footer">پیش از حذف یک حساب گفتگو، به شما گفته می‌شود کدام کاربردهای صوتی تحت تأثیر قرار می‌گیرند.</string>
     <string name="voice_add_advanced">پیشرفته</string>
     <string name="voice_add_custom">سفارشی</string>
-    <string name="voice_add_custom_sub">شناسه مدل، پروتکل و نشانی را خودتان وارد کنید</string>
     <string name="voice_preset_compat">سرویس سازگار با OpenAI</string>
     <string name="voice_preset_compat_sub">ورودی صوتی · خواندن · بی‌درنگ · نشانی + کلید</string>
     <string name="voice_preset_selfhosted">تشخیص با میزبانی شخصی</string>
@@ -59,7 +59,6 @@
     <string name="voice_region_beijing">پکن</string>
     <string name="voice_region_singapore">سنگاپور</string>
     <string name="voice_compat_lead">برای سرویس‌هایی که API صوتی OpenAI را پشتیبانی می‌کنند. مدل‌های موردنظر را پر کنید و بقیه را خالی بگذارید.</string>
-    <string name="voice_compat_models">مدل‌ها</string>
     <string name="voice_compat_models_note">اگر سرویس مدلی را ارائه نمی‌دهد، آن را خالی بگذارید.</string>
     <string name="voice_selfhosted_lead">یک سرور تشخیص جریانی در شبکه خودتان. نشانی آن را وارد کنید؛ حساب لازم نیست.</string>
     <string name="voice_field_api_key">کلید API</string>
@@ -77,9 +76,6 @@
     <string name="voice_use_for_realtime">استفاده برای تماس صوتی</string>
     <string name="voice_result_in_use">در حال استفاده</string>
     <string name="voice_result_done">تمام</string>
-    <string name="calls_who_speaks">چه کسی صحبت کند</string>
-    <string name="calls_what_to_say">در تلفن چه گفته شود</string>
-    <string name="calls_profile_summary">خوشامدگویی، دستورالعمل‌ها و مدت تماس</string>
     <string name="calls_voice_title">صدای تماس</string>
     <string name="calls_voice_shared_note">این صدا با تماس‌های صوتی در گفتگو مشترک است.</string>
     <string name="calls_audio_title">صدای تماس تلفنی</string>
@@ -91,4 +87,10 @@
     <string name="calls_audio_checked">بررسی شد</string>
     <string name="calls_audio_unchecked">بررسی نشده</string>
     <string name="voice_stt_footer">تشخیص داخلی گوشی رایگان است. گزینه‌های آنلاین از سرویس‌های صوتی شما می‌آیند؛ پیش از انتخاب، یک جمله بگویید تا امتحانش کنید.</string>
+    <string name="voice_audition">شنیدن %1$s</string>
+    <string name="voice_fallback_footer_stt">اگر ورودی صوتی محدود شود، سرویس شلوغ باشد یا به‌موقع پاسخ ندهد، Mika همان ضبط را به‌ترتیب به مدل بعدی می‌فرستد. فقط مدل‌هایی که پس از پایان صحبت شما متن را می‌نویسند می‌توانند پشتیبان باشند.</string>
+    <string name="voice_fallback_footer_tts">اگر بلندخوانی محدود شود، سرویس شلوغ باشد یا به‌موقع پاسخ ندهد، Mika پیش از شروع پخش مدل بعدی را به‌ترتیب امتحان می‌کند. مدل‌های پشتیبان از صدای پیش‌فرض خودشان استفاده می‌کنند.</string>
+    <string name="voice_fallback_pick_title">پشتیبان برای %1$s</string>
+    <string name="voice_fallback_none">هنوز مدل دیگری نمی‌تواند پشتیبان باشد</string>
+    <string name="voice_fallback_pick_option">%1$s · %2$s</string>
 </resources>

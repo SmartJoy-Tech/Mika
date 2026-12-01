@@ -31,7 +31,6 @@
     <string name="mcp_last_request">上次請求 %1$s</string>
     <string name="mcp_advanced">進階設定</string>
     <string name="mcp_advanced_hide">收起進階設定</string>
-    <string name="mcp_advanced_sub">存取開關、權杖與遠端喚醒</string>
     <string name="mcp_port_detail">連接埠 %1$d。手機重新啟動後 USB 存取會關閉。</string>
     <string name="mcp_port_title">監聽埠</string>
     <string name="mcp_port_dialog_sub">預設埠被手機上其他服務佔用時換一個。改完立即生效，電腦按新埠重新連線。</string>
@@ -71,6 +70,19 @@
     <string name="mcp_cli_connection_check">connect 會驗證連線，成功後頂部顯示最近請求。</string>
     <string name="mcp_history_title">允許電腦查看歷史記錄</string>
     <string name="mcp_history_detail">連線的電腦可讀取所有對話、執行記錄及已錄製的 Trace 正文，包括已遮蔽敏感資訊的模型請求與回覆。適用於 USB 和私人網路連線。</string>
+    <string name="mcp_notif_setting_title">電腦連線通知</string>
+    <string name="mcp_notif_setting_detail">開啟 Android 系統裡只管這一則通知的開關。在那裡關閉或摺疊它，電腦連線和其他通知照常可用。</string>
     <string name="progress_calling_mcp">正在呼叫 %1$s MCP…</string>
     <string name="progress_called_mcp">已呼叫 %1$s MCP</string>
+    <string name="mcp_task_log_title">遠端任務記錄</string>
+    <string name="mcp_task_log_sub">電腦在這台手機上開過的任務：何時、經哪條路、做什麼</string>
+    <string name="mcp_task_log_empty">還沒有電腦開過任務</string>
+    <string name="mcp_task_log_foot">只保留最近 %1$d 筆。記錄不會攔下任何任務。</string>
+    <string name="mcp_task_log_clear">清除記錄</string>
+    <string name="mcp_task_log_clear_confirm">刪除本機保存的全部遠端任務記錄？執行記錄本身不受影響。</string>
+    <string name="mcp_task_log_open_run">查看執行過程</string>
+    <string name="mcp_task_log_close">關閉</string>
+    <string name="mcp_task_log_via_usb">USB</string>
+    <string name="mcp_task_log_via_network">區域網路 / 私有網路</string>
+    <string name="mcp_task_log_via_relay">遠端閘道</string>
 </resources>

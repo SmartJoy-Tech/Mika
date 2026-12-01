@@ -28,6 +28,11 @@
     <string name="tool_view_image">مشاهده تصویر</string>
     <string name="tool_write_file">نوشتن فایل</string>
     <string name="tool_search_files">جست‌وجوی فایل‌ها</string>
+    <string name="tool_edit_file">ویرایش فایل</string>
+    <string name="tool_list_files">فهرست فایل‌ها</string>
+    <string name="tool_job_status">بررسی فرمان پس‌زمینه</string>
+    <string name="tool_job_output">خواندن خروجی پس‌زمینه</string>
+    <string name="tool_job_stop">توقف فرمان پس‌زمینه</string>
     <string name="tool_export_file">دریافت خروجی فایل</string>
     <string name="tool_open_page">باز کردن صفحهٔ وب</string>
     <string name="tool_switch_tab">تغییر زبانه</string>
@@ -81,4 +86,9 @@
     <string name="tool_mika_confirm_login">تأیید ورود</string>
     <string name="tool_mika_favorites">سایت‌های پرکاربرد</string>
     <string name="tool_wechat_owner">ارسال به WeChat من</string>
+    <string name="tool_phone_data_read">خواندن داده‌های گوشی</string>
+    <string name="tool_phone_data_write">تغییر داده‌های گوشی</string>
+    <string name="tool_sms_send">ارسال پیامک</string>
+    <string name="tool_take_user_app">در دست گرفتن برنامهٔ روی صفحه‌ات</string>
+    <string name="tool_present_to_user">برگرداندن برنامه به صفحه‌ات</string>
 </resources>

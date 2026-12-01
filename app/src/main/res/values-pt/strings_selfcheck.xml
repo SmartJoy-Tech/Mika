@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Autoverificação de compatibilidade</string>
-    <string name="selfcheck_row_sub">Veja o que funciona neste celular e relate</string>
     <string name="selfcheck_intro">Leva cerca de 1 minuto. Não mexe nos seus outros apps, não altera configurações e não usa a rede. Fique nesta página enquanto ela roda.</string>
     <string name="selfcheck_start">Iniciar</string>
     <string name="selfcheck_again">Executar de novo</string>
@@ -50,6 +49,7 @@
     <string name="selfcheck_advice_battery">O uso da bateria está restrito, então o Mika pode ser interrompido em segundo plano. Você pode remover essa restrição em Recuperação e reparo.</string>
     <string name="selfcheck_advice_setup">O assistente integrado não está em execução. Conclua a configuração em Configurações › Controle do celular e execute isto de novo.</string>
     <string name="selfcheck_advice_display">Não foi possível criar a tela virtual do Mika. Reconecte o assistente e tente de novo; se ainda falhar, relate o problema.</string>
+    <string name="selfcheck_advice_root_helper">O assistente do Mika está rodando como root, e o Android não permite que o root crie telas virtuais. Inicie o Shizuku pela depuração sem fio em vez de root, ou no Mika mude Transporte de shell para Depuração sem fio.</string>
     <string name="selfcheck_advice_focus">A tela virtual do Mika não tem foco próprio, então a sua tela pode perder o foco de entrada por instantes enquanto o Mika trabalha. Tudo continua funcionando.</string>
     <string name="selfcheck_advice_launch">Uma página não abriu na tela virtual do Mika. Relate este problema.</string>
     <string name="selfcheck_advice_on_main">As Configurações do sistema abriram na sua tela em vez de na tela virtual do Mika. Relate este problema.</string>

@@ -32,7 +32,6 @@
     <string name="memory_tasks">過去のタスクを覚える</string>
     <string name="memory_tasks_sub">終わったタスクごとに短いまとめを残し、次回思い出せるようにする</string>
     <string name="memory_tasks_title">過去のタスク</string>
-    <string name="memory_clear_sub">すべてのメモリと学習したスキルを削除</string>
     <string name="edit_it">編集</string>
     <string name="unpin">ピン留めを解除</string>
     <string name="pin">ピン留め</string>
@@ -86,8 +85,8 @@
     <string name="skills_changed_lines">変更した行:</string>
     <string name="skills_get">スキルを取得</string>
     <string name="skills_share">スキルを共有</string>
+    <string name="skills_edit_full">全文を編集</string>
     <string name="skills_import">スキルをインポート</string>
-    <string name="skills_import_sub">共有してもらったスキルの全文を貼り付けます</string>
     <string name="skills_import_hint">まず「確認待ち」に入り、内容を見て受け入れるまでは使われません。</string>
     <string name="skills_import_confirm">インポート</string>
     <string name="skill_imported">インポートしました。「確認待ち」で確認してください。</string>
@@ -95,7 +94,6 @@
     <string name="skill_builtin_name">同じ名前の組み込みスキルがあります。名前を変えてもう一度試してください。</string>
     <string name="skill_draft_pending">同じ名前の下書きが確認待ちです。先にそちらを処理してください。</string>
     <string name="market_title">スキルマーケット</string>
-    <string name="market_sub">GitHub で共有されたスキルを見る</string>
     <string name="market_source">スキルの提供元</string>
     <string name="market_add">確認待ちに追加</string>
     <string name="market_network_error">ダウンロードできません。リポジトリと接続を確認してください。</string>

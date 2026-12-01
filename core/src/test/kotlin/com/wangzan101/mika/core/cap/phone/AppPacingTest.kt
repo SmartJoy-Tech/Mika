@@ -188,4 +188,14 @@ class AppPacingTest {
         assertTrue(pacing.paced)
         assertSame(AppPacing.Off, AppPacePlan(OperatingPace.FAST).appPacing())
     }
+
+    /** 默认是「快」:普通 App 不停、一次写入;预置为「像人」的限制浏览快慢的 App 照旧放慢。 */
+    @Test fun defaultIsFastWhileCarefulAppsStaySlow() {
+        assertEquals(OperatingPace.FAST, OperatingPace.DEFAULT)
+        val plan = AppPacePlan(OperatingPace.DEFAULT, mapOf("com.tencent.mm" to OperatingPace.HUMAN))
+        assertEquals(AppTempo.FAST, plan.of("com.other").tempo)
+        assertSame(TypingPacing.Instant, plan.of("com.other").typing())
+        assertEquals(AppTempo.CAREFUL, plan.of("com.tencent.mm").tempo)
+        assertTrue(plan.appPacing().paced)
+    }
 }

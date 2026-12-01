@@ -28,6 +28,11 @@
     <string name="tool_view_image">Просмотр изображения</string>
     <string name="tool_write_file">Записать файл</string>
     <string name="tool_search_files">Поиск по файлам</string>
+    <string name="tool_edit_file">Изменить файл</string>
+    <string name="tool_list_files">Список файлов</string>
+    <string name="tool_job_status">Проверить фоновую команду</string>
+    <string name="tool_job_output">Прочитать фоновый вывод</string>
+    <string name="tool_job_stop">Остановить фоновую команду</string>
     <string name="tool_export_file">Экспортировать файл</string>
     <string name="tool_open_page">Открыть веб-страницу</string>
     <string name="tool_switch_tab">Переключить вкладку</string>
@@ -81,4 +86,9 @@
     <string name="tool_mika_confirm_login">Подтвердить вход</string>
     <string name="tool_mika_favorites">Частые сайты</string>
     <string name="tool_wechat_owner">Отправить в мой WeChat</string>
+    <string name="tool_phone_data_read">Чтение данных телефона</string>
+    <string name="tool_phone_data_write">Изменение данных телефона</string>
+    <string name="tool_sms_send">Отправка SMS</string>
+    <string name="tool_take_user_app">Взять приложение с вашего экрана</string>
+    <string name="tool_present_to_user">Вернуть приложение на ваш экран</string>
 </resources>

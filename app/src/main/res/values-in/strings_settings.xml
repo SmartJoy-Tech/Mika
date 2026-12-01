@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_personal_start">Buka asisten pribadi saat aplikasi dimulai</string>
-    <string name="settings_personal_start_sub">Jadikan asisten pribadi sebagai layar awal Mika</string>
     <string name="language_title">Bahasa</string>
     <string name="language_prompt_title">Bahasa</string>
     <string name="language_prompt_hint">Pilih bahasa yang digunakan Mika untuk berpikir, narasi langkah, dan menjawab.</string>
@@ -9,24 +8,18 @@
     <string name="language_prompt_confirm">Konfirmasi</string>
     <string name="language_prompt_dismiss">Nanti saja</string>
     <string name="language_system">Ikuti sistem</string>
-    <string name="language_system_detail">Memakai bahasa sistem Anda jika Mika mendukungnya, jika tidak memakai bahasa Inggris</string>
     <string name="settings_language_appearance">Bahasa &amp; tampilan</string>
     <string name="settings_model">Model</string>
-    <string name="settings_model_sub">Model, penyedia &amp; penggunaan token</string>
     <string name="settings_not_set">Belum diatur</string>
     <string name="settings_phone_ops">Kontrol ponsel</string>
     <string name="settings_during_work">Menjalankan tugas</string>
-    <string name="settings_during_work_sub">Mode mandiri, kecepatan, batas langkah &amp; suara</string>
-    <string name="settings_notif_sub">Saat muncul, ubah di setelan sistem</string>
     <string name="settings_memory_data">Memori &amp; data</string>
-    <string name="settings_memory_sub">Memori, keterampilan, rute tersimpan &amp; akun situs web</string>
     <string name="settings_saved_data">Data tersimpan</string>
     <string name="settings_web_logins">Akun masuk situs web</string>
     <plurals name="settings_count_sites">
         <item quantity="other">%1$d situs</item>
     </plurals>
     <string name="settings_advanced">Lanjutan</string>
-    <string name="settings_advanced_sub">Ekstensi, jaringan, runtime &amp; pemeliharaan</string>
     <string name="settings_maintenance">Pemeliharaan</string>
     <string name="settings_sandbox">Berkas &amp; lingkungan komputasi</string>
     <string name="settings_routes">Rute tersimpan</string>
@@ -43,28 +36,24 @@
     <string name="sandbox_ready">Siap</string>
     <string name="sandbox_preparing">Menyiapkan</string>
     <string name="sandbox_not_prepared">Belum disiapkan</string>
-    <string name="settings_all_ready_detail">Model sudah diatur · Kontrol ponsel siap</string>
     <string name="settings_status">Status</string>
     <string name="settings_a11y">Layanan aksesibilitas</string>
-    <string name="settings_a11y_sub">Membaca dan mengendalikan layar virtual Mika</string>
-    <string name="settings_notif_progress_sub">Kemajuan dan peringatan “Perlu Anda”</string>
     <string name="settings_system_version">Versi sistem</string>
     <string name="settings_android_focus">Android %1$s · Di Android 12–13 pekerjaan latar belakang bisa merebut fokus dari layar Anda; disarankan Android 14+</string>
     <string name="settings_android">Android %1$s</string>
-    <string name="settings_meets">Didukung</string>
     <string name="settings_notif_master">Semua notifikasi</string>
     <string name="settings_allowed">Diizinkan</string>
     <string name="settings_task_notifs">Notifikasi tugas</string>
     <string name="settings_live_task_updates">Pembaruan tugas langsung</string>
     <string name="settings_live_task_updates_detail">Pilih apakah tugas yang sedang berjalan ditampilkan di bilah status</string>
     <string name="settings_keep_on">Biarkan layar menyala</string>
-    <string name="settings_keep_on_sub">Layar tetap menyala selama tugas berjalan (tetap meredup seperti biasa saat tidak dipakai), lalu kembali normal</string>
     <string name="settings_mute">Bisukan aplikasi yang dipakai</string>
-    <string name="settings_mute_sub">Aplikasi yang dipakai Mika tetap senyap; suara kembali saat Anda mengambil alih</string>
+    <string name="settings_animations_off">Matikan animasi sistem saat bekerja</string>
+    <string name="settings_animations_off_summary">Layar berpindah tanpa menunggu animasi sistem; pengaturan Anda dipulihkan saat tugas selesai</string>
     <string name="settings_pace">Kecepatan pengoperasian</string>
-    <string name="settings_pace_fast">Cepat</string>
+    <string name="settings_pace_fast">Cepat (default)</string>
     <string name="settings_pace_fast_detail">Tanpa jeda antarlangkah; teks langsung diisi sekaligus</string>
-    <string name="settings_pace_standard">Standar (default)</string>
+    <string name="settings_pace_standard">Standar</string>
     <string name="settings_pace_standard_detail">Mengetik seperti manusia dan jeda singkat antarlangkah; lebih lambat di aplikasi yang memblokir pemakaian cepat</string>
     <string name="settings_pace_human">Seperti manusia</string>
     <string name="settings_pace_human_detail">Lambat di semua aplikasi, membaca tiap layar sebelum lanjut</string>
@@ -78,8 +67,8 @@
     <string name="settings_pace_per_app_none">Tidak ada aplikasi yang cocok</string>
     <string name="settings_pace_per_app_pick">Pilih</string>
     <string name="settings_pace_per_app_remove">Hapus (ikuti pace global)</string>
-    <string name="settings_parallel">Tugas sekaligus</string>
-    <string name="settings_parallel_sub">Tugas dari obrolan berbeda masing-masing mendapat layar virtual sendiri</string>
+    <string name="settings_parallel">Tugas yang memakai ponsel sekaligus</string>
+    <string name="settings_parallel_sub">Tugas yang mengoperasikan aplikasi masing-masing memakai satu layar virtual; tugas obrolan dan web saja tidak dihitung</string>
     <plurals name="settings_count_tasks">
         <item quantity="other">%1$d</item>
     </plurals>
@@ -110,7 +99,6 @@
     <string name="routes_clear_title">Hapus semua rute tersimpan?</string>
     <string name="routes_clear_body">Setelah dihapus, Mika menyelesaikan segalanya langkah demi langkah lagi lain kali. Pengaturan lain tidak terpengaruh.</string>
     <string name="clear">Hapus</string>
-    <string name="sandbox_proxy_off">%1$s · dipakai setelah akses jaringan aktif</string>
     <string name="net_proxy">Proksi jaringan</string>
     <string name="net_proxy_row_sub">Untuk panggilan model, pembaruan, browser bawaan, dan perintah</string>
     <string name="net_proxy_hint">Dipakai untuk panggilan model Mika (obrolan, daftar model, masuk dengan akun), unduhan pembaruan di dalam aplikasi, browser bawaan, dan perintah di Berkas &amp; lingkungan komputasi selama akses jaringan di sana aktif. Alamat di ponsel ini atau jaringan lokal (localhost, 192.168.x.x, 10.x.x.x, nama yang berakhiran .local) selalu tersambung langsung, jadi model lokal tetap bisa dipakai. Bisa menyertakan user:password@, yang disimpan terenkripsi di ponsel ini. Kosongkan untuk koneksi langsung.</string>
@@ -122,8 +110,6 @@
     <string name="net_proxy_browser_socks_auth">Browser bawaan tidak bisa memakai proksi SOCKS yang memerlukan nama pengguna dan sandi, jadi tersambung langsung.</string>
     <string name="net_proxy_unreachable">Tidak bisa terhubung ke proksi jaringan, atau proksi tidak meneruskan permintaan. Pastikan proksi berjalan dan alamat di Pengaturan › Proksi jaringan sudah benar.</string>
     <string name="net_proxy_auth_failed">Proksi jaringan menolak nama pengguna atau sandi. Periksa di Pengaturan › Proksi jaringan.</string>
-    <string name="sandbox_proxy_sub">Belum diatur: perintah tersambung langsung. Ubah di Pengaturan › Proksi jaringan</string>
-    <string name="sandbox_proxy_on">%1$s · ubah di Pengaturan › Proksi jaringan</string>
     <string name="sandbox_usage">Ruang terpakai</string>
     <string name="sandbox_usage_total">Total</string>
     <string name="sandbox_usage_runtime">Runtime</string>
@@ -177,7 +163,6 @@
     <string name="mcp_servers_empty">Belum ada server MCP</string>
     <string name="mcp_servers_empty_sub">Tambahkan server MCP eksternal agar Mika dapat memakai alatnya.</string>
     <string name="mcp_servers_add">Tambah server</string>
-    <string name="mcp_servers_edit">Edit server</string>
     <string name="mcp_servers_name">Nama</string>
     <string name="mcp_servers_url">URL server</string>
     <string name="mcp_servers_token">Token akses (opsional)</string>
@@ -195,7 +180,6 @@
     <string name="mcp_servers_transport_stdio">Proses lokal</string>
     <string name="mcp_servers_command">Perintah (eksekusi dan argumen)</string>
     <string name="mcp_servers_stdio_help">Berjalan di dalam sandbox Linux. Pasang server di sana terlebih dahulu.</string>
-    <string name="mcp_servers_legacy_sse">Gunakan transport HTTP+SSE lama (2024-11-05)</string>
     <string name="mcp_servers_use_oauth">Gunakan login OAuth 2.1</string>
     <string name="mcp_servers_sign_in">Masuk</string>
     <string name="mcp_servers_signing_in">Menunggu login di browser…</string>
@@ -259,7 +243,6 @@
     <string name="mcp_custom_preview">Panjang pratinjau hasil</string>
     <string name="mcp_custom_budget">Anggaran biaya per tugas</string>
     <string name="settings_show_task_cost">Tampilkan biaya tugas</string>
-    <string name="settings_show_task_cost_sub">Perkirakan biaya API DeepSeek untuk tugas baru dalam yuan.</string>
     <string name="quit_title">Keluar dari Mika sepenuhnya</string>
     <string name="quit_row_sub">Menghentikan tugas latar belakang dan menyembunyikan kapsul mengambang</string>
     <string name="quit_confirm_body">Tugas yang sedang berjalan akan berhenti, kapsul mengambang dan notifikasi akan hilang. Saat Mika dibuka lagi, semuanya kembali.</string>
@@ -271,19 +254,19 @@
     <string name="settings_token_budget_apply">Pakai</string>
     <string name="settings_token_budget_invalid">Masukkan bilangan bulat dari %1$s sampai %2$s.</string>
     <string name="settings_auto_archive">Arsipkan chat otomatis</string>
-    <string name="settings_auto_archive_sub">Chat tanpa pesan baru untuk sementara waktu dipindahkan ke arsip</string>
     <string name="settings_auto_archive_hint">Chat tanpa pesan baru selama waktu yang dipilih dipindahkan ke arsip.</string>
     <plurals name="settings_auto_archive_days">
         <item quantity="other">%1$d hari</item>
     </plurals>
     <string name="settings_scheduled_quiet">Jam hening tugas terjadwal</string>
-    <string name="settings_scheduled_quiet_detail">Hasil dan pengingat terjadwal muncul tanpa suara di panel notifikasi.</string>
     <string name="settings_scheduled_quiet_start">Waktu mulai</string>
     <string name="settings_scheduled_quiet_end">Waktu selesai</string>
     <string name="settings_scheduled_quiet_equal">Pilih waktu mulai dan selesai yang berbeda untuk membisukan notifikasi.</string>
     <string name="settings_capabilities">Kemampuan</string>
     <string name="settings_preferences">Preferensi</string>
     <string name="settings_data">Data</string>
+    <string name="settings_keep_run_screens">Simpan tangkapan layar proses</string>
+    <string name="settings_keep_run_screens_sub">Catatan proses menyimpan layar yang dibaca Mika agar tugas bisa ditinjau nanti. Matikan untuk berhenti menyimpannya dan menghapus yang sudah tersimpan.</string>
     <string name="settings_extensions">Ekstensi &amp; koneksi</string>
     <string name="settings_network">Jaringan</string>
     <string name="settings_runtime">Runtime</string>
@@ -308,4 +291,8 @@
     <plurals name="settings_workspace_size_limit_gb_n">
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_search_hint">Cari pengaturan</string>
+    <string name="settings_search_empty">Tidak ada pengaturan yang cocok</string>
+    <string name="settings_splash_skip">Lewati iklan pembuka</string>
+    <string name="settings_splash_skip_sub">Ketuk \"Lewati\" saat aplikasi yang Anda buka menampilkan iklan pembuka</string>
 </resources>

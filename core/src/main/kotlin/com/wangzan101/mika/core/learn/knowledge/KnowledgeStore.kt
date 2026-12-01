@@ -118,6 +118,7 @@ class KnowledgeStore(private val bundled: List<KnowledgeEntry>, notes: Map<Strin
         fun loadBundled(loader: ClassLoader = KnowledgeStore::class.java.classLoader): List<KnowledgeEntry> {
             val catalog = GuideCatalog.loadBundled(loader)
             val infos = catalog.items.associateBy { it.kind to it.name }
+            val siteDomains = catalog.rows.filter { it.kind == KnowledgeIndex.SITE }.associate { it.name to it.domains }
             return catalog.rows.filter { it.kind == KnowledgeIndex.APP || it.kind == KnowledgeIndex.SITE }.map { e ->
                 val app = e.kind == KnowledgeIndex.APP
                 KnowledgeEntry(
@@ -128,6 +129,7 @@ class KnowledgeStore(private val bundled: List<KnowledgeEntry>, notes: Map<Strin
                     packageAliases = e.packageAliases,
                     links = e.links.map { raw -> raw.split('|').map(String::trim).let { Link(it[0], it[1], it.getOrNull(2)) } },
                     related = if (app) e.sites else e.apps,
+                    webDomains = if (app) e.sites.flatMap { siteDomains[it].orEmpty() }.distinct() else emptyList(),
                     commands = e.commands,
                 )
             }

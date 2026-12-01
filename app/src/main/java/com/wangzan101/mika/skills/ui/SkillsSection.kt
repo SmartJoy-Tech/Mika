@@ -55,6 +55,7 @@ internal fun SkillsSection(vm: MemoryViewModel, ui: SkillsUi, pending: Boolean, 
     var viewing by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<SkillRow?>(null) }
     var acting by remember { mutableStateOf<SkillRow?>(null) }
+    var editingSkill by remember { mutableStateOf<SkillRow?>(null) }
     var importing by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun toggle(id: String) { viewing = if (viewing == id) null else id }
@@ -124,6 +125,7 @@ internal fun SkillsSection(vm: MemoryViewModel, ui: SkillsUi, pending: Boolean, 
             s.display,
             listOfNotNull(
                 SheetAction(if (viewing == s.id) stringResource(R.string.skills_hide_full) else stringResource(R.string.skills_view_full)) { toggle(s.id) },
+                SheetAction(stringResource(R.string.skills_edit_full)) { editingSkill = s },
                 SheetAction(stringResource(R.string.skills_share)) {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_SUBJECT, s.display).putExtra(Intent.EXTRA_TEXT, SkillImport.shareable(s.markdown))
@@ -157,6 +159,29 @@ internal fun SkillsSection(vm: MemoryViewModel, ui: SkillsUi, pending: Boolean, 
                 }
             },
             dismissButton = { TextButton({ importing = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    editingSkill?.let { sk ->
+        var text by remember(sk.name) { mutableStateOf(sk.markdown) }
+        var problem by remember(sk.name) { mutableStateOf<String?>(null) }
+        MikaDialog(
+            onDismissRequest = { editingSkill = null },
+            title = { Text(stringResource(R.string.skills_edit_full)) },
+            text = {
+                KeyboardDismissArea {
+                    Column {
+                        MikaTextField(text, { text = it; problem = null }, Modifier.fillMaxWidth().heightIn(min = 240.dp).keepsKeyboard().testTag("skill-edit-full"))
+                        problem?.let { Text(it, Modifier.padding(top = 6.dp), style = MikaType.Hint, color = MikaTheme.colors.bad) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({ problem = vm.editSkill(sk.name, text); if (problem == null) editingSkill = null }, enabled = text.isNotBlank()) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = { TextButton({ editingSkill = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 

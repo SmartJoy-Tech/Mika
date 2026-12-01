@@ -14,16 +14,12 @@ import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.cap.web.WEB
 import com.wangzan101.mika.core.learn.knowledge.ChannelFacts
-import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.learn.replay.RouteMatcher
 import com.wangzan101.mika.core.run.RunInput
 import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.tool.HandBack
 import com.wangzan101.mika.settings.FeatureFlags
-import com.wangzan101.mika.settings.ProviderStore
-import com.wangzan101.mika.settings.mainFallbackChain
-import com.wangzan101.mika.settings.mainProviderId
 import com.wangzan101.mika.takeover.HandoverActivity
 import com.wangzan101.mika.takeover.HandoverActivityCounter
 import com.wangzan101.mika.takeover.Takeover
@@ -83,11 +79,9 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         }
     } else null
 
-    // 主模型备援链(项目 3):评测换掉模型来源时不接设置里的备援,免得测到真服务商
-    val chainStore = ProviderStore.get(service)
-    val (chainModels, fallbackProviderIds) = if (env.modelFactory === TaskEnvironment.defaultModelFactory)
-        chainStore.mainFallbackChain(session) else (emptyList<ChatModel>() to emptyList<String?>())
-    val chainProviderIds = listOf(chainStore.mainProviderId()) + fallbackProviderIds
+    // 主模型及备援服务商都来自开局那一份快照；运行中改设置只影响下一次任务。
+    val chainModels = m.mainFallbacks
+    val chainProviderIds = m.mainProviderIds
     val agent = AgentLoop(
         model, tools,
         basePrompt,
@@ -99,6 +93,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
             if (taskGate.pass({ phoneScreen.acquired && dispatcher?.surface != WEB }, w))
                 throw com.wangzan101.mika.core.safety.gate.ScreenRecoveryRequired()
         }, knowledge = knowledge, screenMaps = memoryRuntime.screenMaps(), sink = sink, trace = trace, installedApps = { apps },
+        appKinds = com.wangzan101.mika.cap.phone.SystemAppKinds(service),
         // 选渠道用的事实:装了哪些 App、在 Mika 里登录过哪些网站、有没有内置浏览器
         channelFacts = {
             val registry = WebSites.registry(service)
@@ -122,7 +117,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
         selfPackage = service.packageName,
         flags = speed,
-        // 只在 lightSteps 打开、轻量模型能调工具且与主模型不是同一份配置时生效
+        // 只在 lightSteps 打开、轻量模型能调工具且与主模型不是同一份配置或同一个模型组时生效
         modelFallbacks = chainModels, modelChainProviderIds = chainProviderIds,
         router = routedLight?.let { ModelRouter(model, it, fallbacks = lightFallbacks) },
         intentJudge = if (provenance.origin == RunOrigin.Ui) light ?: model else null,
@@ -149,7 +144,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     return agent
 }
 
-internal suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, t: RunTools) {
+internal suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, ph: RunPhone, t: RunTools) {
     var webStack by a::webStack
     val side = a.side
     val tools = t.tools
@@ -166,6 +161,7 @@ internal suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, 
         override suspend fun displayOf(taskId: Int) = phone?.let { p -> io(-1) { p.shell.displayOfTask(taskId) } } ?: -1
         override suspend fun moveToMain(taskId: Int) = moveTask(taskId, Display.DEFAULT_DISPLAY)
         override suspend fun moveBack(taskId: Int) = moveBackToAgent(taskId)
+        override suspend fun restoreTarget() = moveBackTarget(ph, fromMainOnly = true)
         override fun setSound(packageName: String, on: Boolean) {
             val p = phone ?: return
             // 交出去的若是目标 App,按目标所属的那份算;别的按本来那份
@@ -248,7 +244,7 @@ internal suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, 
         }
     }
     // 别的任务的接管进出队时,本任务的接管通知要跟着换(排到最前、或后面多了一个)
-    if (parallel) side.launch { service.takeoverQueue.changes.collect { service.refreshNotifications(this@assembleTakeover) } }
+    side.launch { service.takeoverQueue.changes.collect { service.refreshNotifications(this@assembleTakeover) } }
     side.launch {
         combine(handover.stage, handover.problem) { stage, _ -> stage }.collect {
             runState._takeoverStage.value = it

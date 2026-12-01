@@ -28,6 +28,11 @@
     <string name="tool_view_image">看圖</string>
     <string name="tool_write_file">寫檔案</string>
     <string name="tool_search_files">搜尋檔案</string>
+    <string name="tool_edit_file">修改檔案</string>
+    <string name="tool_list_files">列出檔案</string>
+    <string name="tool_job_status">查看背景指令</string>
+    <string name="tool_job_output">讀取背景指令輸出</string>
+    <string name="tool_job_stop">停止背景指令</string>
     <string name="tool_export_file">匯出檔案</string>
     <string name="tool_open_page">開啟網頁</string>
     <string name="tool_switch_tab">切換網頁標籤</string>
@@ -81,4 +86,9 @@
     <string name="tool_mika_confirm_login">核對登入</string>
     <string name="tool_mika_favorites">常用網站</string>
     <string name="tool_wechat_owner">發送到我的微信</string>
+    <string name="tool_phone_data_read">讀取手機資料</string>
+    <string name="tool_phone_data_write">修改手機資料</string>
+    <string name="tool_sms_send">傳送簡訊</string>
+    <string name="tool_take_user_app">接手你螢幕上的 App</string>
+    <string name="tool_present_to_user">把 App 放回你的螢幕</string>
 </resources>

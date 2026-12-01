@@ -89,6 +89,9 @@ internal interface Capability : PromptSections {
     /** 本任务开始:把工具要用的端口与状态放进工具上下文。 */
     fun onTaskStart(ctx: ToolContext) {}
 
+    /** 本任务结束(办完、失败、取消都算):放掉任务期间起的东西(后台命令等)。 */
+    fun onTaskEnd(ctx: ToolContext) {}
+
     /** 任务里用户答过话(回答了追问、交回了接管)。 */
     fun onUserAnswered(ctx: ToolContext) {}
 

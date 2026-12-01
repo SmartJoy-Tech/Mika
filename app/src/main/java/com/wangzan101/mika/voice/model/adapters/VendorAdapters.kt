@@ -13,6 +13,7 @@ import com.wangzan101.mika.voice.model.TtsProtocol
 import com.wangzan101.mika.voice.model.VoiceCapability
 import com.wangzan101.mika.voice.model.VoiceCredentials
 import com.wangzan101.mika.voice.model.VoiceModelError
+import com.wangzan101.mika.voice.model.VoiceVendors
 import com.wangzan101.mika.voice.vendors.PieceSynthesizer
 import com.wangzan101.mika.voice.vendors.UtteranceRecognizer
 import com.wangzan101.mika.voice.vendors.VendorStt
@@ -44,6 +45,13 @@ class VendorSttAdapter(
         }
     }
 
+    override fun utterance(context: Context, model: ResolvedVoiceModel, language: String?): UtteranceTranscribe {
+        spec(model)
+        val tag = languageTag(context, language)
+        val recognizer = recognizer(model)
+        return { wav -> recognizer.recognize(wav, tag) }
+    }
+
     internal fun recognizer(model: ResolvedVoiceModel): UtteranceRecognizer {
         val binding = model.sttBinding(protocol)
         val c = model.account.credentials
@@ -53,6 +61,8 @@ class VendorSttAdapter(
             SttProtocol.AzureShortAudio -> VendorStt.azure(c.need { apiKey }, binding.region.needRegion())
             SttProtocol.TencentSentence -> VendorStt.tencent(c.need { appId }, c.need { apiKey }, model.model.id)
             SttProtocol.XfyunDictation -> VendorStt.xfyun(c.need { appId }, c.need { apiKey }, c.need { accessKey })
+            SttProtocol.BailianQwenAsr ->
+                VendorStt.qwenAsr(binding.endpoint.ifBlank { VoiceVendors.QWEN_TTS_BEIJING }, model.model.id, c.need { apiKey })
             else -> throw VoiceModelError.Unsupported(VoiceCapability.STT, protocol.name)
         }
     }
@@ -64,6 +74,7 @@ class VendorSttAdapter(
             SttProtocol.AzureShortAudio,
             SttProtocol.TencentSentence,
             SttProtocol.XfyunDictation,
+            SttProtocol.BailianQwenAsr,
         )
     }
 }

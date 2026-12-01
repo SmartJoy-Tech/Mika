@@ -34,7 +34,6 @@
     <string name="ok_got_it">知道了</string>
     <string name="cancel">取消</string>
     <string name="model_reasoning_title">思考强度 · %1$s</string>
-    <string name="model_reasoning_value">思考强度：%1$s</string>
     <string name="model_reasoning_note">提高强度可能有助于复杂任务，也可能增加等待时间和用量。「默认」由服务商决定。</string>
     <string name="model_reasoning_unknown">服务商未说明可用档位。不支持的选择可能导致任务失败，遇到这种情况请改回「默认」。</string>
     <string name="model_reasoning_unavailable">服务商已不再列出保存的档位，请改回「默认」或选择其他档位。</string>
@@ -162,4 +161,5 @@
     <string name="desk_report_failed">没办成：%1$s</string>
     <string name="desk_report_cancelled">已取消</string>
     <string name="desk_task_not_started">任务没能开始，打开 Mika 再试一次</string>
+    <string name="sheet_no_matches">没有匹配的项</string>
 </resources>

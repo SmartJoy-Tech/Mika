@@ -168,8 +168,9 @@ internal fun TaskService.withKeptState(t: Turn): Turn =
 
 /** 任务结束时记一轮,后续消息可带上它作参考。写盘失败不影响任务结果。 */
 internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end: TaskState, runId: String?, files: List<SharedFile> = emptyList(),
-    audios: List<com.wangzan101.mika.core.chat.GeneratedAudio> = emptyList(),
-    photos: List<com.wangzan101.mika.core.chat.GeneratedPhoto> = emptyList(),
+    audios: List<com.wangzan101.mika.core.agent.GeneratedAudio> = emptyList(),
+    photos: List<com.wangzan101.mika.core.agent.GeneratedPhoto> = emptyList(),
+    videos: List<com.wangzan101.mika.core.agent.GeneratedVideo> = emptyList(),
     steers: List<String> = emptyList(), groups: List<String> = emptyList(), interrupted: List<String> = emptyList(),
     finished: List<String> = emptyList()) {
     val goal = run.triggerCondition ?: run.goal
@@ -181,7 +182,7 @@ internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end:
         TaskState.Cancelled -> Turn(goal, Conversation.CANCELLED_OUTCOME, "cancelled", outcomeSystemType = "task_cancelled")
         else -> return
     }.copy(runId = runId, remoteTaskId = run.mcpExternalId, steers = steers, groups = groups, interruptedReplies = interrupted, finishedReplies = finished,
-        audios = audios, photos = photos)
+        audios = audios, photos = photos, videos = videos)
         // 这一轮留下了一页:记下站点(已经关了的连同原因),对话页那一轮下面据此显示
         .let { t -> keeper.recordFor(runId)?.let { (host, closed) -> t.copy(keptPage = host, keptPageClosed = closed) } ?: t }
     runCatching { store.append(run.conversationId, turn, files) }.onFailure { Log.w(TAG, "could not save conversation turn", it) }

@@ -62,6 +62,7 @@ class LocateDeviceTest {
     }
 
     private fun openSettingsHome(): Pair<DeviceSupport.Agent, ScreenSnapshot> {
+        DeviceSupport.resetScreens()
         val a = DeviceSupport.newAgent().also { agent = it }
         val r = runBlocking { a.screen.openApp(SETTINGS) }
         assertTrue("openApp: $r", r is ActionResult.Ok)

@@ -8,7 +8,6 @@
     <string name="voice_hub_services_sub">%1$d kullanılabilir</string>
     <string name="voice_hub_footer">Her işi kimin yapacağını seçin. Ses hizmetleri, bu seçeneklerin geldiği hesaplardır.</string>
     <string name="voice_hub_setup">Kur</string>
-    <string name="voice_hub_ready">Hazır</string>
     <string name="voice_hub_off">Kapalı</string>
     <string name="voice_hub_none">Seçilmedi</string>
     <string name="voice_source_device">Bu telefon · ücretsiz</string>
@@ -31,6 +30,8 @@
     <string name="voice_settings_of">%1$s ayarları</string>
     <string name="voice_voice">Ses tonu</string>
     <string name="voice_voice_default">Varsayılan</string>
+    <string name="voice_tts_engine">TTS motoru</string>
+    <string name="voice_engine_default">Sistem varsayılanı</string>
     <string name="realtime_lead">Mika ile konuşun ve istediğiniz an sözünü kesin. Yapay zekâ telefon aramaları kendi seçimini yapmadıkça aynı seçimi kullanır.</string>
     <string name="realtime_empty">Henüz sesli arama modeli yok</string>
     <string name="realtime_empty_note">Aşağıdan birini seçin veya arama destekleyen bir ses hizmeti bağlayın.</string>
@@ -49,7 +50,6 @@
     <string name="voice_services_footer">Bir sohbet hesabını silmeden önce hangi ses kullanımlarının etkileneceği size bildirilir.</string>
     <string name="voice_add_advanced">Gelişmiş</string>
     <string name="voice_add_custom">Özel</string>
-    <string name="voice_add_custom_sub">Model kimliklerini, protokolleri ve uç noktaları kendiniz girin</string>
     <string name="voice_preset_compat">OpenAI uyumlu hizmet</string>
     <string name="voice_preset_compat_sub">Sesle giriş · sesli okuma · gerçek zamanlı · adres + anahtar</string>
     <string name="voice_preset_selfhosted">Kendi sunucunuzda tanıma</string>
@@ -59,7 +59,6 @@
     <string name="voice_region_beijing">Pekin</string>
     <string name="voice_region_singapore">Singapur</string>
     <string name="voice_compat_lead">OpenAI ses API\'lerini destekleyen hizmetler için. İstediğiniz modelleri doldurun, diğerlerini boş bırakın.</string>
-    <string name="voice_compat_models">Modeller</string>
     <string name="voice_compat_models_note">Hizmetin sunmadığı modeli boş bırakın.</string>
     <string name="voice_selfhosted_lead">Kendi ağınızdaki akışlı tanıma sunucusu. Adresini girin; hesap gerekmez.</string>
     <string name="voice_field_api_key">API anahtarı</string>
@@ -77,9 +76,6 @@
     <string name="voice_use_for_realtime">Sesli aramalar için kullan</string>
     <string name="voice_result_in_use">Kullanımda</string>
     <string name="voice_result_done">Bitti</string>
-    <string name="calls_who_speaks">Kim konuşacak</string>
-    <string name="calls_what_to_say">Telefonda ne söylenecek</string>
-    <string name="calls_profile_summary">Karşılama, talimatlar ve arama süresi</string>
     <string name="calls_voice_title">Arama sesi</string>
     <string name="calls_voice_shared_note">Bu ses tonu sohbetteki sesli aramalarla ortaktır.</string>
     <string name="calls_audio_title">Telefon araması sesi</string>
@@ -91,4 +87,10 @@
     <string name="calls_audio_checked">Kontrol edildi</string>
     <string name="calls_audio_unchecked">Kontrol edilmedi</string>
     <string name="voice_stt_footer">Telefonun kendi tanıması ücretsizdir. Çevrim içi seçenekler ses hizmetlerinizden gelir; seçmeden önce bir cümle söyleyerek deneyin.</string>
+    <string name="voice_audition">%1$s sesini dinle</string>
+    <string name="voice_fallback_footer_stt">Sesle giriş hız sınırına takılırsa, hizmet aşırı yüklüyse ya da zamanında yanıt vermezse Mika aynı kaydı sırayla bir sonraki modele gönderir. Yalnızca konuşmanız bittikten sonra yazıya döken modeller yedek olabilir.</string>
+    <string name="voice_fallback_footer_tts">Sesli okuma hız sınırına takılırsa, hizmet aşırı yüklüyse ya da zamanında yanıt vermezse Mika oynatma başlamadan önce sırayla bir sonraki modeli dener. Yedekler kendi varsayılan seslerini kullanır.</string>
+    <string name="voice_fallback_pick_title">%1$s için yedek</string>
+    <string name="voice_fallback_none">Henüz yedek olabilecek başka bir model yok</string>
+    <string name="voice_fallback_pick_option">%1$s · %2$s</string>
 </resources>

@@ -121,7 +121,7 @@ class MainScreenSpillDeviceTest {
                 .filter { it.clickable && it.name == label }
             val option = nodes.getOrNull(pick.toInt())
             assertNotNull("no option $pick: ${nodes.map { it.name }}", option)
-            sh("input tap ${option!!.centerX} ${option.centerY}")
+            assertTrue("option is under Mika's own window", DeviceSupport.tapAsUser(Display.DEFAULT_DISPLAY, option!!.centerX, option.centerY))
         }
         val settled = screen.awaitUserPick()
         // 选出来的要用户亲手处理:这时测试当用户点了继续

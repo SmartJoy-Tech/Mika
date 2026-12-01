@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_personal_start">起動時にパーソナルアシスタントを開く</string>
-    <string name="settings_personal_start_sub">Mika の最初の画面をパーソナルアシスタントにする</string>
     <string name="language_title">言語</string>
     <string name="language_prompt_title">言語設定</string>
     <string name="language_prompt_hint">Mika が思考、手順の解説、回答に使用する言語を選択してください。</string>
@@ -9,24 +8,18 @@
     <string name="language_prompt_confirm">設定</string>
     <string name="language_prompt_dismiss">後で</string>
     <string name="language_system">システムに合わせる</string>
-    <string name="language_system_detail">Mika が対応していればシステムの言語を使い、対応していなければ英語を使います</string>
     <string name="settings_language_appearance">言語と外観</string>
     <string name="settings_model">モデル</string>
-    <string name="settings_model_sub">モデル、プロバイダー、Token 使用量</string>
     <string name="settings_not_set">未設定</string>
     <string name="settings_phone_ops">スマホの操作</string>
     <string name="settings_during_work">タスクの実行</string>
-    <string name="settings_during_work_sub">自律モード、操作ペース、ステップ上限、音声</string>
-    <string name="settings_notif_sub">ポップアップ表示の変更はシステム設定で行います</string>
     <string name="settings_memory_data">メモリとデータ</string>
-    <string name="settings_memory_sub">メモリ、スキル、保存した手順、ウェブサイトのログイン</string>
     <string name="settings_saved_data">保存したデータ</string>
     <string name="settings_web_logins">ウェブサイトのログイン</string>
     <plurals name="settings_count_sites">
         <item quantity="other">%1$d サイト</item>
     </plurals>
     <string name="settings_advanced">詳細設定</string>
-    <string name="settings_advanced_sub">拡張、ネットワーク、ランタイムとメンテナンス</string>
     <string name="settings_maintenance">メンテナンス</string>
     <string name="settings_sandbox">ファイルと計算環境</string>
     <string name="settings_routes">保存した手順</string>
@@ -43,28 +36,24 @@
     <string name="sandbox_ready">準備完了</string>
     <string name="sandbox_preparing">準備中</string>
     <string name="sandbox_not_prepared">未設定</string>
-    <string name="settings_all_ready_detail">モデルを設定済み · スマホの操作の準備完了</string>
     <string name="settings_status">状態</string>
     <string name="settings_a11y">ユーザー補助サービス</string>
-    <string name="settings_a11y_sub">Mika の仮想画面を読み取って操作します</string>
-    <string name="settings_notif_progress_sub">進行状況と「対応が必要」の通知</string>
     <string name="settings_system_version">システムのバージョン</string>
     <string name="settings_android_focus">Android %1$s · Android 12～13 では、バックグラウンドの作業があなたの画面のフォーカスを奪うことがあります。Android 14 以降をおすすめします</string>
     <string name="settings_android">Android %1$s</string>
-    <string name="settings_meets">対応</string>
     <string name="settings_notif_master">すべての通知</string>
     <string name="settings_allowed">許可</string>
     <string name="settings_task_notifs">タスクの通知</string>
     <string name="settings_live_task_updates">タスクのライブ通知</string>
     <string name="settings_live_task_updates_detail">実行中のタスクをステータスバーに表示するか選べます</string>
     <string name="settings_keep_on">画面をオンのままにする</string>
-    <string name="settings_keep_on_sub">タスクの実行中は画面をオンのままにし(操作していないときは通常どおり暗くなります)、終わると通常に戻します</string>
     <string name="settings_mute">使用中のアプリをミュート</string>
-    <string name="settings_mute_sub">Mika が使っているアプリは無音になり、あなたが操作を引き継ぐと音が戻ります</string>
+    <string name="settings_animations_off">作業中はシステムのアニメーションをオフにする</string>
+    <string name="settings_animations_off_summary">画面切り替えでアニメーションを待たずに済みます。タスク終了後に元の設定へ戻します</string>
     <string name="settings_pace">操作のペース</string>
-    <string name="settings_pace_fast">速い</string>
+    <string name="settings_pace_fast">速い(デフォルト)</string>
     <string name="settings_pace_fast_detail">ステップの間に間を置かず、テキストは一度に入力します</string>
-    <string name="settings_pace_standard">標準(デフォルト)</string>
+    <string name="settings_pace_standard">標準</string>
     <string name="settings_pace_standard_detail">人のように入力し、ステップの間に少し間を置きます。速い操作を受け付けないアプリでは、さらにゆっくりになります</string>
     <string name="settings_pace_human">人に近いペース</string>
     <string name="settings_pace_human_detail">どのアプリでもゆっくり進み、各画面を読み取ってから次に進みます</string>
@@ -78,8 +67,8 @@
     <string name="settings_pace_per_app_none">該当するアプリはありません</string>
     <string name="settings_pace_per_app_pick">選択</string>
     <string name="settings_pace_per_app_remove">削除（全体設定に従う）</string>
-    <string name="settings_parallel">同時に実行するタスク</string>
-    <string name="settings_parallel_sub">別々のチャットのタスクに、それぞれ専用の仮想画面を割り当てます</string>
+    <string name="settings_parallel">同時にスマホを操作するタスク</string>
+    <string name="settings_parallel_sub">アプリを操作するタスクはそれぞれ仮想画面を 1 つ使います。チャットやウェブ検索だけのタスクは数えません</string>
     <plurals name="settings_count_tasks">
         <item quantity="other">%1$d</item>
     </plurals>
@@ -110,7 +99,6 @@
     <string name="routes_clear_title">保存した手順をすべて消去しますか？</string>
     <string name="routes_clear_body">消去すると、次回から Mika は一歩ずつ考え直して進めます。ほかの設定には影響しません。</string>
     <string name="clear">消去</string>
-    <string name="sandbox_proxy_off">%1$s · ネットワーク接続をオンにすると使われます</string>
     <string name="net_proxy">ネットワークプロキシ</string>
     <string name="net_proxy_row_sub">モデル呼び出し、アップデート、内蔵ブラウザ、コマンドに使われます</string>
     <string name="net_proxy_hint">Mika のモデル呼び出し(チャット、モデル一覧、アカウントでのサインイン)、アプリ内でのアップデートのダウンロード、内蔵ブラウザ、そして「ファイルと計算環境」のコマンド(そこでネットワーク接続がオンのとき)に使われます。このスマホやローカルネットワーク上のアドレス(localhost、192.168.x.x、10.x.x.x、.local で終わる名前)は常に直接接続するので、ローカルのモデルもそのまま使えます。user:password@ を含めることができ、このスマホに暗号化して保存されます。直接接続する場合は空欄にしてください。</string>
@@ -122,8 +110,6 @@
     <string name="net_proxy_browser_socks_auth">内蔵ブラウザはユーザー名とパスワードが必要な SOCKS プロキシを使えないため、直接接続します。</string>
     <string name="net_proxy_unreachable">ネットワークプロキシに接続できないか、プロキシがリクエストを転送しませんでした。プロキシが動いているか、設定 › ネットワークプロキシ のアドレスが正しいか確認してください。</string>
     <string name="net_proxy_auth_failed">ネットワークプロキシにユーザー名またはパスワードを拒否されました。設定 › ネットワークプロキシ で確認してください。</string>
-    <string name="sandbox_proxy_sub">未設定: コマンドは直接接続します。設定 › ネットワークプロキシ で変更できます</string>
-    <string name="sandbox_proxy_on">%1$s · 設定 › ネットワークプロキシ で変更できます</string>
     <string name="sandbox_usage">使用中の容量</string>
     <string name="sandbox_usage_total">合計</string>
     <string name="sandbox_usage_runtime">ランタイム</string>
@@ -177,7 +163,6 @@
     <string name="mcp_servers_empty">MCP サーバーはまだありません</string>
     <string name="mcp_servers_empty_sub">外部 MCP サーバーを追加すると、そのツールを Mika から使えます。</string>
     <string name="mcp_servers_add">サーバーを追加</string>
-    <string name="mcp_servers_edit">サーバーを編集</string>
     <string name="mcp_servers_name">名前</string>
     <string name="mcp_servers_url">サーバー URL</string>
     <string name="mcp_servers_token">アクセストークン（任意）</string>
@@ -195,7 +180,6 @@
     <string name="mcp_servers_transport_stdio">ローカルプロセス</string>
     <string name="mcp_servers_command">コマンド(実行ファイルと引数)</string>
     <string name="mcp_servers_stdio_help">Linux サンドボックス内で実行します。先にサーバーをインストールしてください。</string>
-    <string name="mcp_servers_legacy_sse">旧版 HTTP+SSE 伝送を使う(2024-11-05)</string>
     <string name="mcp_servers_use_oauth">OAuth 2.1 でサインイン</string>
     <string name="mcp_servers_sign_in">サインイン</string>
     <string name="mcp_servers_signing_in">ブラウザでのサインインを待っています…</string>
@@ -259,7 +243,6 @@
     <string name="mcp_custom_preview">結果プレビューの長さ</string>
     <string name="mcp_custom_budget">タスクあたりのコスト上限</string>
     <string name="settings_show_task_cost">タスクの費用を表示</string>
-    <string name="settings_show_task_cost_sub">新しいタスクの DeepSeek API 費用を人民元で見積もります。</string>
     <string name="quit_title">Mika を完全に終了</string>
     <string name="quit_row_sub">バックグラウンドのタスクを停止し、フローティングカプセルを閉じます</string>
     <string name="quit_confirm_body">実行中のタスクは停止し、フローティングカプセルと通知は消えます。次に Mika を開くと元に戻ります。</string>
@@ -271,19 +254,19 @@
     <string name="settings_token_budget_apply">使用</string>
     <string name="settings_token_budget_invalid">%1$s〜%2$s の整数を入力してください。</string>
     <string name="settings_auto_archive">チャットを自動アーカイブ</string>
-    <string name="settings_auto_archive_sub">しばらく新しいメッセージがないチャットをアーカイブに移します</string>
     <string name="settings_auto_archive_hint">選んだ期間、新しいメッセージがないチャットをアーカイブに移します。</string>
     <plurals name="settings_auto_archive_days">
         <item quantity="other">%1$d 日</item>
     </plurals>
     <string name="settings_scheduled_quiet">定期タスクの通知を静かにする時間帯</string>
-    <string name="settings_scheduled_quiet_detail">予定したタスクの結果やリマインダーは、通知欄に静かに表示されます。</string>
     <string name="settings_scheduled_quiet_start">開始時刻</string>
     <string name="settings_scheduled_quiet_end">終了時刻</string>
     <string name="settings_scheduled_quiet_equal">通知を静かにするには、開始時刻と終了時刻を別々に設定してください。</string>
     <string name="settings_capabilities">機能</string>
     <string name="settings_preferences">設定</string>
     <string name="settings_data">データ</string>
+    <string name="settings_keep_run_screens">実行時のスクリーンショットを残す</string>
+    <string name="settings_keep_run_screens_sub">実行記録には Mika が読み取った画面が残り、あとから確認できます。オフにすると保存をやめ、保存済みのものも削除します。</string>
     <string name="settings_extensions">拡張と接続</string>
     <string name="settings_network">ネットワーク</string>
     <string name="settings_runtime">ランタイム</string>
@@ -308,4 +291,8 @@
     <plurals name="settings_workspace_size_limit_gb_n">
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_search_hint">設定を検索</string>
+    <string name="settings_search_empty">一致する設定はありません</string>
+    <string name="settings_splash_skip">起動広告を自動スキップ</string>
+    <string name="settings_splash_skip_sub">アプリを開いたときの起動広告で「スキップ」を自動でタップします</string>
 </resources>

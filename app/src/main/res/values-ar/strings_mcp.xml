@@ -31,7 +31,6 @@
     <string name="mcp_last_request">آخر طلب %1$s</string>
     <string name="mcp_advanced">الإعدادات المتقدمة</string>
     <string name="mcp_advanced_hide">إخفاء الإعدادات المتقدمة</string>
-    <string name="mcp_advanced_sub">مفاتيح الوصول والرموز والإيقاظ عن بُعد</string>
     <string name="mcp_port_detail">المنفذ %1$d. يتوقف الوصول عبر USB بعد إعادة تشغيل الهاتف.</string>
     <string name="mcp_port_title">منفذ الاستماع</string>
     <string name="mcp_port_dialog_sub">غيّره إذا كان المنفذ الافتراضي مستخدمًا من خدمة أخرى على هذا الهاتف. يُطبَّق فورًا ويعيد الحاسوب الاتصال عبر المنفذ الجديد.</string>
@@ -43,7 +42,7 @@
     <string name="mcp_cli_install">1. إعداد الكمبيوتر</string>
     <string name="mcp_cli_install_sub">أرسل دليل التثبيت إلى مساعد الذكاء الاصطناعي على الكمبيوتر، أو اتبعه بنفسك على الكمبيوتر.</string>
     <string name="mcp_copy_install">نسخ دليل التثبيت</string>
-    <string name="mcp_cli_install_prompt">Follow https://github.com/wangzan101/Mika/blob/main/docs/agent-quickstart.en.md to install Mika CLI or the Skill for this agent. Use the connection method selected on the phone: USB uses authorized ADB; Wi-Fi/private VPN uses the HTTP address and a private token file. Run connect to verify the connection. With only the Skill, use its bundled script. Do not submit phone tasks or print tokens in the conversation.</string>
+    <string name="mcp_cli_install_prompt">اتبع https://github.com/wangzan101/Mika/blob/main/docs/agent-quickstart.en.md لتثبيت Mika CLI أو Skill المناسب لهذا الوكيل. استخدم طريقة الاتصال المحددة على الهاتف: يستخدم USB وضع ADB المصرّح به؛ وتستخدم Wi-Fi أو VPN الخاصة عنوان HTTP وملف رمز خاصًا. شغّل connect للتحقق من الاتصال. إذا كنت تستخدم Skill فقط، فاستخدم السكربت المرفق بها. لا ترسل مهام الهاتف ولا تطبع الرموز في المحادثة.</string>
     <string name="mcp_cli_connect">2. توصيل الهاتف</string>
     <string name="mcp_cli_connect_sub">شغّل الأمر على الكمبيوتر عبر USB أو تصحيح الأخطاء اللاسلكي المقترن. يتحقق connect من الاتصال. إذا كنت تستخدم Skill فقط، فاطلب من الوكيل تشغيل العميل المرفق بها.</string>
     <string name="mcp_copy_command">نسخ الأمر</string>
@@ -56,7 +55,7 @@
     <string name="mcp_usb_client">3. إعداد عميل MCP</string>
     <string name="mcp_usb_client_sub">يعرض أمر البدء العنوان والرمز على الكمبيوتر. أضفهما إلى العميل وتحقق من تحديث وقت الطلب أعلاه.</string>
     <string name="mcp_copy_instructions">نسخ تعليمات الإعداد</string>
-    <string name="mcp_usb_client_instructions">Add a Streamable HTTP MCP server at http://127.0.0.1:%1$d/mcp on this computer. Set the Authorization header to Bearer followed by the token printed by the Mika start command. Do not print the token in the conversation. Connect or refresh the tool list and check that the request time on the phone updates. Guide: https://github.com/wangzan101/Mika/blob/main/docs/mcp.en.md</string>
+    <string name="mcp_usb_client_instructions">أضف خادم MCP من نوع Streamable HTTP على العنوان http://127.0.0.1:%1$d/mcp في هذا الكمبيوتر. عيّن ترويسة Authorization إلى Bearer متبوعًا بالرمز الذي يطبعه أمر بدء Mika. لا تطبع الرمز في المحادثة. اتصل أو حدّث قائمة الأدوات وتحقق من تحديث وقت الطلب على الهاتف. الدليل: https://github.com/wangzan101/Mika/blob/main/docs/mcp.en.md</string>
     <string name="mcp_network_enable">السماح باتصال الشبكة هذا</string>
     <string name="mcp_network_enable_action">تفعيل الوصول عبر الشبكة</string>
     <string name="mcp_network_address_step">1. اختيار عنوان يمكن الوصول إليه</string>
@@ -71,6 +70,19 @@
     <string name="mcp_cli_connection_check">يتحقق connect من الاتصال. يؤدي نجاح الطلب إلى تحديث الوقت أعلاه.</string>
     <string name="mcp_history_title">السماح بعرض السجل</string>
     <string name="mcp_history_detail">السماح لأجهزة الكمبيوتر الموثقة عبر USB والشبكة الخاصة بقراءة المحادثات والتتبع التفصيلي. الإعداد متوقف افتراضيًا.</string>
+    <string name="mcp_notif_setting_title">إشعار الاتصال بالكمبيوتر</string>
+    <string name="mcp_notif_setting_detail">يفتح مفتاح Android الخاص بهذا الإشعار وحده. أخفِه أو اطوِه هناك؛ يستمر الاتصال بالكمبيوتر والإشعارات الأخرى في العمل.</string>
     <string name="progress_calling_mcp">جارٍ استدعاء %1$s عبر MCP…</string>
     <string name="progress_called_mcp">تم استدعاء %1$s عبر MCP</string>
+    <string name="mcp_task_log_title">سجل المهام عن بُعد</string>
+    <string name="mcp_task_log_sub">المهام التي بدأتها أجهزة الكمبيوتر على هذا الهاتف: متى وكيف وماذا</string>
+    <string name="mcp_task_log_empty">لم يبدأ أي كمبيوتر مهمة بعد</string>
+    <string name="mcp_task_log_foot">يُحتفظ بآخر %1$d فقط. السجل لا يمنع أي مهمة.</string>
+    <string name="mcp_task_log_clear">مسح السجل</string>
+    <string name="mcp_task_log_clear_confirm">حذف سجل المهام عن بُعد بالكامل من هذا الهاتف؟ لن تتأثر سجلات التشغيل.</string>
+    <string name="mcp_task_log_open_run">عرض التشغيل</string>
+    <string name="mcp_task_log_close">إغلاق</string>
+    <string name="mcp_task_log_via_usb">USB</string>
+    <string name="mcp_task_log_via_network">Wi-Fi / VPN</string>
+    <string name="mcp_task_log_via_relay">البوابة البعيدة</string>
 </resources>

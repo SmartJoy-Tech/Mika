@@ -56,6 +56,8 @@ data class TimelineStep(
     val screenshotId: Int?,
     val activities: List<TimelineActivity> = emptyList(),
     val timing: StepTiming = StepTiming(),
+    /** 这一步点到的控件名(来自 action_target.target.name);取不到为 null。 */
+    val targetName: String? = null,
 )
 
 data class TimelineHeader(
@@ -187,6 +189,11 @@ class RunTimelineViewModel(
                     )
                 }
                 is RunEvent.Media -> at(e.step).let { rows[e.step] = it.copy(screenshotId = it.screenshotId ?: e.mediaId) }
+                is RunEvent.ActionTarget -> {
+                    val row = at(e.step)
+                    val name = e.target?.name?.trim()?.takeIf { it.isNotEmpty() }
+                    if (name != null && row.targetName == null) rows[e.step] = row.copy(targetName = name)
+                }
                 is RunEvent.Activity -> {
                     val row = at(e.step)
                     // 经 MCP 的调用自成一种行:说连接器名,不把 MCP 工具名露给用户
@@ -219,6 +226,20 @@ class RunTimelineViewModel(
                     said = row.said,
                     timing = StepTiming(modelTimes[row.step], measured.takeIf { it > 0 }, retryTimes[row.step] ?: 0),
                 )
+            }
+        }
+
+        /**
+         * 一步「做了什么」的直白说法：有控件名就用「工具 · 名字」(界面有多种语言,不用中文引号)，参数是包名时用应用名兜底，
+         * 只剩内部编号(@e40)时只说工具，不把编号露给用户。文案决策放在这里，界面只负责显示。
+         */
+        internal fun actionLabel(tool: String?, target: String?, detail: String?, appName: String? = null): String {
+            val name = target?.takeIf { it.isNotBlank() } ?: appName?.takeIf { it.isNotBlank() }
+            return when {
+                tool != null && name != null -> "$tool · $name"
+                tool != null && detail != null && !detail.startsWith("@") -> "$tool · $detail"
+                tool != null -> tool
+                else -> detail.orEmpty()
             }
         }
 

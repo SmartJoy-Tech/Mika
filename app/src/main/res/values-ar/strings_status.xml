@@ -19,6 +19,7 @@
     <string name="stop_summarizing">جارٍ إنهاء تلخيص ما تم…</string>
     <string name="notifications_title">الإشعارات</string>
     <string name="channel_progress">تقدّم المهمة</string>
+    <string name="channel_computer">الاتصال بالكمبيوتر</string>
     <string name="notif_normal">عادي</string>
     <plurals name="notif_lowered">
         <item quantity="zero">لن يظهر %1$d في نافذة منبثقة</item>

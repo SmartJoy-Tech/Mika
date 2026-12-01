@@ -14,19 +14,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.R
@@ -45,16 +52,21 @@ import com.wangzan101.mika.memory.ui.Row
 /** A private draft in the workspace, never a saved call profile or background request. */
 @Stable
 internal class CallTaskDraft {
-    var number by mutableStateOf("")
+    /** The number with its cursor/selection, so the dial pad edits where the user is pointing. */
+    var numberInput by mutableStateOf(TextFieldValue())
+    var number: String
+        get() = numberInput.text
+        set(value) { if (value != numberInput.text) numberInput = TextFieldValue(value, TextRange(value.length)) }
     var goal by mutableStateOf("")
     var questions by mutableStateOf("")
     var context by mutableStateOf("")
     var constraints by mutableStateOf("")
     var simOverride by mutableStateOf<String?>(null)
 
+    /** Any typed character counts, whitespace included, so it can be cleared and undo never writes over it. */
     val hasContent: Boolean
-        get() = number.isNotBlank() || goal.isNotBlank() || questions.isNotBlank() ||
-            context.isNotBlank() || constraints.isNotBlank()
+        get() = number.isNotEmpty() || goal.isNotEmpty() || questions.isNotEmpty() ||
+            context.isNotEmpty() || constraints.isNotEmpty()
 
     fun fill(number: String, brief: CallTaskBrief) {
         this.number = number
@@ -66,6 +78,29 @@ internal class CallTaskDraft {
     }
 
     fun snapshotFields(): List<String> = listOf(number, goal, questions, context, constraints, simOverride.orEmpty())
+
+    fun pressDialKey(key: Char) { numberInput = replaceNumberSelection(numberInput, key.toString()) }
+
+    fun pressDialBackspace() { numberInput = deleteNumberSelection(numberInput) }
+
+    /**
+     * Empties the written fields and hands back what was there, for an in-memory undo.
+     * The SIM chosen for this call is not part of the text and stays as it is.
+     */
+    fun clearText(): ClearedCallTaskText? {
+        if (!hasContent) return null
+        val cleared = ClearedCallTaskText(number, goal, questions, context, constraints)
+        number = ""; goal = ""; questions = ""; context = ""; constraints = ""
+        return cleared
+    }
+
+    /** Puts cleared text back, but never over anything the user has written since. */
+    fun undoClear(cleared: ClearedCallTaskText): Boolean {
+        if (hasContent) return false
+        number = cleared.number; goal = cleared.goal; questions = cleared.questions
+        context = cleared.context; constraints = cleared.constraints
+        return true
+    }
 
     companion object {
         val Saver = listSaver<CallTaskDraft, String>(
@@ -87,6 +122,13 @@ internal class CallTaskDraft {
     }
 }
 
+/** Text taken out by "clear draft"; lives only in memory and is never written to saved state. */
+internal class ClearedCallTaskText(
+    val number: String, val goal: String, val questions: String, val context: String, val constraints: String,
+) {
+    override fun toString(): String = "ClearedCallTaskText(redacted)"
+}
+
 internal data class CallTaskSubmission(
     val number: String, val simId: String?, val simLabel: String, val voiceName: String, val brief: CallTaskBrief,
 ) {
@@ -105,10 +147,19 @@ internal fun CallTaskScreen(
 ) {
     var showSims by rememberSaveable { mutableStateOf(false) }
     var review by remember { mutableStateOf<CallTaskSubmission?>(null) }
+    var dialPadOpen by rememberSaveable { mutableStateOf(false) }
+    // Undo is memory-only: a saved-state restore or process death never brings cleared text back.
+    var cleared by remember(draft) { mutableStateOf<ClearedCallTaskText?>(null) }
+    LaunchedEffect(draft, draft.hasContent) { if (draft.hasContent) cleared = null }
     val number = CallPolicy.outgoingNumber(draft.number)
     val goalLength = draft.goal.trim().length
     val maxGoal = CallTaskBrief.MAX_GOAL_CHARS
-    val questions = remember(draft.questions) { draft.questions.lineSequence().map(String::trim).filter(String::isNotEmpty).toList() }
+    var pendingQuestion by rememberSaveable { mutableStateOf("") }
+    val savedQuestions = remember(draft.questions) { draft.questions.lineSequence().map(String::trim).filter(String::isNotEmpty).toList() }
+    val questions = remember(savedQuestions, pendingQuestion) {
+        val pending = pendingQuestion.trim()
+        if (pending.isEmpty()) savedQuestions else savedQuestions + pending
+    }
     val badQuestions = questions.size > CallTaskBrief.MAX_QUESTIONS ||
         questions.any { it.length > CallTaskBrief.MAX_QUESTION_CHARS }
     val contextLength = draft.context.trim().length
@@ -123,31 +174,59 @@ internal fun CallTaskScreen(
     feedback?.let { CallFeedback(it) }
     val numberError = draft.number.isNotBlank() && number == null
     GroupCard(Modifier.testTag("call-task-fields")) {
-        CallFieldRow(MikaIcons.Phone, draft.number, { draft.number = it }, stringResource(R.string.calls_number),
-            editable, "call-number", keyboard = KeyboardType.Phone, ltr = true,
-            error = if (numberError) stringResource(R.string.calls_task_number_hint) else null)
+        CallFieldRow(MikaIcons.Phone, draft.numberInput, { draft.numberInput = it }, stringResource(R.string.calls_number),
+            editable, "call-number", error = if (numberError) stringResource(R.string.calls_task_number_hint) else null) {
+            IconButton(onClick = { dialPadOpen = !dialPadOpen }, enabled = editable, modifier = Modifier.testTag("call-dial-keypad-toggle")) {
+                Icon(MikaIcons.Keyboard, stringResource(if (dialPadOpen) R.string.calls_hide_dialpad else R.string.calls_show_dialpad),
+                    tint = if (dialPadOpen) MikaTheme.colors.accent else MikaTheme.colors.ink3)
+            }
+        }
+        if (dialPadOpen) {
+            Hairline()
+            CallDialPad(editable, canDelete = draft.numberInput.selection.max > 0,
+                onKey = draft::pressDialKey, onBackspace = draft::pressDialBackspace)
+        }
         Hairline()
         CallFieldRow(MikaIcons.Doc, draft.goal, { draft.goal = it }, stringResource(R.string.calls_task_goal_example),
-            editable, "call-task-goal", minLines = 3, maxLines = 6,
+            editable, "call-task-goal", minLines = if (draft.goal.isEmpty()) 2 else 1, maxLines = 6,
             error = if (goalLength > maxGoal) stringResource(R.string.calls_task_limit, goalLength, maxGoal) else null)
     }
 
+    val hasAnyContent = draft.hasContent || pendingQuestion.isNotBlank()
+    val pendingUndo = cleared?.takeIf { !hasAnyContent }
+    if (hasAnyContent || pendingUndo != null) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (pendingUndo != null) TextButton(onClick = { draft.undoClear(pendingUndo); cleared = null }, enabled = editable,
+                modifier = Modifier.testTag("call-task-undo-clear")) { Text(stringResource(R.string.undo)) }
+            else TextButton(onClick = { cleared = draft.clearText(); pendingQuestion = "" }, enabled = editable,
+                modifier = Modifier.testTag("call-task-clear")) { Text(stringResource(R.string.calls_clear_draft)) }
+        }
+    }
+
     // 三个可选项收在一行里;填过的草稿(例如从记录里复用)直接展开
-    val anyExtra = draft.questions.isNotBlank() || draft.context.isNotBlank() || draft.constraints.isNotBlank()
+    val filledExtras = listOf(questions.isNotEmpty(), draft.context.isNotBlank(), draft.constraints.isNotBlank()).count { it }
+    val anyExtra = filledExtras > 0
     var extrasOpen by rememberSaveable { mutableStateOf(false) }
     val showExtras = extrasOpen || anyExtra
     GroupCard {
         ListRow(if (showExtras) MikaIcons.ListChecks else MikaIcons.Plus,
             stringResource(R.string.calls_task_more), first = true, titleColor = MikaTheme.colors.accent,
             onClick = { if (!anyExtra) extrasOpen = !extrasOpen }.takeIf { !anyExtra },
-            modifier = Modifier.testTag("call-task-more"))
+            modifier = Modifier.testTag("call-task-more")) {
+            if (filledExtras > 0) RowValue("$filledExtras/3")
+            if (!anyExtra) CallExpandIcon(showExtras)
+        }
         if (showExtras) {
             Hairline()
-            CallFieldRow(MikaIcons.Doc, draft.questions, { draft.questions = it },
-                stringResource(R.string.calls_task_questions) + " · " + stringResource(R.string.calls_task_questions_hint),
-                editable, "call-task-questions", minLines = 2, maxLines = 5,
+            CallQuestionsField(
+                questions = savedQuestions,
+                pending = pendingQuestion,
+                onPendingChange = { pendingQuestion = it },
+                onQuestionsChange = { draft.questions = it.joinToString("\n") },
+                enabled = editable,
                 error = if (badQuestions) stringResource(R.string.calls_task_questions_limit,
-                    CallTaskBrief.MAX_QUESTIONS, CallTaskBrief.MAX_QUESTION_CHARS) else null)
+                    CallTaskBrief.MAX_QUESTIONS, CallTaskBrief.MAX_QUESTION_CHARS) else null,
+            )
             Hairline()
             CallFieldRow(MikaIcons.Message, draft.context, { draft.context = it }, stringResource(R.string.calls_task_context),
                 editable, "call-task-context", minLines = 1, maxLines = 5,
@@ -164,7 +243,10 @@ internal fun CallTaskScreen(
     GroupLabel(stringResource(R.string.calls_this_call))
     GroupCard {
         ListRow(MikaIcons.Mic, stringResource(R.string.calls_voice_title), first = true,
-            onClick = onVoiceProfiles.takeIf { editable }) { RowValue(callVoiceShort(voiceSummary)); RowChevron() }
+            onClick = onVoiceProfiles.takeIf { editable }) {
+            RowValue(callVoiceShort(voiceSummary))
+            RowChevron()
+        }
         val simValue = when {
             sim != null -> sim.label
             config.defaultOutgoingSimId != null && draft.simOverride == null -> stringResource(R.string.calls_sim_unavailable)
@@ -172,7 +254,8 @@ internal fun CallTaskScreen(
         }
         ListRow(MikaIcons.Phone, stringResource(R.string.calls_sim),
             onClick = if (editable) ({ showSims = true }) else null) {
-            RowValue(simValue, if (sim == null) ValueTone.Warn else ValueTone.Plain); RowChevron()
+            RowValue(simValue, if (sim == null) ValueTone.Warn else ValueTone.Plain)
+            RowChevron()
         }
     }
 
@@ -233,31 +316,188 @@ internal fun CallTaskScreen(
  */
 @Composable
 private fun CallFieldRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, onValue: (String) -> Unit, placeholder: String,
-    enabled: Boolean, tag: String, keyboard: KeyboardType = KeyboardType.Text, ltr: Boolean = false,
-    minLines: Int = 1, maxLines: Int = 1, error: String? = null,
+    icon: ImageVector, value: String, onValue: (String) -> Unit, placeholder: String,
+    enabled: Boolean, tag: String, minLines: Int = 1, maxLines: Int = 1, error: String? = null,
+) {
+    val single = maxLines == 1
+    CallFieldRowFrame(icon, value.isEmpty(), placeholder, single, error) {
+        BasicTextField(
+            value, onValue, Modifier.fillMaxWidth().testTag(tag), enabled = enabled,
+            singleLine = single, minLines = minLines, maxLines = maxLines,
+            textStyle = MikaType.Body.copy(color = MikaTheme.colors.ink, textDirection = TextDirection.Content),
+            cursorBrush = SolidColor(MikaTheme.colors.accent),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CallQuestionsField(
+    questions: List<String>,
+    pending: String,
+    onPendingChange: (String) -> Unit,
+    onQuestionsChange: (List<String>) -> Unit,
+    enabled: Boolean,
+    error: String? = null,
 ) {
     val c = MikaTheme.colors
-    val single = maxLines == 1
+    fun commitPending() {
+        val trimmed = pending.trim()
+        if (trimmed.isEmpty()) {
+            if (pending.isNotEmpty()) onPendingChange("")
+            return
+        }
+        if (questions.size >= CallTaskBrief.MAX_QUESTIONS) return
+        if (trimmed !in questions) onQuestionsChange(questions + trimmed)
+        onPendingChange("")
+    }
+    val canAdd = enabled && pending.isNotBlank() && questions.size < CallTaskBrief.MAX_QUESTIONS
+    CallFieldRowFrame(
+        icon = MikaIcons.Doc,
+        empty = pending.isEmpty(),
+        placeholder = stringResource(R.string.calls_task_questions),
+        single = questions.isEmpty(),
+        error = error,
+        trailing = if (canAdd) ({
+            IconButton(
+                onClick = ::commitPending,
+                modifier = Modifier.size(32.dp).testTag("call-task-question-add"),
+            ) {
+                Icon(MikaIcons.Plus, stringResource(R.string.calls_task_question_add), Modifier.size(18.dp), tint = c.accent)
+            }
+        }) else null,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            BasicTextField(
+                value = pending,
+                onValueChange = { raw ->
+                    if (!raw.contains('\n')) {
+                        onPendingChange(raw)
+                    } else {
+                        val parts = raw.split('\n')
+                        val updated = questions.toMutableList()
+                        for (line in parts.dropLast(1)) {
+                            val trimmed = line.trim()
+                            if (trimmed.isNotEmpty() && updated.size < CallTaskBrief.MAX_QUESTIONS && trimmed !in updated) {
+                                updated += trimmed
+                            }
+                        }
+                        if (updated != questions) onQuestionsChange(updated)
+                        onPendingChange(parts.last())
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().testTag("call-task-questions"),
+                enabled = enabled,
+                singleLine = true,
+                textStyle = MikaType.Body.copy(color = c.ink, textDirection = TextDirection.Content),
+                cursorBrush = SolidColor(c.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { commitPending() }),
+            )
+            if (questions.isNotEmpty()) {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 124.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        questions.forEachIndexed { index, item ->
+                            Surface(
+                                shape = MikaShapes.Chip,
+                                color = c.fill,
+                                border = BorderStroke(1.dp, c.ink3.copy(alpha = 0.22f)),
+                            ) {
+                                Row(
+                                    Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        item,
+                                        Modifier.weight(1f, fill = false).clickable(enabled = enabled && pending.isBlank()) {
+                                            onPendingChange(item)
+                                            onQuestionsChange(questions.filterIndexed { i, _ -> i != index })
+                                        },
+                                        style = MikaType.Caption,
+                                        color = c.ink,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Icon(
+                                        MikaIcons.Close,
+                                        stringResource(R.string.calls_task_question_remove, item),
+                                        Modifier.size(16.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button) {
+                                            onQuestionsChange(questions.filterIndexed { i, _ -> i != index })
+                                        }.padding(2.dp),
+                                        tint = c.ink3,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The number row: keeps the cursor/selection (the dial pad edits there), reads left to right, and has a [trailing] action. */
+@Composable
+private fun CallFieldRow(
+    icon: ImageVector, value: TextFieldValue, onValue: (TextFieldValue) -> Unit, placeholder: String,
+    enabled: Boolean, tag: String, error: String? = null, trailing: @Composable () -> Unit,
+) {
+    CallFieldRowFrame(icon, value.text.isEmpty(), placeholder, single = true, error, trailing) {
+        BasicTextField(
+            value, onValue, Modifier.fillMaxWidth().testTag(tag), enabled = enabled, singleLine = true,
+            textStyle = MikaType.Body.copy(color = MikaTheme.colors.ink, textDirection = TextDirection.Ltr),
+            cursorBrush = SolidColor(MikaTheme.colors.accent),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        )
+    }
+}
+
+@Composable
+private fun CallFieldRowFrame(
+    icon: ImageVector, empty: Boolean, placeholder: String, single: Boolean, error: String?,
+    trailing: (@Composable () -> Unit)? = null, field: @Composable () -> Unit,
+) {
+    val c = MikaTheme.colors
+    val compact = single && error == null
     Row(
-        Modifier.fillMaxWidth().heightIn(min = MikaSize.RowMin).padding(horizontal = 16.dp, vertical = if (single) 0.dp else 12.dp),
-        verticalAlignment = if (single) Alignment.CenterVertically else Alignment.Top,
+        Modifier.fillMaxWidth().heightIn(min = MikaSize.RowMin)
+            .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp, top = if (compact) 0.dp else 12.dp,
+                bottom = if (compact) 0.dp else 12.dp),
+        verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         IconTile(icon)
-        Column(Modifier.weight(1f).padding(top = if (single) 0.dp else 5.dp)) {
+        Column(Modifier.weight(1f).padding(top = if (compact) 0.dp else 5.dp)) {
             Box {
-                if (value.isEmpty()) Text(placeholder, style = MikaType.Body, color = c.ink3)
-                BasicTextField(
-                    value, onValue, Modifier.fillMaxWidth().testTag(tag), enabled = enabled,
-                    singleLine = single, minLines = minLines, maxLines = maxLines,
-                    textStyle = MikaType.Body.copy(color = c.ink,
-                        textDirection = if (ltr) TextDirection.Ltr else TextDirection.Content),
-                    cursorBrush = SolidColor(c.accent),
-                    keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-                )
+                if (empty) Text(placeholder, style = MikaType.Body, color = c.ink3)
+                field()
             }
-            error?.let { Text(it, Modifier.padding(top = 4.dp), style = MikaType.Caption, color = c.bad) }
+            error?.let { Text(it, Modifier.padding(top = 6.dp), style = MikaType.Caption, color = c.bad) }
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Only edits the draft number at its cursor; dialling still goes through the review dialog. */
+@Composable
+private fun CallDialPad(enabled: Boolean, canDelete: Boolean, onKey: (Char) -> Unit, onBackspace: () -> Unit) {
+    CallDialPadGrid(CallDialLayouts.number, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+        .testTag("call-dial-pad"), spacing = 6.dp) { key ->
+        when (key) {
+            CallDialKey.Backspace -> CallDialKeyButton(onBackspace, enabled && canDelete, "call-dial-backspace",
+                minHeight = 48.dp, verticalPadding = 2.dp) {
+                Text(stringResource(R.string.calls_delete_digit), style = MikaType.Body)
+            }
+            is CallDialKey.Symbol -> CallDialKeyButton({ onKey(key.char) }, enabled, "call-dial-key-${key.char}",
+                minHeight = 48.dp, verticalPadding = 2.dp) {
+                Text(key.char.toString(), style = MikaType.Title)
+            }
         }
     }
 }

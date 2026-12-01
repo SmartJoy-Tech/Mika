@@ -8,7 +8,6 @@
     <string name="voice_hub_services_sub">%1$d disponibles</string>
     <string name="voice_hub_footer">Elige quién hace cada tarea. Los servicios de voz son las cuentas de donde salen estas opciones.</string>
     <string name="voice_hub_setup">Configurar</string>
-    <string name="voice_hub_ready">Listo</string>
     <string name="voice_hub_off">Desactivado</string>
     <string name="voice_hub_none">Sin elegir</string>
     <string name="voice_source_device">Este teléfono · gratis</string>
@@ -31,6 +30,8 @@
     <string name="voice_settings_of">Ajustes de %1$s</string>
     <string name="voice_voice">Voz</string>
     <string name="voice_voice_default">Predeterminada</string>
+    <string name="voice_tts_engine">Motor TTS</string>
+    <string name="voice_engine_default">Predeterminado del sistema</string>
     <string name="realtime_lead">Habla con Mika e interrúmpela cuando quieras. Las llamadas telefónicas con IA usan la misma opción salvo que elijan la suya.</string>
     <string name="realtime_empty">Aún no hay modelo de llamada de voz</string>
     <string name="realtime_empty_note">Elige uno abajo o conecta un servicio de voz que ofrezca llamadas.</string>
@@ -49,7 +50,6 @@
     <string name="voice_services_footer">Antes de eliminar una cuenta de chat te avisamos de qué usos de voz se verán afectados.</string>
     <string name="voice_add_advanced">Avanzado</string>
     <string name="voice_add_custom">Personalizado</string>
-    <string name="voice_add_custom_sub">Introduce tú los ID de modelo, protocolos y direcciones</string>
     <string name="voice_preset_compat">Servicio compatible con OpenAI</string>
     <string name="voice_preset_compat_sub">Entrada de voz · lectura · tiempo real · dirección + clave</string>
     <string name="voice_preset_selfhosted">Reconocimiento autoalojado</string>
@@ -59,7 +59,6 @@
     <string name="voice_region_beijing">Pekín</string>
     <string name="voice_region_singapore">Singapur</string>
     <string name="voice_compat_lead">Para servicios compatibles con las API de audio de OpenAI. Rellena los modelos que quieras y deja el resto en blanco.</string>
-    <string name="voice_compat_models">Modelos</string>
     <string name="voice_compat_models_note">Deja en blanco los modelos que el servicio no ofrezca.</string>
     <string name="voice_selfhosted_lead">Un servidor de reconocimiento en streaming en tu propia red. Introduce su dirección; no hace falta cuenta.</string>
     <string name="voice_field_api_key">Clave API</string>
@@ -77,9 +76,6 @@
     <string name="voice_use_for_realtime">Usar para llamadas de voz</string>
     <string name="voice_result_in_use">En uso</string>
     <string name="voice_result_done">Listo</string>
-    <string name="calls_who_speaks">Quién habla</string>
-    <string name="calls_what_to_say">Qué decir por teléfono</string>
-    <string name="calls_profile_summary">Saludo, instrucciones y duración de la llamada</string>
     <string name="calls_voice_title">Voz de la llamada</string>
     <string name="calls_voice_shared_note">Esta voz se comparte con las llamadas de voz del chat.</string>
     <string name="calls_audio_title">Audio de las llamadas</string>
@@ -91,4 +87,10 @@
     <string name="calls_audio_checked">Comprobado</string>
     <string name="calls_audio_unchecked">Sin comprobar</string>
     <string name="voice_stt_footer">El reconocimiento del propio teléfono es gratis. Las opciones en línea vienen de tus servicios de voz; di una frase para probar una antes de elegirla.</string>
+    <string name="voice_audition">Escuchar %1$s</string>
+    <string name="voice_fallback_footer_stt">Si la entrada de voz tiene límite de uso, el servicio está saturado o no responde a tiempo, Mika envía la misma grabación al siguiente modelo en orden. Solo los modelos que transcriben cuando terminas de hablar pueden ser de respaldo.</string>
+    <string name="voice_fallback_footer_tts">Si la lectura en voz alta tiene límite de uso, el servicio está saturado o no responde a tiempo, Mika prueba el siguiente modelo en orden antes de empezar a reproducir. Los respaldos usan su propia voz predeterminada.</string>
+    <string name="voice_fallback_pick_title">Respaldo de %1$s</string>
+    <string name="voice_fallback_none">Todavía no hay otro modelo que pueda ser de respaldo</string>
+    <string name="voice_fallback_pick_option">%1$s · %2$s</string>
 </resources>

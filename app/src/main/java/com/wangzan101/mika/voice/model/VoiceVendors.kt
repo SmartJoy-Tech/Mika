@@ -144,7 +144,9 @@ object VoiceVendors {
     private fun bailianModels(service: String, region: BailianRegion, workspace: String) = BailianProtocol.MODELS.take(2).map { model ->
         stt(service, model, if (model == BailianProtocol.DEFAULT_MODEL) "Fun-ASR Realtime" else "Paraformer Realtime v2",
             SttBinding(SttProtocol.BailianStreaming, endpoint = region.endpoint(workspace), region = region.name, businessSpace = workspace))
-    } + tts(service, "qwen3-tts-flash", "Qwen TTS Flash",
+    } + stt(service, "qwen3-asr-flash", "Qwen3 ASR Flash",
+        SttBinding(SttProtocol.BailianQwenAsr, if (region == BailianRegion.Singapore) QWEN_TTS_SINGAPORE else QWEN_TTS_BEIJING),
+    ) + tts(service, "qwen3-tts-flash", "Qwen TTS Flash",
         TtsBinding(TtsProtocol.BailianQwenTts, if (region == BailianRegion.Singapore) QWEN_TTS_SINGAPORE else QWEN_TTS_BEIJING,
             voice = "Cherry"))
 

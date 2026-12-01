@@ -19,6 +19,11 @@ data class KnowledgeEntry(
     val links: List<Link> = emptyList(),
     /** 同一服务另一种运行面的条目名:App 条目写它的站点,站点条目写它的 App。 */
     val related: List<String> = emptyList(),
+    /**
+     * App 条目:它关联站点的域名(取自那些 SITE.md 的 domains)。这些域名上的 https 链接可以指定由本 App 打开,
+     * 接不接由系统按 App 自己声明的链接范围当场判断(见 LinkPolicy.onSite);站点条目为空。
+     */
+    val webDomains: List<String> = emptyList(),
     /** 站点命令的声明(只有站点有);脚本正文由 [GuideCatalog.siteCommands] 取。 */
     val commands: List<SiteCommandDecl> = emptyList(),
     /** 正文附了 Mika 自学、还没核实的 App 知识试用稿。 */

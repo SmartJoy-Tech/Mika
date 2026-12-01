@@ -223,6 +223,18 @@ class MemoryViewModel(
         skillsChanged()
     }
 
+    /**
+     * 直接改一份已收下技能的全文(#956):过和收下、导入同一道校验,不过返回原因(编辑框里显示,字不丢);
+     * 头部名字对齐目录名,来源、结果、状态都不动;旧版由 update 先归档,「恢复上一版」照常可用。
+     */
+    fun editSkill(name: String, text: String): String? {
+        val p = skills ?: return tr(R.string.skill_bad_format)
+        SkillDrafter.validate(text, toolNames, scriptTool, runnableScripts)?.let { return SKILL_PROBLEMS[it] ?: tr(R.string.skill_bad_format) }
+        p.update(name) { it.copy(markdown = PersonalSkills.withName(text, name)) } ?: return tr(R.string.skill_changed)
+        skillsChanged()
+        return null
+    }
+
     fun restorePreviousSkill(name: String) {
         val p = skills ?: return
         val revision = p.revisions(name).firstOrNull() ?: return

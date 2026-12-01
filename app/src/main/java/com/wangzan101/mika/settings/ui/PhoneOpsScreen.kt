@@ -4,6 +4,7 @@ import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -38,6 +39,7 @@ import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
 import com.wangzan101.mika.ui.components.TileTone
 import com.wangzan101.mika.ui.components.ValueTone
+import com.wangzan101.mika.ui.components.focusHighlightTarget
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.memory.ui.Link
@@ -67,6 +69,7 @@ fun PhoneOpsScreen(
             ListRow(
                 MikaIcons.Hand, stringResource(R.string.settings_a11y), first = true,
                 onClick = check.problems.firstOrNull { it is Problem.Accessibility }?.let { { onProblem(it) } },
+                modifier = Modifier.focusHighlightTarget(SettingsFocusKey.ACCESSIBILITY),
             ) { RowValue(a11yText, a11yTone) }
             // 安卓 12 以下手机功能不可用,不列这一行(系统版本那一行已说明)
             if (status.sdkInt >= Prerequisites.MIN_SDK) {
@@ -94,13 +97,20 @@ fun PhoneOpsScreen(
                     status.shellTransport == ShellTransport.Shizuku -> ValueTone.Bad
                     else -> ValueTone.Plain
                 }
+                val shizukuTileTone = when (shizukuTone) {
+                    ValueTone.Ok -> TileTone.Ok
+                    ValueTone.Bad -> TileTone.Bad
+                    ValueTone.Warn -> TileTone.Warn
+                    else -> TileTone.Neutral
+                }
                 ListRow(
                     MikaIcons.Shield,
                     stringResource(R.string.phone_shizuku_group),
-                    null,
+                    subtitle = shizukuValue,
+                    tone = shizukuTileTone,
                     onClick = if (shizuku.installed || shizuku.running) onGrantShizuku else onOpenShizukuGuide,
-                    modifier = Modifier.testTag("phone-shizuku-status"),
-                ) { RowValue(shizukuValue, shizukuTone) }
+                    modifier = Modifier.testTag("phone-shizuku-status").focusHighlightTarget(SettingsFocusKey.SHIZUKU),
+                ) { RowChevron() }
             }
             val tooOld = status.sdkInt < Prerequisites.MIN_SDK
             val focusWarning = Problem.FocusMayLeak in check.problems
@@ -127,33 +137,40 @@ fun PhoneOpsScreen(
         if (status.sdkInt >= Prerequisites.MIN_SDK) {
             GroupLabel(stringResource(R.string.phone_transport_title))
             GroupCard {
-                // 固定三选一,和其它页面一样用分段控件
-                val options = listOf(
-                    ShellTransport.Auto to stringResource(R.string.phone_transport_auto),
-                    ShellTransport.WirelessDebugging to stringResource(R.string.phone_transport_wireless),
-                    ShellTransport.Shizuku to stringResource(R.string.phone_transport_shizuku),
-                )
-                SegmentedControl(
-                    options.map { it.second },
-                    options.indexOfFirst { it.first == status.shellTransport },
-                    { onSelectTransport(options[it].first) },
-                    Modifier.padding(12.dp),
-                    tags = options.map { "phone-transport-${it.first.name}" },
-                )
+                Box(Modifier.fillMaxWidth().focusHighlightTarget(SettingsFocusKey.SHELL_TRANSPORT)) {
+                    // 固定三选一,和其它页面一样用分段控件
+                    val options = listOf(
+                        ShellTransport.Auto to stringResource(R.string.phone_transport_auto),
+                        ShellTransport.WirelessDebugging to stringResource(R.string.phone_transport_wireless),
+                        ShellTransport.Shizuku to stringResource(R.string.phone_transport_shizuku),
+                    )
+                    SegmentedControl(
+                        options.map { it.second },
+                        options.indexOfFirst { it.first == status.shellTransport },
+                        { onSelectTransport(options[it].first) },
+                        Modifier.padding(12.dp),
+                        tags = options.map { "phone-transport-${it.first.name}" },
+                    )
+                }
             }
             FooterNote(stringResource(R.string.phone_transport_sub))
 
             val shizuku = status.shizuku
+            val permNeeded = shizuku.running && !shizuku.permissionGranted
             GroupLabel(stringResource(R.string.phone_shizuku_group))
             GroupCard {
                 val actionTitle = stringResource(
-                    if (shizuku.running && !shizuku.permissionGranted) R.string.phone_shizuku_grant
+                    if (permNeeded) R.string.phone_shizuku_grant
                     else R.string.phone_shizuku_open_app
                 )
                 ListRow(
                     MikaIcons.Shield,
                     actionTitle,
+                    // Surface the status text as subtitle when permission is needed so
+                    // the user immediately understands why the row is highlighted red.
+                    subtitle = if (permNeeded) stringResource(R.string.phone_shizuku_perm_needed) else null,
                     first = true,
+                    tone = if (permNeeded) TileTone.Bad else TileTone.Neutral,
                     onClick = if (shizuku.installed || shizuku.running) onGrantShizuku else onOpenShizukuGuide,
                     modifier = Modifier.testTag("phone-shizuku-action"),
                 ) { RowChevron() }
@@ -167,6 +184,8 @@ fun PhoneOpsScreen(
                 }
             }
             FooterNote(stringResource(R.string.phone_shizuku_footer))
+
+            PhoneDataSection()
 
             GroupLabel(stringResource(R.string.phone_channel))
             GroupCard {

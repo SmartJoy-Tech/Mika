@@ -64,6 +64,7 @@ internal object RunCommand : SandboxTool {
             "command" to buildJsonObject { put("type", "string"); put("description", "The shell command, 1-20000 characters."); put("minLength", 1); put("maxLength", 20000) },
             "timeoutSec" to int(TIMEOUT, 1, 600),
             "cwd" to str("Optional working directory, a relative path under /workspace."),
+            "background" to bool("Start it in the background and return a jobId at once (default false); timeoutSec does not apply. Use for servers and long builds."),
         ), listOf("command"))
 
     override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { ws, _ -> runCommand(a, ws, ctx.callId, ctx.sub, ctx.tools) }
@@ -106,6 +107,8 @@ internal object ReadFile : SandboxTool {
             "path" to str("Workspace/skill path, or a /folders file returned by list_folder_files."),
             "offset" to int("Byte offset to start at (default 0).", 0),
             "limit" to int("Bytes to read, 1-262144 (default 65536).", 1, MAX_READ_BYTES),
+            "startLine" to int("Read by lines instead of bytes: first line to return, 1-based. Not for /folders paths.", 1),
+            "lineCount" to int("With startLine: lines to return, 1-$MAX_LINES (default 200).", 1, MAX_LINES),
         ), listOf("path"))
 
     override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { ws, _ -> withContext(Dispatchers.IO) { readFile(a, ws) } }
@@ -126,7 +129,7 @@ internal object WriteFile : SandboxTool {
             "path" to str("Workspace path, or a file in a granted /folders directory returned by list_folder_files."),
             "content" to str("The text to write, at most 1 MB."),
             "append" to bool("Append instead of replacing (default false)."),
-            "expectedSha256" to str("For an existing /folders file, sha256 from its latest read_file result. Omit only to create a new file."),
+            "expectedSha256" to str("sha256 from the file's latest read_file result; the write is refused if the file changed since. Required for an existing /folders file; omit only to create a new file there."),
         ), listOf("path", "content"))
 
     override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { ws, _ -> tree.shared { withContext(Dispatchers.IO) { writeFile(a, ws) } } }
@@ -136,6 +139,91 @@ internal object WriteFile : SandboxTool {
         res(r, "path")?.let { log.writtenPaths += it }
         return listOf(output("write_file 写入 ${res(r, "path")}(${res(r, "bytesWritten")} 字节,文件现为 ${res(r, "size")} 字节)"))
     }
+}
+
+internal object EditFile : SandboxTool {
+    override val verb = Verb.EditFile
+    override val label = "改文件"
+    override val risk = Risk.Write
+    override val logged = true
+    override val wideTarget = true
+    override val def = ToolDef("edit_file",
+        Prompts.tool("edit_file"),
+        mapOf(
+            "path" to str("Workspace path, or a file in a granted /folders directory returned by list_folder_files."),
+            "old" to str("The exact text to replace, including whitespace and line breaks."),
+            "new" to str("The replacement text (may be empty to delete)."),
+            "count" to int("How many times old must occur; all of them are replaced (default 1).", 1, 10_000),
+            "expectedSha256" to str("Optional sha256 from the latest read_file; the edit is refused if the file changed since."),
+        ), listOf("path", "old", "new"))
+
+    override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { ws, _ -> tree.shared { withContext(Dispatchers.IO) { editFile(a, ws) } } }
+    override fun logTarget(o: JsonObject, r: ToolExecution, ctx: ToolContext) = o.argStr("path")
+    override fun observations(o: JsonObject, r: ToolExecution, log: EvidenceLog): List<Observation> {
+        if (!ok(r)) return emptyList()
+        res(r, "path")?.let { log.writtenPaths += it }
+        return listOf(output("edit_file 改了 ${res(r, "path")}(${res(r, "replacements")} 处,文件现为 ${res(r, "size")} 字节)"))
+    }
+}
+
+internal object ListFiles : SandboxTool {
+    override val verb = Verb.ListFiles
+    override val label = "列出文件"
+    override val risk = Risk.Read
+    override val concurrency = Concurrency.ParallelSafe
+    override val def = ToolDef("list_files",
+        Prompts.tool("list_files"),
+        mapOf(
+            "path" to str("Directory to list (default /workspace), under /workspace or /opt/mika/skills."),
+            "glob" to str("Optional name filter, e.g. *.csv; with a slash it matches the path relative to path, e.g. **/*.py."),
+            "recursive" to bool("Include subdirectories (default false)."),
+            "maxEntries" to int("At most this many entries, 1-$MAX_LIST (default 200).", 1, MAX_LIST),
+        ), emptyList())
+
+    override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { ws, _ -> withContext(Dispatchers.IO) { listFiles(a, ws) } }
+}
+
+private const val JOB_ID = "jobId returned by run_command with background true."
+
+internal object JobStatus : SandboxTool {
+    override val verb = Verb.JobStatus
+    override val label = "查看后台命令"
+    override val risk = Risk.Read
+    override val concurrency = Concurrency.ParallelSafe
+    override val def = ToolDef("job_status", Prompts.tool("job_status"), mapOf(
+        "jobId" to str("$JOB_ID Omit to list all background commands of this task."),
+    ), emptyList())
+
+    override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { _, _ -> jobStatus(a) }
+}
+
+internal object JobOutput : SandboxTool {
+    override val verb = Verb.JobOutput
+    override val label = "读后台命令输出"
+    override val risk = Risk.Read
+    override val concurrency = Concurrency.ParallelSafe
+    override val def = ToolDef("job_output", Prompts.tool("job_output"), mapOf(
+        "jobId" to str(JOB_ID),
+        "offset" to int("Byte offset to read from: 0, or nextOffset from the previous job_output (default 0).", 0),
+        "limit" to int("Bytes to return, 1-$MAX_JOB_READ (default 16384).", 1, MAX_JOB_READ),
+        "waitSec" to int("Wait up to this many seconds, 0-30, for new output or for the command to end (default 0).", 0, 30),
+    ), listOf("jobId"))
+
+    override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { _, _ -> withContext(Dispatchers.IO) { jobOutput(a) } }
+    override fun observations(o: JsonObject, r: ToolExecution, log: EvidenceLog) =
+        listOfNotNull(res(r, "output")?.takeIf { ok(r) && it.isNotEmpty() }?.let { output(it, Place.command("job_output ${o.argStr("jobId")}")) })
+}
+
+internal object JobStop : SandboxTool {
+    override val verb = Verb.JobStop
+    override val label = "停止后台命令"
+    override val risk = Risk.Write
+    override val def = ToolDef("job_stop", Prompts.tool("job_stop"), mapOf(
+        "jobId" to str(JOB_ID),
+    ), listOf("jobId"))
+
+    override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { _, _ -> jobStop(a) }
+    override fun logTarget(o: JsonObject, r: ToolExecution, ctx: ToolContext) = o.argStr("jobId")
 }
 
 internal object SearchFiles : SandboxTool {
@@ -238,5 +326,6 @@ internal object ListFolderFiles : SandboxTool {
 }
 
 internal object SandboxGroup {
-    val tools: List<AgentTool> = listOf(RunCommand, RunBundledScript, ReadFile, WriteFile, SearchFiles, ShareFile, ViewImage, ListFolderFiles)
+    val tools: List<AgentTool> = listOf(RunCommand, RunBundledScript, ReadFile, WriteFile, EditFile, ListFiles, SearchFiles, ShareFile, ViewImage, ListFolderFiles,
+        JobStatus, JobOutput, JobStop)
 }

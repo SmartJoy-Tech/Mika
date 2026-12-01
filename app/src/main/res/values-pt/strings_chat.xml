@@ -20,7 +20,6 @@
     <string name="recommendations_drag_hint">Arraste a alça para mudar a ordem de exibição.</string>
     <string name="recommendations_move_up">Mover para cima</string>
     <string name="recommendations_move_down">Mover para baixo</string>
-    <string name="recommendations_sub">Gerencie as tarefas e os prompts da tela inicial</string>
     <string name="recommendations_add">Adicionar tarefa</string>
     <string name="recommendations_edit">Editar tarefa</string>
     <string name="recommendations_empty">Nenhuma tarefa recomendada</string>
@@ -43,7 +42,6 @@
     <string name="chat_working_on">Trabalhando em %1$s</string>
     <string name="chat_working">Trabalhando</string>
     <string name="share_draft_failed">Não foi possível adicionar o conteúdo compartilhado à conversa</string>
-    <string name="chat_wait_previous_task">Começa quando a tarefa anterior terminar</string>
     <string name="chat_wait_unlock">Aguardando você desbloquear</string>
     <string name="chat_waiting_for_you">Aguardando você</string>
     <string name="chat_paused">Pausado</string>
@@ -64,7 +62,6 @@
     <string name="drawer_personal">Assistente pessoal</string>
     <string name="chat_new">Nova conversa</string>
     <string name="chat_expand_steps">Mostrar passos</string>
-    <string name="chat_collapse_steps">Ocultar passos</string>
     <string name="chat_view_process">Ver como foi</string>
     <string name="chat_unlock_body">Seu celular está bloqueado. O Mika continuará quando você o desbloquear.</string>
     <string name="chat_input_body">%1$s\nToque em uma opção ou digite abaixo. %2$s</string>
@@ -77,9 +74,7 @@
     <string name="chat_restart_task">Começar de novo</string>
     <string name="chat_resume_request">Continue do ponto de interrupção: %1$s</string>
     <string name="chat_restart_request">Comece de novo: %1$s</string>
-    <string name="chat_view_source">Ver origem</string>
     <string name="chat_open">Abrir</string>
-    <string name="chat_attach_rejected">Não foi possível adicionar: %1$s (cada arquivo deve ter menos de 200 MB)</string>
     <string name="chat_stop">Parar</string>
     <string name="chat_send">Enviar</string>
     <string name="chat_scroll_to_bottom">Ir para o final</string>
@@ -92,7 +87,6 @@
     <string name="memory_and_skills">Memória e habilidades</string>
     <string name="drawer_browser">Navegador</string>
     <string name="drawer_recent">Recentes</string>
-    <string name="drawer_busy">Há uma tarefa em andamento. Você poderá trocar de conversa quando ela terminar.</string>
     <string name="drawer_delete_title">Excluir esta conversa?</string>
     <string name="drawer_delete_body">“%1$s” e os arquivos dela serão excluídos.</string>
     <string name="drawer_delete_running">A tarefa em andamento será interrompida.</string>
@@ -177,11 +171,6 @@
     <string name="steer_interrupted_reply">Interrompido pela sua mensagem</string>
     <string name="steer_next">A tarefa atual terminou; está na fila como a próxima</string>
     <string name="steer_cancelled">Cancelado</string>
-    <plurals name="chat_steps_done">
-        <item quantity="one">%1$d passo</item>
-        <item quantity="many">%1$d passos</item>
-        <item quantity="other">%1$d passos</item>
-    </plurals>
     <string name="step_viewed">Viu %1$s</string>
     <string name="step_viewed_part">Viu %2$s em %1$s</string>
     <string name="step_failed">Falhou</string>
@@ -197,7 +186,6 @@
         <item quantity="other">%1$d capturas de tela</item>
     </plurals>
     <string name="attach_add">Adicionar anexo</string>
-    <string name="attach_close">Fechar painel de anexos</string>
     <string name="attach_blocked_running">Não dá para adicionar anexos enquanto uma tarefa está em execução — mude para o modo de fila primeiro</string>
     <string name="attach_camera">Câmera</string>
     <string name="attach_album">Fotos</string>
@@ -205,6 +193,7 @@
     <string name="attach_recent">Fotos recentes</string>
     <string name="attach_recent_partial">Fotos que você permitiu o Mika acessar</string>
     <string name="attach_all">Todas as fotos</string>
+    <string name="attach_more">Mais</string>
     <string name="attach_change">Alterar acesso</string>
     <string name="attach_no_photos">Ainda não há fotos</string>
     <string name="attach_need_access">Para escolher fotos aqui, permita que o Mika acesse suas fotos</string>
@@ -240,9 +229,6 @@
     <string name="zoom_in">Ampliar</string>
     <string name="chat_message_actions">Opções da mensagem</string>
     <string name="chat_copy">Copiar</string>
-    <string name="share_card_question">Pergunta</string>
-    <string name="share_card_answer">Resposta</string>
-    <string name="share_card_made_by">Concluído por Mika</string>
     <string name="chat_quote">Citar</string>
     <string name="chat_select_text">Selecionar texto</string>
     <string name="chat_copied">Copiado</string>
@@ -254,7 +240,6 @@
     <string name="chat_branch_attachments_skipped">Nem todos os anexos foram copiados</string>
     <string name="chat_branch_retry">Perguntar de novo daqui</string>
     <string name="chat_branch_attachments_readd">Anexe novamente os arquivos que quiser incluir</string>
-    <string name="chat_attach_unavailable">Não foi possível adicionar: %1$s. Verifique se os arquivos estão disponíveis e dentro do limite de tamanho.</string>
     <string name="chat_attach_too_large">%1$s: excede o limite de %2$s</string>
     <string name="chat_attach_low_device_space">%1$s: espaço insuficiente no celular; libere espaço e tente novamente</string>
     <string name="chat_attach_workspace_limit">%1$s: o armazenamento do espaço de trabalho atingiu o limite; remova arquivos do espaço de trabalho e tente novamente</string>
@@ -277,14 +262,13 @@
     <string name="pip_closed_hint">Fechada para esta tarefa. Toque em “Mostrar tela” no canto inferior direito ou abra “Telas em segundo plano” no menu lateral.</string>
     <string name="chat_conversation_tokens">Esta conversa: %1$s</string>
     <string name="chat_conversation_tokens_partial">Esta conversa: pelo menos %1$s</string>
+    <string name="chat_current_model">Modelo atual</string>
+    <string name="chat_usage_view_details">Ver uso de tokens</string>
     <string name="chat_task_cost_estimate">Aprox. %1$s</string>
     <string name="chat_task_cost_partial">%1$s (parcial)</string>
     <string name="chat_task_cost_unavailable">Custo indisponível</string>
     <string name="follow_up_steer">Guiar</string>
     <string name="follow_up_queue">Enfileirar</string>
-    <string name="follow_up_steer_hint">O próximo passo vai ajustar a tarefa atual</string>
-    <string name="follow_up_steer_hint_paused">A tarefa está pausada; isto vale quando continuar</string>
-    <string name="follow_up_steer_hint_queued">Isto vale quando a tarefa começar</string>
     <string name="follow_up_queue_hint">Começa quando a tarefa atual terminar</string>
     <string name="follow_up_count">Na fila · %1$d</string>
     <string name="follow_up_edit">Editar</string>
@@ -293,7 +277,6 @@
     <string name="follow_up_idle_hint">Serão executadas uma a uma quando você iniciar uma tarefa</string>
     <string name="follow_up_already_started">Esta já começou; pare-a diretamente se precisar</string>
     <string name="chat_placeholder_queue">Escreva a próxima tarefa…</string>
-    <string name="voice_placeholder_queue">Diga a próxima tarefa…</string>
     <string name="steer_received_paused">Entendi — será usado quando a tarefa continuar</string>
     <plurals name="drawer_archive_many_done">
         <item quantity="one">%1$d conversa arquivada</item>
@@ -321,20 +304,11 @@
     <string name="task_field_insert">Inserir</string>
     <string name="task_fields_too_many">Use no máximo %1$d campos diferentes.</string>
     <string name="task_fill_apply">Preencher entrada</string>
-    <string name="chat_read_aloud">Read aloud</string>
-    <string name="chat_stop_speaking">Stop speaking</string>
-    <string name="chat_audio">Audio</string>
-    <string name="chat_audio_play">Play</string>
-    <string name="chat_audio_stop">Stop</string>
-    <string name="plus_sub_album">Escolher das suas fotos, várias permitidas</string>
-    <string name="plus_sub_files">Documentos, PDFs, arquivos</string>
-    <string name="plus_sub_device">Explorar pastas neste telefone</string>
+    <string name="chat_audio">Áudio</string>
+    <string name="chat_audio_play">Reproduzir</string>
+    <string name="chat_audio_stop">Parar</string>
     <string name="plus_clipboard">Área de transferência</string>
-    <string name="plus_sub_clipboard">Colar o que você acabou de copiar</string>
     <string name="plus_sub_teach">Mostre uma vez e o Mika aprende</string>
-    <string name="plus_sub_skills">Usar uma habilidade neste turno</string>
-    <string name="plus_sub_tasks">Preencher uma tarefa salva na entrada</string>
-    <string name="plus_sub_browser">Navegador integrado</string>
     <string name="plus_skills_empty">Ainda não há habilidades pessoais. As que o Mika aprender com tarefas concluídas aparecerão aqui.</string>
     <string name="plus_clipboard_empty">Nada para colar da área de transferência</string>
     <string name="plus_skill_directive">Usar a habilidade “%1$s”: </string>
@@ -359,4 +333,6 @@
     <string name="chat_example_share_title">Compartilhe o Mika com um amigo</string>
     <string name="chat_example_share_blurb">Indique para quem vai usar</string>
     <string name="chat_example_share">Compartilhe o link do projeto Mika https://github.com/wangzan101/mika com um amigo e diga que ele opera o celular por você.</string>
+    <string name="chat_video">Vídeo</string>
+    <string name="chat_video_play">Reproduzir</string>
 </resources>

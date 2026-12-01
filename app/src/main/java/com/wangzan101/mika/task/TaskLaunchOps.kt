@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.i18n.AppLanguage
 import com.wangzan101.mika.i18n.tr
 import android.app.NotificationManager
 import android.os.RemoteException
@@ -63,7 +64,11 @@ internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
     provenance: RunProvenance = RunProvenance(), triggerKey: String? = null,
     triggerActionGoal: String? = null, triggerThreadId: String? = null, mcpExternalId: String? = null, messageId: String? = null,
     channelPeer: ChannelPeer? = null, channelMessageId: String? = null, triggerCondition: String? = null, workflowAttemptId: String? = null,
-    brief: String? = null) {
+    brief: String? = null, preauthorizedCallNumber: String? = null) {
+    if (pausedBlocks()) {
+        finishPausedStart(provenance, triggerKey, mcpExternalId, workflowAttemptId, channelPeer, channelMessageId, followUp = null)
+        return
+    }
     if (teachingBlocks()) {
         finishRejectedStart(triggerKey, mcpExternalId)
         if (provenance.origin == RunOrigin.Ui) {
@@ -71,7 +76,6 @@ internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
         }
         return
     }
-    parallel = FeatureFlags.get(this).speedFlags().parallelTasks
     // 同一对话里正在执行或排队的任务收到新原话时，交给它的 Inbox。
     requestedConversation?.let(center::byConversation)?.let { existing ->
         if (provenance.origin == RunOrigin.Ui) {
@@ -96,7 +100,7 @@ internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
     }
     startNew(newGoal, requestedConversation, provenance, triggerKey, triggerActionGoal, triggerThreadId, mcpExternalId,
         triggerCondition = triggerCondition, channelPeer = channelPeer, channelMessageId = channelMessageId, workflowAttemptId = workflowAttemptId,
-        brief = brief)
+        brief = brief, preauthorizedCallNumber = preauthorizedCallNumber)
 }
 
 /**
@@ -108,7 +112,11 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
     triggerActionGoal: String? = null, triggerThreadId: String? = null, mcpExternalId: String? = null,
     followUp: QueuedFollowUp? = null, triggerCondition: String? = null,
     channelPeer: ChannelPeer? = null, channelMessageId: String? = null, workflowAttemptId: String? = null,
-    brief: String? = null) {
+    brief: String? = null, preauthorizedCallNumber: String? = null) {
+    if (pausedBlocks()) {
+        finishPausedStart(provenance, triggerKey, mcpExternalId, workflowAttemptId, channelPeer, channelMessageId, followUp)
+        return
+    }
     if (teachingBlocks()) {
         finishRejectedStart(triggerKey, mcpExternalId)
         if (followUp != null) center.followUps.add(followUp)
@@ -117,9 +125,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
         }
         return
     }
-    parallel = FeatureFlags.get(this).speedFlags().parallelTasks
-    // 别的对话的任务正在跑、并行关着(或已到上限)时不丢:登记处让它排在后面,那个任务收尾时放出来。
-    // 对话页先等服务空下来再交过来,但查完到交到之间别处(定时、电脑)可能先开始了一个,这里同样排上
+    // 任务总数到了上限时不丢:登记处让它排在后面,有任务收尾时放出来。
     val store = ConversationStore.shared(this)
     val conversationId = requestedConversation ?: store.newConversation()
     // 定时和电脑交来的任务不丢:这个对话还有任务时排在它后面
@@ -136,6 +142,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             r.run.triggerActionGoal = triggerActionGoal
             r.run.triggerCondition = triggerCondition
             r.run.triggerThreadId = triggerThreadId
+            r.run.preauthorizedCallNumber = preauthorizedCallNumber
             if (triggerKey != null) center.store.get(com.wangzan101.mika.core.run.RunId(r.run.key))?.let {
                 center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
             }
@@ -166,6 +173,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             run.triggerActionGoal = triggerActionGoal
             run.triggerCondition = triggerCondition
             run.triggerThreadId = triggerThreadId
+            run.preauthorizedCallNumber = preauthorizedCallNumber
             if (triggerKey != null) center.store.get(com.wangzan101.mika.core.run.RunId(run.key))?.let {
                 center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
             }
@@ -198,9 +206,10 @@ internal fun TaskService.nameConversation(store: ConversationStore, id: String, 
             val env = TaskEnvironment.of(this@nameConversation)
             // 起标题也属于这段对话,和对话里的任务用同一个会话号
             val session = ModelSession.of(id)
-            ConversationTitler.ensure(store, id, first) {
-                listOfNotNull(env.lightModelFactory(this@nameConversation, session), env.modelFactory(this@nameConversation, session))
-            }
+            ConversationTitler.ensure(store, id, first, {
+                val models = env.modelSnapshot(this@nameConversation, session, store.settings(id).main)
+                listOfNotNull(models.light, models.main)
+            }, language = AppLanguage.resolved(this@nameConversation).tag)
         }.onFailure { if (it is CancellationException) throw it }
     }
 }
@@ -214,8 +223,11 @@ internal fun TaskService.keepForeground() {
 
 internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
     val service = this
+    // 这个任务自己的那份 CPU 锁:当场拿上(定时派发撑着的那把随后放开),到收尾([run.job] 结束)才放
+    val cpu = KeepAwake(cpuWake.lease(), scope, keepThroughEnd = true).also { it.onState(run.state.value) }
     val waitingLockWatcher = scope.launch {
         run.state.collectLatest { state ->
+            cpu.onState(state)
             if (LockTriggerPolicy.isWaiting(state)) {
                 pocketGuard.lockWhileWaitingIfCovered {
                     LockTriggerPolicy.isWaiting(run.state.value) && run in center.running() &&
@@ -263,7 +275,7 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
         stopRunId?.let { id -> taskState._summarizing.update { it + id } }
         run.mcpExternalId?.let { (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(it, end, run.steers.value, run.runId.value, run.sharedFiles.value) }
         run.end(end)
-        if (!run.conditionCheck) recordTurn(store, run, end, run.runId.value, run.sharedFiles.value, run.audios.value, run.photos.value, run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
+        if (!run.conditionCheck) recordTurn(store, run, end, run.runId.value, run.sharedFiles.value, run.audios.value, run.photos.value, run.videos.value, run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
         // Sequential workflows must know whether the step actually completed before dispatching the next one.
         // Reuse the existing outcome judge once; unknown/partial results remain for the user to resolve.
         val workflowJudged = if (run.workflowAttemptId != null) runCatching { run.settleOutcome(end, store) }.getOrNull() else null
@@ -284,7 +296,7 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
                 run.triggerThreadId.orEmpty(), outcome)
             if (outcome is ConditionOutcome.Error) {
                 val failure = TaskState.Failed(tr(R.string.task_check_unfinished, outcome.reason), FailKind.Environment)
-                recordTurn(store, run, failure, run.runId.value, audios = run.audios.value)
+                recordTurn(store, run, failure, run.runId.value, audios = run.audios.value, videos = run.videos.value)
                 runCatching { notifyResult(run, prepareResult(run, failure, "condition:${run.key}")) }
                     .onFailure { Log.w(TAG, "condition failure notification failed", it) }
             }
@@ -343,5 +355,5 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
         onRunEnded(run, store)
     }
     // 收尾前被取消(服务退出)、放出来还没跑就被停掉时,替它拿着的屏幕锁没交出去也没放开:这里放开
-    run.job?.invokeOnCompletion { waitingLockWatcher.cancel(); run.wakeHandoff?.release(); run.wakeHandoff = null }
+    run.job?.invokeOnCompletion { waitingLockWatcher.cancel(); cpu.close(); run.wakeHandoff?.release(); run.wakeHandoff = null }
 }

@@ -20,6 +20,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.wangzan101.mika.core.chat.GeneratedPhoto
+import com.wangzan101.mika.core.agent.GeneratedPhoto
 import com.wangzan101.mika.ui.components.cardSurface
 import com.wangzan101.mika.ui.theme.MikaColors
 import com.wangzan101.mika.ui.theme.MikaIcons
@@ -88,6 +90,7 @@ object AttachCopy {
     val RECENT: String get() = tr(R.string.attach_recent)
     val RECENT_PARTIAL: String get() = tr(R.string.attach_recent_partial)
     val ALL: String get() = tr(R.string.attach_all)
+    val MORE: String get() = tr(R.string.attach_more)
     val CHANGE: String get() = tr(R.string.attach_change)
     val NO_PHOTOS: String get() = tr(R.string.attach_no_photos)
     val NEED_ACCESS: String get() = tr(R.string.attach_need_access)
@@ -205,15 +208,26 @@ internal fun rememberAttachLaunchers(
     )
 }
 
-/** 最近的一张照片:方块缩略图;选中时蓝框、淡蓝罩、右上角蓝底序号,没选时右上角一个空心圈。 */
+/**
+ * 最近的一张照片:方块缩略图;选中时蓝框、淡蓝罩、右上角蓝底序号,没选时右上角一个空心圈。
+ * 点一下交给 [onClick](选上或取消);给了 [onPreview] 时长按看大图,选中状态不变。
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun RecentCell(photo: PendingAttachment, order: Int?, onClick: () -> Unit) {
+internal fun RecentCell(photo: PendingAttachment, order: Int?, onClick: () -> Unit, onPreview: (() -> Unit)? = null) {
     val c = MikaTheme.colors
     val thumb = rememberAttachImage(AttachImage.Picked(photo.uri), RECENT_PX)
+    val selectLabel = stringResource(if (order != null) R.string.attach_deselect else R.string.attach_select)
+    val previewLabel = stringResource(R.string.attach_view_large)
+    val press = if (onPreview == null) {
+        Modifier.clickable(onClickLabel = selectLabel, onClick = onClick)
+    } else {
+        Modifier.combinedClickable(onClickLabel = selectLabel, onLongClickLabel = previewLabel, onLongClick = onPreview, onClick = onClick)
+    }
     Box(
         Modifier.testTag("recent-photo").aspectRatio(1f).clip(CellShape).background(c.fill)
             .semantics { selected = order != null }
-            .clickable(onClickLabel = if (order != null) stringResource(R.string.attach_deselect) else stringResource(R.string.attach_select), onClick = onClick),
+            .then(press),
     ) {
         thumb?.let { Image(it, photo.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
         if (order != null) Box(Modifier.matchParentSize().background(c.accent.copy(alpha = 0.12f)).border(2.5.dp, c.accent, CellShape))
@@ -224,6 +238,22 @@ internal fun RecentCell(photo: PendingAttachment, order: Int?, onClick: () -> Un
             contentAlignment = Alignment.Center,
         ) {
             if (order != null) Text("$order", style = BadgeText, color = c.onAccent)
+        }
+    }
+}
+
+/** 预览一张还没发出的照片:在 App 的查看页看大图;读不到时提示一声。 */
+@Composable
+internal fun rememberPhotoPreview(): (PendingAttachment) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember(context, scope) {
+        { photo ->
+            scope.launch {
+                if (!AttachFiles.openPending(context, photo.uri, photo.name)) {
+                    Toast.makeText(context, AttachCopy.GONE, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 }

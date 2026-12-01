@@ -39,7 +39,7 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - name: Tests and unsigned release APK
-        run: bash gradlew :core:test :app:testReleaseUnitTest :app:assembleRelease --no-daemon --console=plain
+        run: bash gradlew :core:test :app:testDebugUnitTest :app:assembleRelease --no-daemon --console=plain
       - name: Inspect the actual APK
         run: |
           python3 tinyfox/verify.py \

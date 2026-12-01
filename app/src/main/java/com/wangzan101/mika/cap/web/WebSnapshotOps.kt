@@ -1,6 +1,7 @@
 package com.wangzan101.mika.cap.web
 
 import android.util.Log
+import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.core.cap.web.cdp.CdpSession
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.screen.uistate.ElementLocator
@@ -80,7 +81,7 @@ internal suspend fun WebScreen.fused(tab: WebTab, s: PageScript, session: CdpSes
         Log.i(TAG, "element fusion skipped on tab ${tab.id}: ${(outcome as ElementProbe.Outcome.Skipped).reason}")
         return null
     }
-    Log.d(TAG, "element fusion $id: ${outcome.stats}")
+    if (BuildConfig.DEBUG) Log.d(TAG, "element fusion $id: ${outcome.stats}")
     val r = outcome.result
     // 补信息期间页面又动了:如实标上
     val moved = s.mutationCount() != mut

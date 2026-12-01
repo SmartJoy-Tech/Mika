@@ -13,7 +13,7 @@ internal fun ShellService.audioMuted(packageName: String, user: Int?, muted: Boo
             if (code != 0) return false
             this.muted.put(key, parsePlayAudioMode(out))
         }
-        appops("set", packageName, user, "deny").first == 0
+        appops("set", packageName, user, AudioMuteLedger.MUTED_MODE).first == 0
     } else {
         val ok = restoreAudioMode(packageName, user, AudioMuteLedger.restoreMode(this.muted[key]))
         if (ok) this.muted.remove(key)

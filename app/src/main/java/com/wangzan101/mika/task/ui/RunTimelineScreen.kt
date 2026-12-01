@@ -2,6 +2,7 @@ package com.wangzan101.mika.task.ui
 
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.trPlural
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import android.content.ActivityNotFoundException
 import android.graphics.BitmapFactory
@@ -275,9 +276,17 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
     val hasMore = s.said.isNotEmpty() || s.activities.isNotEmpty() || s.tags.isNotEmpty() || shot != null
     // 经 MCP 的一步:标题说连接器名,不露出 MCP 工具的原始名字
     val mcpLabels = s.activities.filter { it.kind == "mcp" }.map { it.label }.distinct()
-    val title = if (mcpLabels.isNotEmpty()) mcpLabels.joinToString(" · ")
-        else listOfNotNull(s.tool, s.detail).joinToString(" · ")
+    val context = LocalContext.current
+    val target = s.targetName?.takeIf { it.isNotBlank() }
+    val detail = s.detail?.takeIf { it.isNotBlank() }
+    // 包名查询走 PackageManager,按参数记忆,别在每次重组里重查
+    val appName = remember(detail) { detail?.let { packageLabel(context, it) } }
+    val action = if (mcpLabels.isNotEmpty()) mcpLabels.joinToString(" · ")
+        else RunTimelineViewModel.actionLabel(s.tool, target, detail, appName)
             .ifEmpty { s.activities.firstOrNull()?.let { listOfNotNull(it.label, it.target).joinToString(" · ") }.orEmpty() }
+    // 标题说"做了什么"(带控件名/应用名);没有就用结果(完成/生效/出错)。模型的话仍在展开里按 Markdown 显示
+    val title = action.ifBlank { s.result.orEmpty() }
+    val showResult = s.result != null && s.result != title
     StepItem(
         if (failed) StepState.Failed else StepState.Done, first, last,
         Modifier.then(if (hasMore) Modifier.clickable { open = !open } else Modifier),
@@ -288,17 +297,17 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
                 Text(stringResource(R.string.step_number, s.step), style = MikaType.Label, color = c.ink3)
                 Text(
                     title, Modifier.weight(1f).padding(start = 8.dp),
-                    style = MikaType.Body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MikaType.Body, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                s.result?.let { result ->
+                if (showResult) s.result?.let { result ->
                     val (bg, fg) = when {
                         failed -> c.badSoft to c.bad
                         result == stringResource(R.string.result_effective) -> c.okSoft to c.ok
                         else -> c.neutralSoft to c.ink2
                     }
                     Text(
-                        result, Modifier.padding(start = 8.dp).background(bg, MikaShapes.Pill).padding(horizontal = 8.dp, vertical = 2.dp),
-                        style = MikaType.Hint, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1,
+                        result, Modifier.padding(start = 8.dp).widthIn(max = 120.dp).background(bg, MikaShapes.Pill).padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MikaType.Hint, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (hasMore) Icon(MikaIcons.Chevron, null, Modifier.size(16.dp).padding(start = 2.dp), tint = c.ink3)
@@ -325,6 +334,16 @@ private fun TimelineRow(s: TimelineStep, first: Boolean, last: Boolean, vm: RunT
             }
         }
     }
+}
+
+/** 参数里是包名时换成应用名;不是包名或查不到就返回 null。 */
+private fun packageLabel(context: android.content.Context, detail: String): String? {
+    if (!detail.contains('.') || detail.contains(' ')) return null
+    return runCatching {
+        context.packageManager.getApplicationInfo(detail, 0).let { info ->
+            context.packageManager.getApplicationLabel(info).toString()
+        }
+    }.getOrNull()
 }
 
 @Composable

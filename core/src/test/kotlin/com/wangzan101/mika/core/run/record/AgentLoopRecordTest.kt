@@ -47,7 +47,8 @@ class AgentLoopRecordTest {
             reply(call("phone_tap", """{"x":500,"y":500}""")),
             com.wangzan101.mika.core.testing.answerReply("好了"),
         )
-        val ev = run(m).events
+        // 开局各段耗时(opening_ms)另有测试,这里不看
+        val ev = run(m).events.filterNot { it is RunEvent.State && it.name == com.wangzan101.mika.core.agent.AgentLoop.OPENING_STATE }
         assertEquals(
             // 坐标处没有元素:不可逆判定无从判断,放行并记一条 gate_unresolved
             // 最后一条不带调用的回复是回答:先字面核对,再记下代码找到的来源
@@ -282,7 +283,8 @@ class AgentLoopRecordTest {
             reply(call("handle_obstacle", """{"kind":"bogus"}""")),
             com.wangzan101.mika.core.testing.answerReply("x"),
         )
-        val ev = run(m).events
+        // 开局各段耗时(opening_ms)另有测试,这里不看
+        val ev = run(m).events.filterNot { it is RunEvent.State && it.name == com.wangzan101.mika.core.agent.AgentLoop.OPENING_STATE }
         // 只有合法的上报记一条障碍,且紧跟它的工具结果
         val b = ev.filterIsInstance<RunEvent.Barrier>()
         assertEquals(listOf("access_blocked"), b.map { it.kind })

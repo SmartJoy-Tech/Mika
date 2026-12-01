@@ -16,6 +16,7 @@
     <string name="stop_summarizing">Resumiendo lo que se hizo…</string>
     <string name="notifications_title">Notificaciones</string>
     <string name="channel_progress">Progreso de la tarea</string>
+    <string name="channel_computer">Conexión con el ordenador</string>
     <string name="notif_normal">Normal</string>
     <plurals name="notif_lowered">
         <item quantity="one">%1$d no aparecerá en pantalla</item>

@@ -8,6 +8,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -53,6 +54,7 @@ object HelperProcess {
             Log.e(TAG, "no nonce on stdin")
             exitProcess(2)
         }
+        if (Process.myUid() == ROOT_UID) relaunchAsShell(args, launchNonce)
         // ShellContext 自建 ActivityThread 时要有主线程 Looper
         Looper.prepareMainLooper()
         val service = ShellService(allowedUid = appUid)
@@ -61,6 +63,28 @@ object HelperProcess {
         val helper = Helper(service, packageName, appUid, certPin)
         helper.start(launchNonce)
         Looper.loop()
+    }
+
+    private const val ROOT_UID = 0
+
+    /**
+     * adbd 本身是 root(adb root、ROM 开了 root 调试)时,无线调试拉起来的助手是 uid 0;Mika 只收 shell 交来的助手。
+     * Binder 认的是进程打开 /dev/binder 时的身份,本进程里改 uid 不算数:先降成 shell,再以 shell 身份另起一个助手,把口令交给它。
+     */
+    private fun relaunchAsShell(args: Array<String>, nonce: String): Nothing {
+        try {
+            android.system.Os.setgid(HelperHandoff.SHELL_UID)
+            android.system.Os.setuid(HelperHandoff.SHELL_UID)
+            val name = HelperHandoff.processName(args[0])
+            val child = ProcessBuilder("setsid", "app_process", "/system/bin", "--nice-name=$name", HelperHandoff.HELPER_CLASS, *args)
+                .redirectOutput(File("/dev/null")).redirectError(File("/dev/null"))
+                .start()
+            child.outputStream.use { it.write(HelperHandoff.stdinLine(nonce)) }
+        } catch (t: Throwable) {
+            Log.e(TAG, "could not relaunch the helper as shell", t)
+            exitProcess(1)
+        }
+        exitProcess(0)
     }
 
     private class Helper(
@@ -149,6 +173,11 @@ object HelperProcess {
                         putInt(HelperHandoff.KEY_RESTORES, r.recent)
                         putLong(HelperHandoff.KEY_GAVE_UP_AT, r.gaveUpAtMs)
                     }
+                }
+                // 带 AttributionSource 的 provider 调用从 Android 12 起才有;更早的系统交接不了
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    Log.w(TAG, "handoff needs Android 12+")
+                    return Outcome.Failed
                 }
                 val call = provider.javaClass.methods.first {
                     it.name == "call" && it.parameterTypes.size == 5 && it.parameterTypes[0] == AttributionSource::class.java

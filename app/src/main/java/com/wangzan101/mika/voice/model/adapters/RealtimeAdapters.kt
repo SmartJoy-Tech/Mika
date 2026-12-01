@@ -98,9 +98,6 @@ private class ConfiguredRealtimeProvider(
     }
 
     init {
-        if (binding.protocol == RealtimeProtocol.OpenAiRealtime && profile.endpoint != OpenAiCallProtocol.ENDPOINT) {
-            throw VoiceModelError.IncompleteConfig("OpenAI Realtime endpoint must be ${OpenAiCallProtocol.ENDPOINT}")
-        }
         if (!credentials.valid || (binding.protocol == RealtimeProtocol.OpenAiRealtime && resolved.account.credentials.apiKey.isBlank())) {
             throw VoiceModelError.MissingCredentials()
         }
@@ -121,8 +118,9 @@ private class ConfiguredRealtimeProvider(
         credentials: VolcRealtimeCredentials,
         systemPrompt: String,
         enablePhoneDtmf: Boolean,
+        languageTag: String?,
     ): CallRealtimeSession = try {
-        CategorizedRealtimeSession(delegate.connect(this.profile, this.credentials, systemPrompt, enablePhoneDtmf))
+        CategorizedRealtimeSession(delegate.connect(this.profile, this.credentials, systemPrompt, enablePhoneDtmf, languageTag))
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {

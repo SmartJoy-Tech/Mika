@@ -60,7 +60,7 @@ class ShellDestroyParityDeviceTest {
         assertNotNull(probe.await { it.kind == ShellProbe.RESUMED && it.display == s.id })
         val baseline = ParityAudio.mode(SETTINGS)
         assertEquals(true, shell.setAudioMuted(SETTINGS, true))
-        assertEquals("ignore", ParityAudio.mode(SETTINGS))
+        assertEquals(AudioMuteLedger.MUTED_MODE, ParityAudio.mode(SETTINGS))
         ParityClip.put(context, "parity-user")
         assertEquals(ShellService.CLIP_SET, shell.setClipText("parity-ours"))
 

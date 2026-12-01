@@ -323,6 +323,26 @@ class BackupEngineTest {
         assertFalse(File(dstFiles, "conversations/old.json").exists())
     }
 
+    @Test fun voiceModelsNotBackedUp() {
+        val srcFiles = tmp.newFolder("voice-source")
+        val srcPrefs = tmp.newFolder("voice-source-prefs")
+        buildSource(srcFiles, srcPrefs)
+        srcFiles.write("voice-models/sensevoice-small-int8/1/model.int8.onnx", ByteArray(16))
+        srcFiles.write("voice-models/.staging/x-1/model.int8.onnx.part", ByteArray(4))
+        val out = ByteArrayOutputStream()
+        val exported = engine(srcFiles, srcPrefs, exportCipher).export(out)
+        val zip = out.toByteArray()
+        assertTrue(readZip(zip).keys.none { it.contains("voice-models") })
+        assertTrue(exported.excluded.any { it.startsWith("voice-models/") })
+
+        // 用备份覆盖时,本机已下好的语音包不被清掉
+        val dstFiles = tmp.newFolder("voice-target")
+        val dstPrefs = tmp.newFolder("voice-target-prefs")
+        dstFiles.write("voice-models/sensevoice-small-int8/1/tokens.txt", "keep")
+        engine(dstFiles, dstPrefs, importCipher).import(ByteArrayInputStream(zip), replace = true)
+        assertEquals("keep", File(dstFiles, "voice-models/sensevoice-small-int8/1/tokens.txt").readText())
+    }
+
     @Test fun replacingRemovesStaleSettingsButPreservesExcludedData() {
         val srcFiles = tmp.newFolder("replacement-source")
         val srcPrefs = tmp.newFolder("replacement-source-prefs")
@@ -374,6 +394,36 @@ class BackupEngineTest {
         val manifest = engine(srcFiles, srcPrefs, exportCipher).export(out)
         assertEquals(listOf("p1"), manifest.skippedProviderKeys)
         assertTrue(manifest.entries.any { it.path == "files/settings/provider-keys.json" })
+    }
+
+    @Test fun roundTripRestoresAppLanguageAndFallbacks() {
+        val srcFiles = tmp.newFolder("src-files")
+        val srcPrefs = tmp.newFolder("src-prefs")
+        buildSource(srcFiles, srcPrefs)
+        srcFiles.write("settings/model-groups.json", """{"groups":[{"id":"g1","strategy":"failover"}]}""")
+        srcPrefs.write(
+            "mika_voice_model_catalog.xml",
+            """<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name="tts_fallback_order">["v1","v2"]</string></map>""",
+        )
+
+        val out = ByteArrayOutputStream()
+        val exportManifest = BackupEngine(
+            srcFiles, srcPrefs, { exportCipher },
+            readAppLanguage = { "ja" },
+        ).export(out)
+        assertEquals("ja", exportManifest.appLanguageTag)
+
+        val dstFiles = tmp.newFolder("dst-files")
+        val dstPrefs = tmp.newFolder("dst-prefs")
+        var appliedLanguage: String? = null
+        BackupEngine(
+            dstFiles, dstPrefs, { importCipher },
+            applyAppLanguage = { appliedLanguage = it },
+        ).import(ByteArrayInputStream(out.toByteArray()), replace = true)
+
+        assertEquals("ja", appliedLanguage)
+        assertTrue(File(dstFiles, "settings/model-groups.json").readText().contains("failover"))
+        assertTrue(File(dstPrefs, "mika_voice_model_catalog.xml").readText().contains("tts_fallback_order"))
     }
 
     private fun readZip(zip: ByteArray): Map<String, ByteArray> {

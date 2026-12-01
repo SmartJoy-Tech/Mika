@@ -47,6 +47,21 @@ class ReasoningSettingsTest {
         assertEquals("high", store().roles.value.reasoningEffort(ModelRole.Main))
     }
 
+    @Test fun conversationEffortReplacesTheGlobalMainEffortOnlyWhenGiven() {
+        val s = store()
+        val p = connected(s)
+        s.use(ModelRole.Main, p.id, "m", caps)
+        s.setReasoningEffort(ModelRole.Main, "high")
+        s.modelFor(ModelRole.Main, mainEffort = "low")
+        assertEquals("low", setups.last().reasoningEffort)
+        s.modelFor(ModelRole.Main)
+        assertEquals("high", setups.last().reasoningEffort)
+        // 当前主模型不支持的档位不发出去
+        s.modelFor(ModelRole.Main, mainEffort = "max")
+        assertNull(setups.last().reasoningEffort)
+        assertEquals("high", s.roles.value.reasoningEffort(ModelRole.Main))
+    }
+
     @Test fun followingMainInheritsEffortAndChangingModelClearsOnlyItsOwnChoice() {
         val s = store()
         val p = connected(s)

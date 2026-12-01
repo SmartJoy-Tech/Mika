@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.wangzan101.mika.core.model.chatgpt.SignInFailure
 import com.wangzan101.mika.core.model.GroupStrategy
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.core.model.ListFailure
+import com.wangzan101.mika.core.model.ModelListResult
 import com.wangzan101.mika.settings.ModelOption
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
@@ -171,6 +173,28 @@ object ModelsCopy {
         SignInFailure.Network -> tr(R.string.chatgpt_fail_network)
     }
 
+    /**
+     * 列模型没成的原因。[ListFailure] 自带的文字只有中文,这里按失败类型取当前界面语言的资源;地址不合法、Key 的字符、
+     * 代理的两种失败和已有的说法是同一件事,直接复用。带细节时仍是「原因(细节)」,细节(服务端或系统的原话)不翻译。
+     */
+    fun listFailure(r: ModelListResult.Failed): String {
+        val reason = when (r.reason) {
+            ListFailure.BadUrl -> tr(R.string.model_url_scheme)
+            ListFailure.Auth -> tr(R.string.model_list_fail_auth)
+            ListFailure.IllegalKey -> tr(R.string.model_key_illegal_chars)
+            ListFailure.Quota -> tr(R.string.model_list_fail_quota)
+            ListFailure.RateLimited -> tr(R.string.model_list_fail_rate_limited)
+            ListFailure.Network -> tr(R.string.model_list_fail_network)
+            ListFailure.ProxyUnreachable -> tr(R.string.net_proxy_unreachable)
+            ListFailure.ProxyAuth -> tr(R.string.net_proxy_auth_failed)
+            ListFailure.NotSupported -> tr(R.string.model_list_fail_not_supported)
+            ListFailure.Server -> tr(R.string.model_list_fail_server)
+            ListFailure.BadResponse -> tr(R.string.model_list_fail_bad_response)
+            else -> r.reason.text
+        }
+        return if (r.detail.isEmpty()) reason else "$reason(${r.detail})"
+    }
+
     // ---------- 用账号登录(xAI、OpenRouter;ChatGPT 的在上面) ----------
 
     val SIGN_IN_GROUP: String get() = tr(R.string.signin_group)
@@ -179,17 +203,22 @@ object ModelsCopy {
     val SIGN_IN_USE_KEY: String get() = tr(R.string.signin_use_key)
     val SIGN_IN_BUSY: String get() = tr(R.string.signin_busy)
 
-    /** 界面上服务商的名字:授权来的 OpenRouter 加一句来历,和用户自己填 Key 的那一家分得开。 */
+    /**
+     * 界面上服务商的名字,各处都用这一个:授权来的 OpenRouter 加一句来历,和用户自己填 Key 的那一家分得开;
+     * 起了备注(见 [Provider.nickname])写成「名字(备注)」;没起备注的 Cloudflare 用账号编号的头尾区分。
+     * 括号怎么写由各语言的 provider_name_with_note 决定。
+     */
     fun providerName(p: Provider): String {
-        if (p.signIn == ProviderStore.OPENROUTER_SIGN_IN) return tr(R.string.signin_openrouter_name, p.name)
+        val base = if (p.signIn == ProviderStore.OPENROUTER_SIGN_IN) tr(R.string.signin_openrouter_name, p.name) else p.name
+        p.nickname?.let { return tr(R.string.provider_name_with_note, base, it) }
         if (p.name == "Cloudflare Workers AI" && p.baseUrl.contains("/accounts/")) {
             val acc = p.baseUrl.substringAfter("/accounts/").substringBefore("/").trim()
             if (acc.isNotEmpty() && !acc.contains("{")) {
                 val shortId = if (acc.length >= 8) "${acc.take(4)}…${acc.takeLast(4)}" else acc
-                return "${p.name} ($shortId)"
+                return tr(R.string.provider_name_with_note, base, shortId)
             }
         }
-        return p.name
+        return base
     }
     val XAI_CODE_TITLE: String get() = tr(R.string.signin_xai_code_title)
     val XAI_CODE_BODY: String get() = tr(R.string.signin_xai_code_body)
@@ -337,6 +366,11 @@ object ModelsCopy {
     val IMAGE_ICON: ImageVector get() = MikaIcons.Photo
 
     fun imageLine(ui: ModelSetupUi): RoleLine = RoleLine(tr(R.string.role_image), tr(R.string.role_image_what), unset = true)
+
+    /** 「视频模型」:生成短视频,同样不在 [ModelRole] 里。 */
+    val VIDEO_ICON: ImageVector get() = MikaIcons.Camera
+
+    fun videoLine(): RoleLine = RoleLine(tr(R.string.role_video), tr(R.string.role_video_what), unset = true)
 
     fun roleIcon(role: ModelRole): ImageVector = when (role) {
         ModelRole.Main -> MikaIcons.Spark

@@ -126,6 +126,7 @@ object SelfCheckCopy {
             Advice.AllowBattery -> R.string.selfcheck_advice_battery
             Advice.SetUpPhoneControl -> R.string.selfcheck_advice_setup
             Advice.DisplayFailed -> R.string.selfcheck_advice_display
+            Advice.RootHelper -> R.string.selfcheck_advice_root_helper
             Advice.FocusShared -> R.string.selfcheck_advice_focus
             Advice.LaunchFailed -> R.string.selfcheck_advice_launch
             Advice.OpenedOnMainScreen -> R.string.selfcheck_advice_on_main

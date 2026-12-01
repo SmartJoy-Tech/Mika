@@ -413,7 +413,7 @@ class ShellParityDeviceTest {
     fun setAudioMutedIgnoresThenRestoresOriginalMode() {
         val baseline = ParityAudio.mode(SETTINGS)
         assertTrue(shell.setAudioMuted(SETTINGS, true))
-        assertEquals("ignore", ParityAudio.mode(SETTINGS))
+        assertEquals(AudioMuteLedger.MUTED_MODE, ParityAudio.mode(SETTINGS))
         assertTrue(shell.setAudioMuted(SETTINGS, false))
         assertEquals(baseline, ParityAudio.mode(SETTINGS))
     }
