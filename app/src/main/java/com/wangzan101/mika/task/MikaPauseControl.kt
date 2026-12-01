@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Settings
 import com.wangzan101.mika.MikaApp
-import com.wangzan101.mika.a11y.MikaAccessibilityService
+import io.github.smartjoytech.tinyfox.a11y.TinyFoxAccessibilityService
 import com.wangzan101.mika.cap.phone.PhoneServices
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.cap.phone.setup.DeveloperSettings
@@ -69,7 +69,7 @@ class MikaPauseControl private constructor(
         val instanceRunning = ScreenAccessibility.instance.value != null
         val enabled = Settings.Secure.getString(app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             .orEmpty().split(':').mapNotNull { ComponentName.unflattenFromString(it.trim()) }
-        val me = ComponentName(app, MikaAccessibilityService::class.java)
+        val me = ComponentName(app, TinyFoxAccessibilityService::class.java)
         val accessibility = when {
             instanceRunning -> AccessibilityState.On
             me in enabled -> AccessibilityState.EnabledNotRunning
