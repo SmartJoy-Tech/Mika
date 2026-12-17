@@ -1,3 +1,5 @@
+> TinyFox fork: use your locally signed TinyFox APK; upstream Mika APKs have a different application identity. See [TinyFox build instructions](../tinyfox/README.md).
+
 # Installing Mika with an AI agent on your computer
 
 [简体中文](install-with-agent.md) | English
@@ -9,7 +11,7 @@ This guide starts with the phone APK. If the phone is already set up and you onl
 If you are the user: connect the phone to the computer with a USB cable, turn on USB debugging on the phone (in Developer options, don't change switches this document doesn't mention: some can erase the phone), and send this to the AI agent on your computer:
 
 ```
-Follow https://github.com/wangzan101/Mika/blob/main/docs/install-with-agent.en.md to install Mika on the Android phone connected over USB.
+Follow https://github.com/SmartJoy-Tech/Mika/blob/tinyfox/docs/install-with-agent.en.md to install Mika on the Android phone connected over USB.
 ```
 
 If you are the AI agent: read the "Rules" first. Start at step 1 when phone installation and setup are needed; for computer access only, use the entry points above.
@@ -24,7 +26,7 @@ If you are the AI agent: read the "Rules" first. Start at step 1 when phone inst
 6. **Before each step, briefly tell the user what you are doing and why, in the user's language.** When a command fails, show the user the exact error, then the likely causes.
 7. The commands below are written for a Unix-style shell (macOS, Linux, or WSL / Git Bash on Windows). In Windows PowerShell, rewrite them to do the same thing.
 
-The package name is `com.wangzan101.mika`.
+The package name is `io.github.smartjoytech.tinyfox`.
 
 ## Step 1: Check the prerequisites
 
@@ -109,7 +111,7 @@ Success: the last line is `Success`.
 Mika uses notifications to show task progress and to ask the user to take over. Skip this step if the SDK level is below 33.
 
 ```
-adb shell pm grant com.wangzan101.mika android.permission.POST_NOTIFICATIONS
+adb shell pm grant io.github.smartjoytech.tinyfox android.permission.POST_NOTIFICATIONS
 ```
 
 Success: no output.
@@ -120,22 +122,22 @@ Only do this for phone app control on Android 12+. Skip this step if the phone r
 
 Mika uses its accessibility service to read the screen and tap. Turn it on by writing the system setting over adb. The reason: for apps installed from outside an app store, Android often blocks turning accessibility on by hand ("Restricted setting"); writing the setting over adb does not hit that block.
 
-Mika's accessibility service component (from `MikaAccessibilityService` in `app/src/main/AndroidManifest.xml`):
+Mika's accessibility service component (from `TinyFoxAccessibilityService` in `app/src/main/AndroidManifest.xml`):
 
 ```
-com.wangzan101.mika/.a11y.MikaAccessibilityService
+io.github.smartjoytech.tinyfox/.a11y.TinyFoxAccessibilityService
 ```
 
-This is the same component as the long form `com.wangzan101.mika/com.wangzan101.mika.a11y.MikaAccessibilityService`; accept either form when checking whether Mika is already in the list.
+This is the same component as the long form `io.github.smartjoytech.tinyfox/io.github.smartjoytech.tinyfox.a11y.TinyFoxAccessibilityService`; accept either form when checking whether Mika is already in the list.
 
 **Do not remove other accessibility services the user already has on.** Read the current list, append Mika only if it is missing (entries are separated by colons), and write it back:
 
 ```
-ME=com.wangzan101.mika/.a11y.MikaAccessibilityService
+ME=io.github.smartjoytech.tinyfox/.a11y.TinyFoxAccessibilityService
 CUR=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
 echo "current: $CUR"
 case ":$CUR:" in
-  *":$ME:"*|*":com.wangzan101.mika/com.wangzan101.mika.a11y.MikaAccessibilityService:"*)
+  *":$ME:"*|*":io.github.smartjoytech.tinyfox/io.github.smartjoytech.tinyfox.a11y.TinyFoxAccessibilityService:"*)
     NEW="$CUR" ;;
   *)
     if [ -z "$CUR" ] || [ "$CUR" = "null" ]; then NEW="$ME"; else NEW="$CUR:$ME"; fi ;;
@@ -154,16 +156,16 @@ Notes: `settings get` prints `null` for a setting that was never written; treat 
 Add Mika to the system's battery-optimization allowlist so background and scheduled tasks are not cut off:
 
 ```
-adb shell cmd deviceidle whitelist +com.wangzan101.mika
+adb shell cmd deviceidle whitelist +io.github.smartjoytech.tinyfox
 ```
 
-Success: it prints `Added: com.wangzan101.mika` (also when it was already there).
-If the phone does not accept `cmd`, use `adb shell dumpsys deviceidle whitelist +com.wangzan101.mika` instead; it does the same.
+Success: it prints `Added: io.github.smartjoytech.tinyfox` (also when it was already there).
+If the phone does not accept `cmd`, use `adb shell dumpsys deviceidle whitelist +io.github.smartjoytech.tinyfox` instead; it does the same.
 
 Check:
 
 ```
-adb shell cmd deviceidle whitelist | grep com.wangzan101.mika
+adb shell cmd deviceidle whitelist | grep io.github.smartjoytech.tinyfox
 ```
 
 ## Step 7: Start Mika's phone helper
@@ -171,10 +173,10 @@ adb shell cmd deviceidle whitelist | grep com.wangzan101.mika
 First, open Mika once (needed for all uses, to initialize the app and connection scripts):
 
 ```
-adb shell am start -n com.wangzan101.mika/.ui.MainActivity
+adb shell am start -n io.github.smartjoytech.tinyfox/.ui.MainActivity
 ```
 
-`adb shell monkey -p com.wangzan101.mika 1` also works. On first launch Mika walks the user through adding a model; they can skip that for now ("Not now" or similar) and do it in step 8.
+`adb shell monkey -p io.github.smartjoytech.tinyfox 1` also works. On first launch Mika walks the user through adding a model; they can skip that for now ("Not now" or similar) and do it in step 8.
 
 After opening the app, go straight to step 8 if the phone runs Android 10 or 11, or if the user only needs chat, web and files. Only phone app control requires the helper to be ready.
 
@@ -207,8 +209,8 @@ You can use B first, then configure A for recovery. This pairing starts Mika's p
 This permission lets Mika turn on Wireless debugging for automatic recovery when that capability is available. **It is not required to start the helper over USB, and it cannot restore a pairing page removed by the system.** Explain that it changes the phone's permission state and get the user's consent before running these commands. If the user declines, skip this step; B still works:
 
 ```
-adb shell pm grant com.wangzan101.mika android.permission.WRITE_SECURE_SETTINGS
-adb shell dumpsys package com.wangzan101.mika | grep 'WRITE_SECURE_SETTINGS: granted'
+adb shell pm grant io.github.smartjoytech.tinyfox android.permission.WRITE_SECURE_SETTINGS
+adb shell dumpsys package io.github.smartjoytech.tinyfox | grep 'WRITE_SECURE_SETTINGS: granted'
 ```
 
 Success: the second command prints `granted=true`.
@@ -235,14 +237,14 @@ Success: the second command prints `granted=true`.
 Mika must have been opened at least once, so it can write its start script to the phone. First check the files and read the script to confirm that it is Mika's generated start script; do not modify it:
 
 ```
-adb shell ls /sdcard/Android/data/com.wangzan101.mika/files/
-adb shell cat /sdcard/Android/data/com.wangzan101.mika/files/usb-start.sh
+adb shell ls /sdcard/Android/data/io.github.smartjoytech.tinyfox/files/
+adb shell cat /sdcard/Android/data/io.github.smartjoytech.tinyfox/files/usb-start.sh
 ```
 
 The file list should contain `usb-start.sh`. With the cable plugged in, run (the same command the Mika wizard's "Copy" gives):
 
 ```
-adb tcpip 5555; sleep 3; adb wait-for-device; adb shell sh /sdcard/Android/data/com.wangzan101.mika/files/usb-start.sh
+adb tcpip 5555; sleep 3; adb wait-for-device; adb shell sh /sdcard/Android/data/io.github.smartjoytech.tinyfox/files/usb-start.sh
 ```
 
 `adb tcpip 5555` makes the phone open a local adb port that stays open until the next reboot. Once the helper is up, Mika asks that port to remember it over the phone's own `127.0.0.1:5555`, and the phone shows "Allow USB debugging?" once: ask the user to tick "Always allow" and tap "Allow" (the user taps it). From then until the next reboot, if the helper stops or Mika updates, Mika restarts it by itself, with no computer. If `adb tcpip` fails the helper still starts, just without this automatic recovery.
@@ -262,7 +264,7 @@ You can use the process list as a supplementary check:
 adb shell ps -A -o USER,PID,NAME | grep -i mika
 ```
 
-You will normally see `shell ... com.wangzan101.mika:helper` and `u0_aXXX ... com.wangzan101.mika`. A running process alone does not prove that handoff has completed. Finally, ask the user to open Mika's Settings and check that the "Phone control" row shows "Ready"; with a model set up too and nothing else wrong, the status card at the top says "All set". If the status card reports a phone control problem (such as "Phone control isn’t set up" or "Phone control has a problem"), follow the card or redo the steps above or see "Troubleshooting" below.
+You will normally see `shell ... io.github.smartjoytech.tinyfox:helper` and `u0_aXXX ... io.github.smartjoytech.tinyfox`. A running process alone does not prove that handoff has completed. Finally, ask the user to open Mika's Settings and check that the "Phone control" row shows "Ready"; with a model set up too and nothing else wrong, the status card at the top says "All set". If the status card reports a phone control problem (such as "Phone control isn’t set up" or "Phone control has a problem"), follow the card or redo the steps above or see "Troubleshooting" below.
 
 ## Step 8: Add a model
 
@@ -273,7 +275,7 @@ Tell the user: in Mika, open Settings › Model, add a provider, enter their own
 ## Step 9: Check the result
 
 ```
-adb shell dumpsys package com.wangzan101.mika | grep versionName
+adb shell dumpsys package io.github.smartjoytech.tinyfox | grep versionName
 adb shell settings get secure enabled_accessibility_services
 ```
 
@@ -299,7 +301,7 @@ Keep the phone selected in step 1 for all ADB operations: pass the same `--devic
 1. Turn it on. This also attempts to start the phone helper from step 7 when needed:
 
    ```
-   adb shell sh /sdcard/Android/data/com.wangzan101.mika/files/connect-computer.sh
+   adb shell sh /sdcard/Android/data/io.github.smartjoytech.tinyfox/files/connect-computer.sh
    ```
 
    Success: it ends with "Computer access over USB is on" and prints a JSON object with `url`, `headers` and `token`. If it says the file doesn't exist, open Mika once (step 7), wait a few seconds and try again.
@@ -313,7 +315,7 @@ Keep the phone selected in step 1 for all ADB operations: pass the same `--devic
 3. Read the token again whenever you need it (it is the `token` field):
 
    ```
-   adb shell cat /sdcard/Android/data/com.wangzan101.mika/files/mcp-usb.json
+   adb shell cat /sdcard/Android/data/io.github.smartjoytech.tinyfox/files/mcp-usb.json
    ```
 
 4. Check that it answers (put the token in):
@@ -348,7 +350,7 @@ Tell the user:
 
 - After unplugging and replugging the cable (or after adb restarts), `adb forward tcp:8765 tcp:8765` has to be run again. The token stays the same.
 - After a phone restart USB mode is off. Run the command in 1 again; the token changes then, so the MCP configuration needs the new one.
-- To turn it off: `adb shell sh /sdcard/Android/data/com.wangzan101.mika/files/connect-computer.sh off`, the "Connect through USB" switch in Mika's Settings › Use from other AIs › Other ways to connect, or "Turn off" on the notification. The old token stops working at once.
+- To turn it off: `adb shell sh /sdcard/Android/data/io.github.smartjoytech.tinyfox/files/connect-computer.sh off`, the "Connect through USB" switch in Mika's Settings › Use from other AIs › Other ways to connect, or "Turn off" on the notification. The old token stops working at once.
 
 ## Troubleshooting
 

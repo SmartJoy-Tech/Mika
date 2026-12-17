@@ -122,7 +122,7 @@ AI 电话能力在 `core/calls/`(§19([calls.md](calls.md)))。
   助手在每次交接时把「上次拉起来的时间、最近几次、上次因为太勤而作罢的时间」报给 Mika(`HelperRestoreReport`);Mika 每次启动时看一眼无障碍服务是不是被拿掉了、或在列表里却 5 秒还没绑定(`A11yStartCheck`,只在服务连上过之后才算),记在 `RecoverySettings`;两样都写进「复制诊断信息」的 Recovery 一段(`restored by helper`、`accessibility on start`)。
   配过对时 Mika 一启动看门狗就起助手(`BuiltinShellEngine.start`:没人来交接就在 3 秒后经已配对的连接起一个,不必等任务要用),这样它才在场;没配对就不去连。
   有的系统会另外关掉后台的 App,设置 › 悬浮胶囊下面一句话请用户在系统设置里允许 Mika 后台运行、自启动。
-- **读与操作**:无障碍服务(`app/a11y/MikaAccessibilityService.kt` → `app/cap/phone/a11y/ScreenAccessibility.kt`)按屏读控件树、在指定屏上做手势。
+- **读与操作**:无障碍服务(`app/a11y/TinyFoxAccessibilityService.kt` → `app/cap/phone/a11y/ScreenAccessibility.kt`)按屏读控件树、在指定屏上做手势。
   每次读屏先按控件树判它够不够用(`core/screen/uistate/TreeQuality.kt`):有名字的元素够多、控件大多有名字、App 窗口里没有一大块一个字也没有的区域,才算明显够用,不识别文字;拿不准时用随 APK 自带的文字识别(`app/cap/phone/a11y/PhoneOcr.kt`)读一次,树里没有的字补出三行以上就算缺了一块(partial);树缺了一块或读不到(unusable)时一定识别文字(看不到图的主模型、回答来源和核查、`phone_collect` 都靠它);防截屏页面不识别。
   补上的字(`core/screen/uistate/VisibleText.kt`)先去掉认错的行(置信度低、全是符号、以中文为主的屏上零碎的西文数字串),每行带 0–999 的位置和点击中心;树不够用时读屏结果写上 `treeQuality` 和一句提示:按屏上文字的中心点,没有字的控件(图标、图片、输入框)用看图定位,要往框里打字就给输入它的点或在 element 里说是哪个框,看整屏描述只在看不懂是什么页面时用(它慢好几倍,不拿来找一个控件)。
   主模型能看图、读不清时(「先读元素,必要时看图」已转正)还附上画面。

@@ -58,7 +58,7 @@
 
 ### 改造草图(待实施时细化)
 
-- **判定点**:把 `connectPhone` 里的 `SDK < MIN_SDK` 闸门、以及 `LazyAgentDisplay` 建屏失败(返回 -1)统一成一个「屏幕目标」决策:`VirtualDisplay` 或 `MainDisplay`。root-Shizuku 走同一判定(建屏必失败)。
+- **判定点**:把 `connectPhone` 里的 `SDK < MIN_SDK` 闸门、以及 `LazyAgentDisplay` 建屏失败(返回 -1)统一成一个「屏幕目标」决策:`VirtualDisplay` 或 MainDisplay。root-Shizuku 走同一判定(建屏必失败)。
 - **屏幕目标抽象**:给 `AndroidScreen` / 启动 / 注入引入一个 `screenTarget: Int`(虚拟屏 id 或 `Display.DEFAULT_DISPLAY`),替换现在硬绑虚拟屏 id 的地方。`LazyAgentDisplay` 只在 `VirtualDisplay` 模式下建。
 - **启动侧**:`ShellDisplayOps` 现在拒绝主屏启动,主屏模式要放开(允许 `startActivityAsUser` 不带 `setLaunchDisplayId`、或显式 `setLaunchDisplayId(0)`),同时保留「用户正在主屏用这个 App 时不打断」的检查。
 - **读屏侧**:主屏模式改用默认屏窗口;`getWindowsOnAllDisplays` 不可用时退回 `getWindows()`。
