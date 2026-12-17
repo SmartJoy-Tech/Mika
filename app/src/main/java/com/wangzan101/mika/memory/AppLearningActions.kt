@@ -14,8 +14,6 @@ class AppLearningActions(private val context: Context, private val memory: Memor
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
     override suspend fun undo(token: String) = io { store.undo(token) }
-    override suspend fun approve(pendingId: String) = io { store.approve(pendingId) }
-    override suspend fun forget(memoryId: String) = io { store.forget(memoryId).isSuccess }
     override fun viewSkill(draftId: String) = memory.requestOpen(MemoryOpen(draftId))
     // 恢复时清掉旧结果,免得下一次一不顺又马上被停用
     override suspend fun restoreSkill(name: String) {

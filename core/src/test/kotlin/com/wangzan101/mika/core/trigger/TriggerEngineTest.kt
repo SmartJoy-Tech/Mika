@@ -259,13 +259,51 @@ class TriggerEngineTest {
         val def = TriggerDefinition(
             "daily", "t", "do", 0,
             calendarTime = "09:00", calendarZone = "Asia/Shanghai", enabled = false,
-        ).rescheduledTo(edited)
+        ).rescheduledTo(edited, emptyList())
         assertEquals("10:30", def.calendarTime)
-        assertTrue(def.enabled)
+        // 只改时间:原来暂停的计划照旧暂停,要再跑得另外恢复
+        assertFalse(def.enabled)
         val times = upcoming(def, edited, 3)
         assertEquals(edited, times[0])
         assertEquals(nextCalendarAt("10:30", "Asia/Shanghai", emptyList(), edited), times[1])
         assertEquals(nextCalendarAt("10:30", "Asia/Shanghai", emptyList(), times[1]), times[2])
+    }
+
+    @Test fun reschedulingAPausedPlanKeepsItOffUntilItIsResumed() {
+        val edited = Instant.parse("2099-11-04T02:30:00Z").toEpochMilli()
+        val store = MemoryTriggerStore()
+        store.upsert(TriggerDefinition("once", "t", "do", edited - 3_600_000, enabled = false))
+        val sent = mutableListOf<Long>()
+        val engine = TriggerEngine(store, {}, dispatch = { _, window -> sent += window.dueAtMs })
+
+        store.upsert(store.get("once")!!.rescheduledTo(edited, store.windows()))
+        engine.fire(edited)
+        assertTrue(sent.isEmpty())
+        assertEquals(false, store.get("once")!!.enabled)
+
+        assertTrue(engine.setEnabled("once", true, edited - 1))
+        engine.fire(edited)
+        assertEquals(listOf(edited), sent)
+    }
+
+    // 跑完被自动关掉的一次性计划:「改到明天再来一次」就是要再跑,改时间重新打开;改完的那一次照常执行
+    @Test fun reschedulingAOneShotThatAlreadyRanTurnsItBackOn() {
+        val first = Instant.parse("2099-11-03T02:30:00Z").toEpochMilli()
+        val again = first + 86_400_000
+        val store = MemoryTriggerStore()
+        store.upsert(TriggerDefinition("once", "t", "do", first))
+        val sent = mutableListOf<Long>()
+        val engine = TriggerEngine(store, {}, dispatch = { _, window -> sent += window.dueAtMs })
+        engine.fire(first)
+        // 那一次没成(送达的一次性计划会被直接删掉,留下来的都是没成或结果不明的)
+        store.mark("once:$first", TriggerWindowState.Failed, "boom")
+        assertEquals(false, store.get("once")!!.enabled)
+
+        val moved = store.get("once")!!.rescheduledTo(again, store.windows())
+        assertTrue(moved.enabled)
+        store.upsert(moved)
+        engine.fire(again)
+        assertEquals(listOf(first, again), sent)
     }
 
     @Test fun upcomingSkipsMissedIntervalsAndLimitsOneShots() {

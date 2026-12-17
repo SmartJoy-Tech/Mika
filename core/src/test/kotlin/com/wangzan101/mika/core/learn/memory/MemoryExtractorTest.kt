@@ -83,12 +83,12 @@ class MemoryExtractorTest {
         assertEquals("用户点外卖不要香菜", store.items.value.single().content)
     }
 
-    @Test fun procedureGoesPending() {
+    @Test fun procedureIsRememberedRightAway() {
         val (changes, store) = run("""{"ops":[{"op":"add","kind":"procedure","content":"点外卖前先比较两家价格","quote":"以后点外卖都先比价"}]}""", listOf("以后点外卖都先比价"))
         val a = changes.single() as Change.Added
-        assertEquals(MemoryStatus.pending, store.items.value.single().status)
-        assertEquals(MemoryNote(NoteKind.pending, a.item.id, a.undoToken, a.item.id), MemoryExtractor.notes(changes).single())
-        assertEquals("要我以后都这样做吗?点外卖前先比较两家价格", MemoryExtractor.notes(changes).single().text(store.items.value.single()))
+        assertEquals(MemoryStatus.active, store.items.value.single().status)
+        assertEquals(MemoryNote(NoteKind.added, a.item.id, a.undoToken, null), MemoryExtractor.notes(changes).single())
+        assertEquals("记住了:点外卖前先比较两家价格", MemoryExtractor.notes(changes).single().text(store.items.value.single()))
     }
 
     @Test fun atMostFiveOps() {

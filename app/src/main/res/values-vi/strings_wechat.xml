@@ -15,13 +15,11 @@
     <string name="wechat_state_disconnected_detail">Kết nối để giao tác vụ cho Mika trực tiếp từ WeChat</string>
     <string name="wechat_state_connecting_detail">Đang kết nối tới WeChat…</string>
     <string name="wechat_state_connected_detail">Trò chuyện riêng trên WeChat giờ có thể giao tác vụ cho Mika</string>
-    <string name="wechat_state_paused_detail">Việc nhận tin nhắn WeChat mới và mở khóa tự động cho tác vụ WeChat đang tạm dừng</string>
+    <string name="wechat_state_paused_detail">Việc nhận tin nhắn WeChat mới đang tạm dừng</string>
     <string name="wechat_state_failed_detail">Hiện không nhận được tin nhắn mới; Mika sẽ tự động thử lại</string>
     <string name="wechat_state_rebind_detail">Đăng nhập này không còn hợp lệ. Quét mã QR mới để kết nối lại</string>
     <string name="wechat_state_waiting_detail">Xác nhận ủy quyền trong WeChat</string>
     <string name="wechat_state_preparing_detail">Đang yêu cầu mã QR…</string>
-    <string name="wechat_how">Cách hoạt động</string>
-    <string name="wechat_how_body">Gửi văn bản hoặc hình ảnh trong WeChat và Mika hoàn thành công việc trên điện thoại này, rồi gửi lại kết quả bằng văn bản và hình ảnh. Không cần máy tính hay máy chủ riêng.</string>
     <string name="wechat_bind">Quét mã QR để kết nối</string>
     <string name="wechat_bind_retry">Lấy mã QR mới</string>
     <string name="wechat_login_failed">Không bắt đầu được việc liên kết WeChat. Kiểm tra mạng của bạn và thử lại.</string>
@@ -31,10 +29,6 @@
     <string name="wechat_qr_help">Quét trong WeChat và xác nhận ủy quyền. Sau đó mở trò chuyện riêng của bot và gửi văn bản hoặc hình ảnh. Mã QR này chỉ dành cho lần liên kết này; đừng chuyển tiếp nó.</string>
     <string name="wechat_connection">Kết nối</string>
     <string name="wechat_receive">Nhận tác vụ WeChat</string>
-    <string name="wechat_allow_unlock">Cho phép tác vụ WeChat đánh thức và mở khóa</string>
-    <string name="wechat_allow_unlock_sub">Chỉ tác vụ từ trò chuyện riêng WeChat đã liên kết của chính bạn mới có thể thử đánh thức và mở khóa điện thoại này.</string>
-    <string name="wechat_allow_unlock_foot">Tắt theo mặc định; liên kết lại sẽ tắt nó. Trước tiên bật “%3$s” trong “%1$s › %2$s” và lưu mã PIN hoặc mật khẩu màn hình khóa của bạn ở đó, nếu bạn dùng. Công tắc này không thay đổi quyền đó và không dùng thông tin xác thực gửi qua WeChat.</string>
-    <string name="wechat_unlock_failed">Tác vụ WeChat không thể đánh thức hoặc mở khóa điện thoại. Hãy mở khóa thủ công, hoặc kiểm tra quyền đánh thức và mở khóa trong cài đặt WeChat của Mika, cùng quyền mở khóa từ xa và thông tin xác thực đã lưu trong Cài đặt › Kết nối máy tính.</string>
     <string name="wechat_bound_account">Tài khoản đã liên kết</string>
     <string name="wechat_current_account">Người dùng WeChat hiện tại</string>
     <string name="wechat_message_scope">Phạm vi tin nhắn</string>
@@ -42,7 +36,7 @@
     <string name="wechat_rebind">Liên kết lại</string>
     <string name="wechat_unbind">Hủy liên kết</string>
     <string name="wechat_unbind_title">Hủy liên kết WeChat?</string>
-    <string name="wechat_unbind_body">Mika sẽ ngừng nhận tin nhắn WeChat mới, xóa liên kết đã lưu khỏi điện thoại này, và thu hồi quyền cho tác vụ WeChat tự động mở khóa.</string>
+    <string name="wechat_unbind_body">Mika sẽ ngừng nhận tin nhắn WeChat mới và xóa liên kết đã lưu khỏi điện thoại này.</string>
     <string name="wechat_capabilities">Phiên bản đầu tiên</string>
     <string name="wechat_capability_text">Văn bản riêng, hình ảnh và tác vụ thật</string>
     <string name="wechat_capability_replies">Câu hỏi, kết quả &amp; thông báo của Mika</string>

@@ -3,8 +3,8 @@ package com.wangzan101.mika.core.proactive
 import java.time.ZoneId
 
 /**
- * 任务读通知用的来源(只读):这两天的通知原文和分段归纳,以及存着的各天、各周、各月的归纳(留得比原文久,月归纳留两年)。由 App 给(见 ProactiveRuntime):只在主动能力、「当日消息归纳」都开着,
- * 激进程度允许把东西带进任务时才有;没给时读通知的工具不出现。给出来的只有来源档位够格的 App 的。
+ * 任务读通知用的来源(只读):这两天的通知原文和分段归纳,以及存着的各天、各周、各月的归纳(留得比原文久,月归纳留两年)。由 App 给(见 ProactiveRuntime):只在主动能力开着时才有;
+ * 没给时读通知的工具不出现。给出来的只有用户选了的 App 的。
  */
 interface NoticeSource {
     val zone: ZoneId
@@ -22,7 +22,7 @@ interface NoticeSource {
     suspend fun read(fromMs: Long, toMs: Long): NoticeView?
 
     /**
-     * 存着的各天(各周、各月)的归纳,新的在前;只有来源档位够格的 App 的句子。读不出来为 null(同 [read])。
+     * 存着的各天(各周、各月)的归纳,新的在前;只有依据的 App 都还选着的句子。读不出来为 null(同 [read])。
      */
     suspend fun digests(level: DigestLevel): DigestsView?
 }
@@ -39,13 +39,13 @@ class DigestView(val start: Long, val end: Long, val madeAtMs: Long, val partial
 
 class DigestViewLine(val text: String, val apps: List<String>)
 
-/** [withheldLines]:因为来源档位不够格没给出来的句子有几句(只给个数)。 */
+/** [withheldLines]:因为依据的 App 不再选着而没给出来的句子有几句(只给个数)。 */
 class DigestsView(val digests: List<DigestView>, val withheldLines: Int = 0)
 
 /**
  * [sinceMs] 是通知记录从什么时候开始是全的(更早的没有,或因为太多被挤掉了一部分);[entries] 是通知原文(由旧到新),
  * [notes] 是这段时间的分段归纳(由旧到新)。文字都是别的 App、别人写的(分段归纳是模型照着写的)。
- * [withheldApps]:这段时间有通知、但来源档位不够格所以没给出来的 App 有几个(只给个数)。
+ * [withheldApps]:这段时间有通知、但没给出来的 App 有几个(只给个数)。
  * [notesUnavailable]:分段归纳那份这会儿读不出来——[notes] 是空的,但那是「不知道」,不是「没有」。
  */
 class NoticeView(

@@ -43,19 +43,18 @@ class ChildRunsTest {
         assertEquals("子结论", result.observations.single().text)
     }
 
-    @Test fun childRestrictionsCannotBeBypassedByRunSpecFlags() = runBlocking {
+    @Test fun childOperatesLikeTheParentButCannotAskOrRecurse() = runBlocking {
         val spec = RunSpec(RunId("child"), "research", "thread",
             provenance = RunProvenance(RunOrigin.Child, Attendance.Present),
             capabilities = null, readOnly = false, parent = RunId("parent"))
         val tools = toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = spec,
             childHost = ChildRunHost { _, _ -> error("must not spawn") }, scheduleTrigger = { Scheduled(true) })
         val names = tools.definitions().map { it.name }
-        assertTrue("web_read_page" in names)
-        assertFalse(names.any { it.startsWith("phone_") || it == "web_interact" || it == "write_file" ||
-            it == "spawn_agent" || it == "memory_save" || it == "schedule_task" ||
+        // 和主任务一样能点、能滑、能填
+        assertTrue(listOf("web_read_page", "web_interact", "phone_tap", "phone_swipe").all { it in names })
+        // 子任务没人可问,也不再往下派、不改记忆和定时
+        assertFalse(names.any { it == "spawn_agent" || it == "memory_save" || it == "schedule_task" ||
             it == "ask_user" || it == "hand_to_user" || it == "request_confirmation" })
-        assertEquals("unknown_tool", tools.execute(Part.ToolCall("w", "web_interact", "{}"), ActionPass())
-            .content["error"].toString().trim('"'))
     }
 
     @Test fun absentOwnerLeavesUnknownResultWithoutRerun() = runBlocking {
@@ -145,9 +144,13 @@ class ChildRunsTest {
     @Test fun defaultBudgetsStayAsBefore() {
         val (spec, content) = spawnWith("""{"goal":"查一条"}""")
         assertEquals(15, spec.stepBudget)
-        assertTrue(spec.readOnly)
+        assertFalse(spec.readOnly)
         assertFalse(spec.parallelChild)
-        assertEquals(setOf("web", "sandbox"), spec.capabilities)
+        // 一次只派一个:手机屏借给它;并排派的各开网页标签页,没有手机屏
+        assertEquals(setOf("phone", "web", "sandbox", "miniapp"), spec.capabilities)
+        val (parallel, _) = spawnWith("""{"tasks":["查一","查二"]}""")
+        assertTrue(parallel.parallelChild)
+        assertEquals(setOf("web", "sandbox", "miniapp"), parallel.capabilities)
         assertEquals(4000, resultLength(content))
         assertEquals("true", content["truncated"].toString())
     }

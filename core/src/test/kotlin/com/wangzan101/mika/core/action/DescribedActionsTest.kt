@@ -36,6 +36,7 @@ private class Shop : ScreenPort by FakeScreen() {
     override suspend fun peek() = ScreenSnapshot("peek", "com.shop", shown, 1080, 2400)
     override suspend fun tapRef(ref: String, snapshotId: String) = ActionResult.Ok(changed = true).also { calls += "tap $ref" }
     override suspend fun doubleTapRef(ref: String, snapshotId: String) = ActionResult.Ok(changed = true).also { calls += "double $ref" }
+    override suspend fun longPressRef(ref: String, snapshotId: String, holdMs: Long) = ActionResult.Ok(changed = true).also { calls += "hold $ref $holdMs" }
     override suspend fun typeText(ref: String?, snapshotId: String?, text: String) = ActionResult.Ok(changed = true).also { calls += "type $ref $text" }
 }
 
@@ -95,6 +96,13 @@ class DescribedActionsTest {
         val c = content(run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"登录","ref":"@e1","snapshotId":"s1"}"""))
         assertEquals(JsonPrimitive("invalid_arguments"), c["error"])
         assertTrue(screen.calls.isEmpty())
+    }
+
+    @Test fun describedLongPressKeepsHoldTime() = runTest {
+        val screen = Shop()
+        val o = run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"登录","holdMs":800}""")
+        assertEquals("$o", JsonPrimitive(true), content(o)["ok"])
+        assertEquals(listOf("hold @e1 800"), screen.calls)
     }
 
     @Test fun partialMatchSaysWhatItResolvedTo() = runTest {

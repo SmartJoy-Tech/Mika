@@ -2,10 +2,11 @@ package com.wangzan101.mika.voice.ondevice
 
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -112,8 +113,9 @@ class OnDeviceEnginesTest {
         val backend = FakeBackend { stuck.await() }
         // 真线程上卡住的加载;等待用测试时钟,一下就到 LOAD_TIMEOUT_MS。
         // 等真线程时测试时钟会一直往前跳,闲置释放设成永不,免得晚到的模型刚装上就被闲置释放
+        val loader = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         val engines = OnDeviceEngines(
-            OnDeviceBackends(listOf(backend)), backgroundScope, idleMs = Long.MAX_VALUE, loadDispatcher = Dispatchers.IO,
+            OnDeviceBackends(listOf(backend)), backgroundScope, idleMs = Long.MAX_VALUE, loadDispatcher = loader,
         )
         try {
             expectKind(OnDeviceSttException.Kind.Timeout) { engines.engine(pack()) }
@@ -125,8 +127,12 @@ class OnDeviceEnginesTest {
         } finally {
             stuck.countDown()
         }
+        // 放开真线程不等于结果已经交出:那次加载还没写进去时来取,按设计会直接报超时。
+        // 加载线程是单线程、先进先出:排在它后面的空任务跑到时,那次加载已经整段做完
+        withContext(loader) {}
+        loader.close()
         // 超时后晚到的加载结果留着用,不重复加载
-        val late = withContext(Dispatchers.IO) { engines.engine(pack()) }
+        val late = engines.engine(pack())
         assertEquals("hello", late.transcribe(ShortArray(1), null))
         assertEquals(1, backend.loads.size)
     }

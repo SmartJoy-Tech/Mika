@@ -1,6 +1,8 @@
 package com.wangzan101.mika.task.ui
 
 import androidx.compose.runtime.setValue
+import com.wangzan101.mika.ui.components.LoadingNote
+import com.wangzan101.mika.ui.components.MikaTextField
 import androidx.compose.runtime.getValue
 import android.icu.text.TimeZoneNames
 import androidx.compose.foundation.layout.Box
@@ -16,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,7 +66,7 @@ internal fun PlanTimezonePickerDialog(
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val listMaxHeight = maxHeight * 0.52f
                 Column(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                    MikaTextField(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth().testTag("plan-zone-search"),
@@ -74,9 +75,7 @@ internal fun PlanTimezonePickerDialog(
                     )
                     Spacer(Modifier.height(8.dp))
                     when {
-                        zones == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(24.dp), color = MikaTheme.colors.accent, strokeWidth = 2.dp)
-                        }
+                        zones == null -> LoadingNote()
                         zones.isEmpty() -> EmptyNote(tr(R.string.plans_timezone_empty))
                         else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = listMaxHeight).testTag("plan-zone-list")) {
                             items(zones, key = { it.id }) { entry ->

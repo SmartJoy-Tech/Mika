@@ -1,27 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="web_logout_partial">Alguns logins podem permanecer; use “Sair de todos” para limpar tudo.</string>
-    <string name="web_challenged_note">O Mika encontrou recentemente um CAPTCHA ou bloqueio de acesso neste site. Se continuar acontecendo, limpe os dados deste site (cookies e armazenamento web) e entre de novo.</string>
-    <string name="web_data_note">Os dados de login em sites ficam só na pasta privada do Mika neste celular, sem criptografia extra — a mesma proteção do navegador do sistema.</string>
-    <string name="web_none">Nenhum site visitado ainda</string>
-    <string name="web_none_sub">Os sites aparecem aqui depois que o Mika trabalha neles ou você entra aqui</string>
-    <string name="web_signed_in_by_you">Login feito no Mika</string>
-    <string name="web_challenged">Encontrou verificação ou bloqueio</string>
-    <string name="web_last_visit">Última visita %1$s</string>
-    <string name="web_manage">Gerenciar</string>
-    <string name="web_logout_all_title">Sair de todos e limpar dados da web</string>
-    <string name="web_you_signed_in">Você entrou neste site pelo Mika.</string>
-    <string name="web_mika_visited">O Mika já visitou este site.</string>
-    <string name="web_open_login">Abrir login</string>
-    <string name="web_cleared">Cookies e armazenamento web de %1$s foram limpos; você precisará entrar de novo. Alguns dados podem permanecer; use “Sair de todos” para limpar tudo.</string>
-    <string name="web_signed_out">Saiu de %1$s. %2$s</string>
-    <string name="web_clear_site">Limpar os dados deste site</string>
-    <string name="web_sign_out_site">Sair deste site</string>
-    <string name="web_logout_all_q">Sair de todos e limpar dados da web?</string>
-    <string name="web_logout_all_body">Sai de todos os sites no navegador integrado e limpa os dados da web deles guardados no Mika. O Mika precisará entrar de novo quando usar esses sites.</string>
-    <string name="web_logged_out_all">Saiu de todos e os dados da web foram limpos.</string>
-    <string name="web_logout_all">Sair de todos</string>
-    <string name="date_pattern_md_compact">d MMM</string>
     <string name="web_takeover_login">Entre no navegador do Mika e toque em “Concluir”</string>
     <string name="web_takeover_waiting">O Mika está esperando por você: %1$s</string>
     <string name="web_reason_security">Verificação de segurança</string>

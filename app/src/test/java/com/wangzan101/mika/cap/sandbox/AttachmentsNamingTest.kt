@@ -32,6 +32,27 @@ class AttachmentsNamingTest {
         assertTrue(Attachments.numbered("x.tar.gz", 2).endsWith(".gz"))
     }
 
+    @Test fun nameWithoutExtensionGetsOneFromItsType() {
+        // 提供方给的名字没有扩展名(「IMG_1234」)时按类型补上,照片才认得出、查看页才打得开
+        assertEquals("IMG_1234.jpg", Attachments.withExtension("IMG_1234", "jpg"))
+        assertEquals("attachment.pdf", Attachments.withExtension(Attachments.safeName(""), "pdf"))
+        // 已有扩展名、类型给不出扩展名时不动
+        assertEquals("a.png", Attachments.withExtension("a.png", "jpg"))
+        assertEquals("README", Attachments.withExtension("README", null))
+        assertEquals("README", Attachments.withExtension("README", ""))
+    }
+
+    @Test fun onlyASpecificTypeGivesAnExtension() {
+        // 泛泛的类型说明不了是什么文件:不按它补扩展名
+        assertEquals(null, Attachments.specificType("application/octet-stream"))
+        assertEquals(null, Attachments.specificType("*/*"))
+        assertEquals(null, Attachments.specificType("image/*"))
+        assertEquals(null, Attachments.specificType("jpeg"))
+        assertEquals(null, Attachments.specificType(null))
+        assertEquals("image/jpeg", Attachments.specificType("image/jpeg"))
+        assertEquals("text/plain", Attachments.specificType("Text/Plain; charset=utf-8"))
+    }
+
     @Test fun shareQuotaPerTask() {
         val q = ShareQuota(maxFiles = 2, maxBytes = 100)
         q.reserve(10); q.reserve(20)

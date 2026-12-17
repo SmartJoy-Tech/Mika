@@ -14,9 +14,16 @@ import kotlin.random.Random
  * - 间隔从上一次做完算起,中间读页面、想下一步花掉的时间都算在内,只补不够的部分;
  * - 网页按可注册域名认(www.example.com 和 m.example.com 是同一个),手机按包名;别的网站、App 各算各的。
  *
+ * - 只在用户选了慢一些的操作节奏的网站、App 里等([pacedAt] 为真;「快」的不等,见 [com.wangzan101.mika.core.cap.phone.AppPacePlan.outwardPacing])。
+ *
  * [Off] 从不等待(测试、不需要节奏的调用方用它)。
  */
-class OutwardPacing(private val random: Random?, val limits: Limits = Limits()) {
+class OutwardPacing(
+    private val random: Random?,
+    val limits: Limits = Limits(),
+    /** 这个网站或 App 要不要隔开;默认都要。 */
+    private val pacedAt: (String) -> Boolean = { true },
+) {
     /** 时长单位毫秒。 */
     data class Limits(
         /** 第二次和第一次之间的间隔范围。 */
@@ -39,7 +46,7 @@ class OutwardPacing(private val random: Random?, val limits: Limits = Limits()) 
     /** 在 [site] 上做下一次对外动作之前还要等多久:上一次之后还没隔够时是余下的时间,否则 0。 */
     @Synchronized
     fun waitBefore(site: String, nowMs: Long): Long {
-        if (random == null) return 0
+        if (random == null || !pacedAt(site)) return 0
         prune(nowMs)
         val last = done.lastOrNull { it.site == site } ?: return 0
         return (last.gapMs - (nowMs - last.atMs)).coerceIn(0, limits.maxGapMs)
@@ -48,7 +55,7 @@ class OutwardPacing(private val random: Random?, val limits: Limits = Limits()) 
     /** 在 [site] 上做了一次对外动作:按这个窗口里做过几次定下离下一次至少要隔多久。 */
     @Synchronized
     fun noteDone(site: String, nowMs: Long) {
-        if (random == null) return
+        if (random == null || !pacedAt(site)) return
         prune(nowMs)
         val count = done.count { it.site == site } + 1
         done.addLast(Done(site, nowMs, gapAfter(count)))
@@ -72,7 +79,8 @@ class OutwardPacing(private val random: Random?, val limits: Limits = Limits()) 
         val Off = OutwardPacing(null)
 
         /** 像人一条条处理的节奏;[random] 可换成固定种子(测试)。 */
-        fun human(random: Random = Random.Default, limits: Limits = Limits()) = OutwardPacing(random, limits)
+        fun human(random: Random = Random.Default, limits: Limits = Limits(), pacedAt: (String) -> Boolean = { true }) =
+            OutwardPacing(random, limits, pacedAt)
 
         /** 一屏属于哪个网站或 App:网页([web] 为 true)按可注册域名,手机按包名。 */
         fun siteOf(packageName: String?, web: Boolean): String? {

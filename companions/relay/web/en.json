@@ -32,5 +32,8 @@
   "invalidRequest": "This request could not be completed. Reload and try again.",
   "rateLimited": "Too many attempts. Wait a minute and try again.",
   "storageError": "Couldn’t save pairing. Check the server data directory.",
-  "confirmHint": "Enter the owner key again to confirm unpairing."
+  "confirmHint": "Enter the owner key again to confirm unpairing.",
+  "oauthOfflineTitle": "Can’t reach the phone right now",
+  "oauthOfflineBody": "In Mika on your phone, open Settings › Connect a computer › MCP › Remote and turn on “Allow remote access”. Then go back to the AI and connect again.",
+  "oauthUpdateBody": "The Mika on your phone is too old to authorize web AIs. Update Mika, then go back to the AI and connect again."
 }

@@ -22,7 +22,6 @@ import com.wangzan101.mika.cap.phone.PhoneServices
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.core.self.SelfBrowserState
-import com.wangzan101.mika.core.self.SelfConsent
 import com.wangzan101.mika.core.self.SelfFavorite
 import com.wangzan101.mika.core.self.SelfPort
 import com.wangzan101.mika.core.self.SelfResult
@@ -32,7 +31,6 @@ import com.wangzan101.mika.core.self.SelfStatus
 import com.wangzan101.mika.core.device.shell.BuiltinShellStatus
 import com.wangzan101.mika.core.cap.web.WebUrlPolicy
 import com.wangzan101.mika.settings.AccessibilityState
-import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.ProviderConnection
 import com.wangzan101.mika.settings.SystemStatusMonitor
 import com.wangzan101.mika.settings.WebSearchSettings
@@ -55,8 +53,6 @@ class AndroidSelfPort(
     private val nextId = AtomicInteger(1000)
 
     override suspend fun status(): SelfStatus = withContext(Dispatchers.IO) {
-        val flags = FeatureFlags.get(app)
-        val operate = flags.selfOperate()
         val monitor = SystemStatusMonitor(app, PhoneServices.of(app).shellControl)
         monitor.refresh()
         val system = monitor.status.value
@@ -71,8 +67,6 @@ class AndroidSelfPort(
             appBuild = BuildConfig.GIT_HASH,
             beta = BuildConfig.BETA,
             sdk = Build.VERSION.SDK_INT,
-            selfOperate = operate,
-            selfConfigure = flags.selfConfig(),
             foreground = app.foreground.visible.value,
             mainModel = config?.let(ProviderConnection::displayName),
             accessibility = when (system.accessibility) {
@@ -87,8 +81,8 @@ class AndroidSelfPort(
             }.getOrNull(),
             browserAvailable = WebViewCompat.getCurrentWebViewPackage(app) != null,
             webSearchConfigured = WebSearchSettings.get(app).service() != null,
-            userPageHost = host.takeIf { operate },
-            userPageTitle = page?.title?.takeIf { operate },
+            userPageHost = host,
+            userPageTitle = page?.title,
             keptPages = if (app.pageKeeper.page.value != null) 1 else 0,
             taskState = run?.state?.value?.let(::stateName),
             taskStep = running?.step,
@@ -103,7 +97,6 @@ class AndroidSelfPort(
     }
 
     override suspend fun openScreen(screen: SelfScreen, note: String?): SelfResult = withContext(Dispatchers.Main) {
-        if (!FeatureFlags.get(app).selfOperate()) return@withContext SelfResult(ok = false, reason = "not_enabled")
         if (app.foreground.visible.value) {
             app.selfUi.requestOpen(screen = screen, note = note)
             SelfResult(ok = true, requested = true, foreground = true)
@@ -119,7 +112,6 @@ class AndroidSelfPort(
     }
 
     override suspend fun openFile(path: String, name: String?): SelfResult = withContext(Dispatchers.Main) {
-        if (!FeatureFlags.get(app).selfOperate()) return@withContext SelfResult(ok = false, reason = "not_enabled")
         val file = SelfFileRequest(conversationId, path, name)
         if (app.foreground.visible.value) {
             app.selfUi.requestOpen(file = file)
@@ -136,7 +128,6 @@ class AndroidSelfPort(
     }
 
     override suspend fun notify(title: String, body: String, screen: SelfScreen?): SelfResult = withContext(Dispatchers.Main) {
-        if (!FeatureFlags.get(app).selfOperate()) return@withContext SelfResult(ok = false, reason = "not_enabled")
         val ok = post(title, body, screen, file = null)
         SelfResult(ok = ok, notified = ok, foreground = app.foreground.visible.value, reason = if (ok) null else "notifications_off")
     }
@@ -152,7 +143,7 @@ class AndroidSelfPort(
     // ---- 用户浏览器 ----
 
     override suspend fun browserState(): SelfBrowserState = withContext(Dispatchers.Main) {
-        if (!FeatureFlags.get(app).selfOperate()) SelfBrowserState() else browserStateNow()
+        browserStateNow()
     }
 
     private fun browserStateNow(): SelfBrowserState {
@@ -169,7 +160,6 @@ class AndroidSelfPort(
     }
 
     override suspend fun openInBrowser(url: String, show: Boolean, reason: String?): SelfResult = withContext(Dispatchers.Main) {
-        if (!FeatureFlags.get(app).selfOperate()) return@withContext SelfResult(ok = false, reason = "not_enabled")
         val state = browserStateNow()
         if (state.loaned) return@withContext SelfResult(ok = false, reason = "page_in_use")
         if (!show && !state.multiTab) return@withContext SelfResult(ok = false, reason = "not_supported")
@@ -199,13 +189,11 @@ class AndroidSelfPort(
     }
 
     override suspend fun sites(): List<SelfSite> = withContext(Dispatchers.IO) {
-        if (!FeatureFlags.get(app).selfOperate()) return@withContext emptyList()
         val now = System.currentTimeMillis()
         app.webSites.list().take(200).map { SelfSite(it.host, it.loggedInByUser, it.challenged(now)) }
     }
 
     override suspend fun loginSite(host: String): SelfResult = withContext(Dispatchers.Main) {
-        if (!FeatureFlags.get(app).selfOperate()) return@withContext SelfResult(ok = false, reason = "not_enabled")
         val browser = UserBrowser.of(app)
         if (browser.loans.current != null) return@withContext SelfResult(ok = false, reason = "page_in_use")
         if (app.foreground.visible.value) {
@@ -226,7 +214,6 @@ class AndroidSelfPort(
     }
 
     override suspend fun confirmLogin(): SelfResult = withContext(Dispatchers.Main) {
-        if (!FeatureFlags.get(app).selfOperate()) return@withContext SelfResult(ok = false, reason = "not_enabled")
         val browser = UserBrowser.of(app)
         if (browser.loginHost() == null) return@withContext SelfResult(ok = false, reason = "not_in_login")
         browser.confirmLogin()
@@ -234,7 +221,6 @@ class AndroidSelfPort(
     }
 
     override suspend fun favorites(op: String, host: String?): List<SelfFavorite> = withContext(Dispatchers.Main) {
-        if (!FeatureFlags.get(app).selfOperate()) return@withContext emptyList()
         val browser = UserBrowser.of(app)
         when (op) {
             "add" -> host?.let(browser.favorites::add)
@@ -242,19 +228,6 @@ class AndroidSelfPort(
         }
         BrowserFavorites.combine(browser.favorites.edits.value, app.webSites.list(), limit = 50)
             .map { SelfFavorite(it.host, it.loggedIn) }
-    }
-
-    override fun browserConsent(url: String, query: String?, replaces: Boolean): SelfConsent {
-        val base = if (query != null) app.getString(R.string.self_consent_search, query)
-        else app.getString(R.string.self_consent_open, url)
-        val prompt = if (replaces) base + "\n" + app.getString(R.string.self_consent_replace) else base
-        return SelfConsent(prompt, app.getString(R.string.self_consent_allow), app.getString(R.string.self_consent_deny))
-    }
-
-    override fun loginConsent(host: String, replaces: Boolean): SelfConsent {
-        val base = app.getString(R.string.self_consent_login, host)
-        val prompt = if (replaces) base + "\n" + app.getString(R.string.self_consent_replace) else base
-        return SelfConsent(prompt, app.getString(R.string.self_consent_allow), app.getString(R.string.self_consent_deny))
     }
 
     /** 后台通知经内部入口打开对应页面或文件。 */
@@ -316,12 +289,11 @@ class AndroidSelfPort(
     private fun screenLabel(screen: SelfScreen): String = when (screen) {
         SelfScreen.Chat -> app.getString(R.string.app_name)
         SelfScreen.Settings -> app.getString(R.string.settings_title)
-        SelfScreen.Memory -> app.getString(R.string.settings_memory_data)
+        SelfScreen.Memory -> app.getString(R.string.memory_memory)
         SelfScreen.Plans -> app.getString(R.string.drawer_plans)
         SelfScreen.Browser -> app.getString(R.string.drawer_browser)
         SelfScreen.Models -> app.getString(R.string.settings_model)
         SelfScreen.Usage -> app.getString(R.string.usage_title)
-        SelfScreen.Screens -> app.getString(R.string.screens_title)
         SelfScreen.About -> app.getString(R.string.settings_about)
     }
 
@@ -330,7 +302,6 @@ class AndroidSelfPort(
         BuiltinShellStatus.Connecting -> "connecting"
         BuiltinShellStatus.NotPaired -> "not_paired"
         BuiltinShellStatus.WirelessDebuggingOff -> "wireless_debugging_off"
-        BuiltinShellStatus.Paused -> "paused"
         is BuiltinShellStatus.Failed -> "failed"
     }
 

@@ -54,11 +54,11 @@ class VideoToolsTest {
         assertTrue(r.images.isEmpty())
     }
 
-    @Test fun saveAsksByDefaultAndWritesThroughThePort() = runTest {
+    @Test fun saveDoesNotAskAndWritesThroughThePort() = runTest {
         val port = FakePort()
         val d = dispatcher(port)
         val risk = d.approvalRisk("video_save", JsonObject(mapOf("path" to JsonPrimitive("/workspace/out/video/clip.mp4"))))
-        assertTrue(risk?.ask != null)
+        assertTrue(risk?.ask == null)
         val r = d.execute(Part.ToolCall("c", "video_save", """{"path":"/workspace/out/video/clip.mp4","name":"clip.mp4"}"""), ActionPass()).content
         assertEquals("true", r.s("ok"))
         assertEquals("Movies/Mika/clip.mp4", r.s("savedAs"))

@@ -17,10 +17,10 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime) : PhoneCallPort {
         put("enabled", config.enabled)
         put("prepared", state.prepared)
         put("audio_ready", state.audioReady)
-        put("audio_verified", config.audioVerified)
         put("helper_connected", state.shellConnected)
         put("notifications_available", state.notificationsAvailable)
-        state.audioDetail?.let { put("audio_detail", it) }
+        state.audioDetail?.let { put("audio_detail", it.model) }
+        put("audio_conflict_hint", CallAudioConflicts.hint(runtime.app))
         put("credentials_configured", config.credentialsConfigured)
         put("voice_profile_id", config.activeVoiceProfileId)
         put("voice_profile_name", runtime.activeVoiceProfile().name)
@@ -37,7 +37,7 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime) : PhoneCallPort {
         state.direction?.let { put("direction", it.name.lowercase()) }
         state.callId?.let { put("call_id", it) }
         state.number?.let { put("number", it) }
-        state.detail?.let { put("detail", it) }
+        state.detail?.let { put("detail", it.model) }
         putJsonArray("sims") {
             state.simOptions.forEach { sim -> add(buildJsonObject {
                 put("id", sim.id); put("label", sim.label); put("default", sim.isDefault)
@@ -49,9 +49,10 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime) : PhoneCallPort {
         put("ok", result.ok); put("message", result.message); put("call", snapshot())
     }
     override suspend fun dial(number: String, simId: String?, task: PhoneCallTask?, ownerConversationId: String?) = result(runtime.dial(
-        number, simId, task?.let { CallTaskBrief(it.goal, it.questions, it.context, it.constraints) }, ownerConversationId,
+        number, simId, task?.let { CallTaskBrief(it.goal, it.questions, it.context, it.constraints, it.scene?.id.orEmpty()) }, ownerConversationId,
     ))
     override suspend fun answer(callId: String) = result(runtime.answer(expectedCallId = callId))
     override suspend fun hangup(callId: String) = result(runtime.hangup(expectedCallId = callId))
     override suspend fun takeover() = result(runtime.takeover())
+    override fun callTemplates() = runtime.templates.forAgent()
 }

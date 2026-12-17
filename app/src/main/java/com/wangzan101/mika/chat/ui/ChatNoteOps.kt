@@ -26,24 +26,6 @@ internal class ChatNoteOps(private val vm: ChatViewModel, private val session: C
         }
     }
 
-    /** 做法:「好」批准。 */
-    fun approveNote(runId: String, note: MemoryNote) {
-        val id = note.pendingId ?: return
-        scope.launch {
-            learning?.approve(id)
-            editNotes(runId) { ex -> ex.copy(memoryNotes = ex.memoryNotes - note) }
-        }
-    }
-
-    /** 做法:「不要」撤销这次新增;令牌没了就直接删掉那条。 */
-    fun rejectNote(runId: String, note: MemoryNote) {
-        scope.launch {
-            val undone = note.undoToken?.let { learning?.undo(it) } ?: false
-            if (!undone) note.pendingId?.let { learning?.forget(it) }
-            editNotes(runId) { ex -> ex.copy(memoryNotes = ex.memoryNotes - note) }
-        }
-    }
-
     /** 「用到 n 条记忆」点开时的内容;已删掉的不列。 */
     fun usedMemoryTexts(ids: List<String>): List<String> {
         val byId = memoryItems.value.associateBy { it.id }

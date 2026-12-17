@@ -46,8 +46,38 @@ class DownloadAddressPolicyTest {
     }
 
     @Test fun addressClasses() {
-        assertTrue(DownloadAddressPolicy.blockedAddress(InetAddress.getByName("198.18.0.1")))
         assertFalse(DownloadAddressPolicy.blockedAddress(InetAddress.getByName("1.1.1.1")))
         assertTrue(DownloadAddressPolicy.blockedAddress(InetAddress.getByName("64:ff9b::a00:1"))) // NAT64 里的 10.0.0.1
+    }
+
+    /** 代理 Fake-IP 模式给公网域名的假地址(198.18.0.0/15、fc00::/8、fdfe:dcba:9876::/64)照常放行;局域网与本机照旧拦。 */
+    @Test fun fakeIpRangesPassButLanAndLoopbackStayBlocked() {
+        for (a in listOf("198.18.0.1", "198.18.255.254", "198.19.0.7", "fc00::2", "fc00:0:3fff::1", "fdfe:dcba:9876::1", "fdfe:dcba:9876::2", "::ffff:198.18.0.5")) {
+            assertFalse(a, DownloadAddressPolicy.blockedAddress(InetAddress.getByName(a)))
+        }
+        for (a in listOf(
+            "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1", "100.64.0.1", "127.0.0.1", "0.0.0.0",
+            "::1", "fe80::1", "fd00::1", "fd12:3456:789a::1", "fdfe:dcba:9877::1", "::ffff:10.0.0.1",
+        )) {
+            assertTrue(a, DownloadAddressPolicy.blockedAddress(InetAddress.getByName(a)))
+        }
+        val fakeIp = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                listOf(InetAddress.getByName("198.18.0.42"), InetAddress.getByName("fdfe:dcba:9876::2"))
+        }
+        assertEquals(2, DownloadAddressPolicy.guardedDns(fakeIp).lookup("httpbin.org").size)
+        assertNull(DownloadAddressPolicy.refusal("https://198.18.0.42/bytes/1024"))
+    }
+
+    @Test fun refusalNamesTheBlockedAddress() {
+        val lan = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> = listOf(InetAddress.getByName("192.168.0.10"))
+        }
+        try {
+            DownloadAddressPolicy.guardedDns(lan).lookup("rebind.example"); fail("private address passed")
+        } catch (e: DownloadAddressPolicy.BlockedAddress) {
+            assertTrue(e.message, "rebind.example" in e.message.orEmpty() && "192.168.0.10" in e.message.orEmpty())
+        }
+        assertTrue(DownloadAddressPolicy.refusal("http://10.1.2.3/x").orEmpty().contains("10.1.2.3"))
     }
 }

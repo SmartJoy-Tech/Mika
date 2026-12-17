@@ -18,13 +18,6 @@ sealed interface BuiltinShellStatus {
 
     data object Running : BuiltinShellStatus
 
-    /**
-     * 用户手动暂停了 Mika:助手已停下,看门狗不会把它起回来。
-     * 配对没有解除(钥匙、端口缓存都还在),恢复时直接用已配对的连接重连,不用重新配对。
-     * [BuiltinShellControl.paired] 仍为 true,所以这不是 [NotPaired]。
-     */
-    data object Paused : BuiltinShellStatus
-
     /** 出错了:[reason] 说明是哪一类,[fix] 是一键修复走哪条路。 */
     data class Failed(val reason: BuiltinShellFailure, val fix: BuiltinShellFix = reason.defaultFix) : BuiltinShellStatus
 }
@@ -99,6 +92,11 @@ enum class HelperRestart {
      * 有的手机没有能用的无线调试,只能走这条路,所以这时不提示去打开无线调试。
      */
     UsbCommand,
+    /**
+     * 用 USB 启动命令起过,命令顺带打开了本机 `adb tcpip` 端口,Mika 的钥匙也被认了:到下次重启前,
+     * 助手停了、Mika 更新了,Mika 都自己经这个端口起助手;重启后端口关了,再运行一次命令。
+     */
+    LocalPort,
     /** 经 Shizuku 起助手:不需要无线调试或电脑命令。 */
     Shizuku,
 }
@@ -107,7 +105,7 @@ enum class HelperRestart {
 sealed interface PairingDiscovery {
     data object Idle : PairingDiscovery
     data object Searching : PairingDiscovery
-    data class Found(val port: Int) : PairingDiscovery
+    data class Found(val port: Int, internal val otherPorts: List<Int> = emptyList()) : PairingDiscovery
 }
 
 /**
@@ -131,14 +129,8 @@ interface BuiltinShellControl {
     /** 用户打开了「用 root 启动」且此刻能用:看门狗先经 su 起助手(状态是正在连接时,界面说正在用 root 启动)。 */
     val rootStart: Boolean get() = false
 
-    /** 此刻优先走 Shizuku 起助手(非仅无线调试模式且 Shizuku 已就绪)。 */
+    /** 此刻优先走 Shizuku 起助手(Shizuku 已就绪)。 */
     val shizukuStart: Boolean get() = false
-
-    /** 当前选择的启动通道。 */
-    val transport: ShellTransport get() = ShellTransport.Auto
-
-    /** 切换启动通道。 */
-    fun selectTransport(transport: ShellTransport) {}
 
     /** 开始找配对端口(用户正在去打开配对窗口)。重复调用无害:还在找就从这时起重新计时。 */
     fun startDiscovery()
@@ -152,15 +144,6 @@ interface BuiltinShellControl {
 
     /** 删除配对钥匙、停掉助手、撤销助手给 Mika 的授权;之后状态是 [BuiltinShellStatus.NotPaired]。 */
     suspend fun unpair()
-
-    /** 用户是否暂停了 Mika(读持久化的暂停标记,不另存):暂停时看门狗不重起助手,[status] 是 [BuiltinShellStatus.Paused]。 */
-    val paused: Boolean get() = false
-
-    /**
-     * 暂停标记刚变过,按它重新投影:暂停就停掉助手、取消重试和配对发现;恢复就按已有配对重连。
-     * 配对不解除,钥匙和端口缓存都留着。重复调用无害。
-     */
-    fun pauseChanged() {}
 }
 
 /** 配对码:6 位数字。用户可能带空格、横线或全角数字,一并规范掉;不是 6 位数字就返回 null。 */

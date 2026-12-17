@@ -136,9 +136,11 @@ internal object Grounding {
     /** 去掉引用编号与脚注(不是回答的内容)。 */
     fun stripRefs(s: String): String = s.replace(REF_CITATION, " ").replace(FOOTNOTE, " ")
 
+    /** 去掉零宽字符和排版标记(**粗**、`码` 这类),剩下读者看到的字。 */
+    fun plain(s: String): String = s.replace(ZERO_WIDTH, "").replace(MARKUP, "")
+
     /** 两边比对前统一写法:全角半角(NFKC)、零宽字符、排版标记、引用编号与脚注。 */
-    private fun canon(s: String): String =
-        stripRefs(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC).replace(ZERO_WIDTH, "").replace(MARKUP, ""))
+    private fun canon(s: String): String = stripRefs(plain(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)))
 
     private fun norm(s: String) = s.filter { it.isLetterOrDigit() }
 

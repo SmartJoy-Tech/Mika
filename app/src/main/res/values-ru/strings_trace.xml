@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="trace_switch">Записывать подробную трассировку</string>
-    <string name="trace_switch_detail">Для новых запусков. Текст запросов может содержать личную информацию. Если выключить, запись прекратится сразу.</string>
+    <string name="trace_switch_detail">Включает тела запросов — возможны личные данные</string>
     <string name="trace_storage_limit">Лимит места для трассировок</string>
-    <string name="trace_storage_hint">Когда нужно место, старые завершённые трассировки удаляются.</string>
+    <string name="trace_storage_hint">При заполнении удаляются старые</string>
     <string name="trace_storage_value">%1$d МиБ</string>
     <string name="trace_title">Подробная трассировка</string>
     <string name="trace_partial">Неполная запись</string>

@@ -1,17 +1,17 @@
 package com.wangzan101.mika.settings.ui.models
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,137 +22,90 @@ import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.settings.ImageChoice
 import com.wangzan101.mika.settings.ImageModelSettings
 import com.wangzan101.mika.settings.ImageProtocol
-import com.wangzan101.mika.settings.ProviderConfig
+import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderStore
+import com.wangzan101.mika.settings.canGenerateImages
+import com.wangzan101.mika.settings.Ability
+import com.wangzan101.mika.settings.Vendors
+import com.wangzan101.mika.ui.components.SelectChip
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.wangzan101.mika.settings.imageModel
+import com.wangzan101.mika.settings.imageProtocol
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.InputRow
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.MikaButton
-import com.wangzan101.mika.ui.components.MikaSwitch
 import com.wangzan101.mika.ui.components.RadioRow
+import com.wangzan101.mika.ui.components.RowChevron
+import com.wangzan101.mika.ui.components.TileTone
+import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 /**
- * 设置 › 模型 › 图片模型:选服务商、模型、接口,打开总开关;保存到相册另有开关和每次询问。
+ * 设置 › 模型 › 图片模型:已接服务商里能出图的,一家一组,模型直接单选;选中的那一行右边「试画」。
+ * 以前在这页单独加的图片服务照旧列成一组,能选、能删,不再能新加(中转站在目录的「自定义接口」里接)。
+ * 一家能出图的都没接时列「能做、还没接」的几家;最下面总是「添加服务商」。
  * 不在 [com.wangzan101.mika.core.model.ModelRole] 里:图片模型不参与对话、工具调用和上下文。
  */
 @Composable
-fun ImageModelScreen(store: ProviderStore, onBack: () -> Unit) {
+fun ImageModelScreen(store: ProviderStore, onBack: () -> Unit, onAsk: (VendorDirectoryRequest.Ask) -> Unit = {}) {
     val context = LocalContext.current
     val settings = remember { ImageModelSettings.get(context) }
     val state by settings.state.collectAsState()
     val providers by store.providers.collectAsState()
     val scope = rememberCoroutineScope()
     val c = MikaTheme.colors
-    var model by remember { mutableStateOf(state.choice?.model.orEmpty()) }
-    var test by remember { mutableStateOf<String?>(null) }
-    val eligibleProviders = providers
-    val choice = state.choice?.takeIf { selected -> eligibleProviders.any { it.id == selected.providerId } }
+    val trials = remember(scope) { MediaTrials<ImageChoice>(scope) }
+    val tests by trials.states.collectAsState()
+    val eligible = providers.filter(Provider::canGenerateImages)
+    val choice = state.choice?.takeIf { selected ->
+        eligible.any { it.id == selected.providerId } || state.services.any { it.id == selected.providerId }
+    }
+    val groups = eligible.map { p ->
+        val offered = Vendors.of(p)?.imageFor(p)?.models.orEmpty()
+        MediaGroup(p.id, ModelsCopy.providerName(p), offered, offered.firstOrNull() ?: "gpt-image-1")
+    } + state.services.map { s ->
+        MediaGroup(s.id, s.name, emptyList(), "gpt-image-1", onDelete = { settings.removeService(s.id) })
+    }
 
     Page(tr(R.string.role_image), onBack) {
         Text(tr(R.string.image_hint), Modifier.padding(top = 4.dp, bottom = 12.dp), fontSize = 14.5.sp, lineHeight = 22.sp, color = c.ink2)
         GroupCard {
-            ListRow(
-                null, tr(R.string.image_enable), note = tr(R.string.image_enable_note), first = true,
-                trailing = { MikaSwitch(state.enabled, settings::setEnabled) },
+            RadioRow(
+                tr(R.string.image_none), selected = choice == null, first = true, subtitle = tr(R.string.image_none_sub),
+                onClick = { settings.setChoice(null) },
+                modifier = Modifier.testTag("image-none"),
             )
         }
-
-        GroupLabel(tr(R.string.image_provider), Modifier.padding(top = 12.dp))
-        if (eligibleProviders.isEmpty()) {
-            FooterNote(tr(R.string.image_no_providers))
-        } else {
-            GroupCard {
-                eligibleProviders.forEachIndexed { i, p ->
-                    RadioRow(
-                        ModelsCopy.providerName(p), selected = choice?.providerId == p.id, first = i == 0,
-                        subtitle = p.baseUrl,
-                        onClick = {
-                            val protocol = if (p.kind == ProviderConfig.Kind.Gemini) ImageProtocol.GeminiImage else ImageProtocol.OpenAiImages
-                            settings.setChoice(ImageChoice(p.id, model, protocol))
-                            test = null
-                        },
-                    )
-                }
-            }
-        }
-
-        choice?.let { choice ->
-            GroupCard {
-                InputRow(
-                    tr(R.string.image_model_name), model,
-                    onChange = {
-                        model = it
-                        settings.setChoice(choice.copy(model = it))
-                        test = null
-                    },
-                    placeholder = "gpt-image-1 / gemini-3-pro-image-preview", first = true,
-                )
-            }
-            GroupLabel(tr(R.string.image_protocol))
-            GroupCard {
-                RadioRow(
-                    tr(R.string.image_protocol_openai), choice.protocol == ImageProtocol.OpenAiImages, first = true,
-                    onClick = { settings.setChoice(choice.copy(protocol = ImageProtocol.OpenAiImages)); test = null },
-                )
-                RadioRow(
-                    tr(R.string.image_protocol_gemini), choice.protocol == ImageProtocol.GeminiImage,
-                    onClick = { settings.setChoice(choice.copy(protocol = ImageProtocol.GeminiImage)); test = null },
-                )
-            }
-            GroupCard {
-                ListRow(
-                    null, tr(R.string.image_supports_edit), first = true,
-                    trailing = { MikaSwitch(state.supportsEdit, settings::setSupportsEdit) },
-                )
-            }
-        }
-
-        GroupLabel(tr(R.string.image_limits), Modifier.padding(top = 12.dp))
-        GroupCard {
-            InputRow(
-                tr(R.string.image_max_per_task), state.maxPerTask.toString(),
-                onChange = { it.toIntOrNull()?.let(settings::setMaxPerTask) }, placeholder = "8",
-                keyboard = KeyboardType.Number, first = true,
-            )
-            ListRow(
-                null, tr(R.string.image_save_enabled), note = tr(R.string.image_save_enabled_note),
-                trailing = { MikaSwitch(state.saveEnabled, settings::setSaveEnabled) },
-            )
-            ListRow(
-                null, tr(R.string.image_ask_before_save),
-                trailing = { MikaSwitch(state.askBeforeSave, settings::setAskBeforeSave, enabled = state.saveEnabled) },
-            )
-            ListRow(
-                null, tr(R.string.image_ask_before_generate),
-                trailing = { MikaSwitch(state.askBeforeGenerate, settings::setAskBeforeGenerate) },
-            )
-        }
-
-        MikaButton(
-            tr(R.string.image_test),
-            onClick = {
-                val choice = choice ?: return@MikaButton
-                val caps = settings.capabilities() ?: return@MikaButton
-                val port = store.imageModel(choice, caps) ?: return@MikaButton
-                scope.launch {
-                    test = tr(R.string.image_testing)
-                    test = try {
+        MediaModelGroups(
+            groups, choice?.providerId, choice?.model,
+            onPick = { g, m ->
+                val protocol = eligible.firstOrNull { it.id == g.id }?.imageProtocol() ?: settings.service(g.id)?.protocol ?: return@MediaModelGroups
+                settings.setChoice(ImageChoice(g.id, m, protocol))
+            },
+            test = choice?.let { tests[it] } ?: MediaTest.Idle,
+            onTest = {
+                val selected = choice?.takeIf { it == settings.state.value.choice } ?: return@MediaModelGroups
+                val caps = settings.capabilities() ?: return@MediaModelGroups
+                val port = store.imageModel(selected, caps, settings) ?: return@MediaModelGroups
+                trials.start(selected) {
+                    try {
                         val response = port.generate(ImageRequest("A small red apple on a white table", ImageAspect.Square, 1))
-                        if (response.images.isEmpty()) tr(R.string.image_test_failed, "no image") else tr(R.string.image_test_ok)
+                        if (response.images.isEmpty()) MediaTest.Failed(tr(R.string.image_test_failed, "no image")) else MediaTest.Ok
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
-                        tr(R.string.image_test_failed, e.message ?: e.javaClass.simpleName)
+                        MediaTest.Failed(tr(R.string.image_test_failed, e.message ?: e.javaClass.simpleName))
                     }
                 }
             },
-            enabled = choice != null && model.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            copy = MediaTryCopy(tr(R.string.image_try), tr(R.string.image_trying), tr(R.string.image_service_delete)),
         )
-        test?.let { FooterNote(it, Modifier.padding(top = 8.dp)) }
-        FooterNote(tr(R.string.image_footer), Modifier.padding(top = 10.dp))
+        MediaAddProvider(Ability.Image, VendorFilter.Image, providers, noneConnected = groups.isEmpty(), onAsk = onAsk)
     }
 }

@@ -24,7 +24,11 @@
     <string name="desk_need_takeover_foot">화면에서 마치면 제가 이어서 할게요.</string>
     <string name="desk_need_stop">이 작업 멈추기</string>
     <string name="desk_tray_stop">중지</string>
-    <string name="desk_tray_detail">자세한 과정 보기 ›</string>
     <string name="chat_menu_tasks">이 채팅의 작업</string>
     <string name="desk_tasks_empty">이 채팅에서 아직 맡긴 작업이 없어요.</string>
+    <string name="desk_card_earlier">이전 단계 %1$d개</string>
+    <string name="desk_card_detail">과정 보기 ›</string>
+    <string name="desk_pill_many">%1$d건 진행 중</string>
+    <string name="desk_pill_waiting">· %1$d건 확인 필요</string>
+    <string name="desk_card_preparing">준비 중</string>
 </resources>

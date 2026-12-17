@@ -1,6 +1,9 @@
 package com.wangzan101.mika.core.agent
 
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.learn.memory.MemoryContext
+import com.wangzan101.mika.core.miniapp.IndexApp
+import com.wangzan101.mika.core.miniapp.MiniAppIndex
 import com.wangzan101.mika.core.model.TokenEstimate
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
 import com.wangzan101.mika.core.learn.knowledge.SiteCommandFile
@@ -20,8 +23,6 @@ internal const val KNOWLEDGE_TRUNCATED_HINT = "…(truncated; use knowledge_read
 
 internal fun clipBody(body: String, limit: Int, hint: String): String =
     if (TokenEstimate.of(body) <= limit) body else TokenEstimate.clip(body, limit, "\n$hint")
-
-internal fun clipKnowledge(body: String): String = clipBody(body, KNOWLEDGE_BODY_LIMIT, KNOWLEDGE_TRUNCATED_HINT)
 
 /** 上下文的层。预算裁剪的优先级:[Task](L5)> [Knowledge](L2)> [Skills](L4);[Runtime] 很短,不进预算。 */
 enum class ContextLayer { Task, Knowledge, Skills, Runtime }
@@ -48,10 +49,14 @@ enum class ContextKind(val wire: String, val layer: ContextLayer, val trust: Tru
     Observed("observed", ContextLayer.Task, Trust.Observed, pinned = true),
     /** 前台派活时写的背景和整理(前台补充):是 Mika 写给模型的说明,不是用户原话;压缩时保留。 */
     DeskNote("desk_note", ContextLayer.Task, Trust.Mika, pinned = true),
+    /** 任务不是用户在对话里当场打的(电脑经 MCP 派来、自动化或定时触发):说一句它从哪来,模型据此知道原文不能推翻用户存下的禁令;压缩时保留。 */
+    TaskSource("task_source", ContextLayer.Task, Trust.Mika, pinned = true),
     AppKnowledge("app_knowledge", ContextLayer.Knowledge, Trust.Reference, pinned = true),
     SiteKnowledge("site_knowledge", ContextLayer.Knowledge, Trust.Reference, pinned = true),
     /** 某 App 的屏图(页面结构,见 [com.wangzan101.mika.core.screenmap]);和 APP.md 一样是参考资料,折叠时保留。 */
     ScreenMap("screen_map", ContextLayer.Knowledge, Trust.Reference, pinned = true),
+    /** 小应用索引(见 [com.wangzan101.mika.core.miniapp.MiniAppIndex]):每个小应用一行,任务内不改;任务层,压缩时保留。 */
+    MiniApps("miniapps", ContextLayer.Task, Trust.Reference, pinned = true),
     SkillsIndex("skills_index", ContextLayer.Skills, Trust.Reference, pinned = true),
     Channel("channel", ContextLayer.Runtime, Trust.Runtime, pinned = true),
     /** 用户发来的此刻的屏幕(见 [com.wangzan101.mika.core.screen.user.UserScreenPrompt]):紧跟在那句话后面,压缩时保留。 */
@@ -113,7 +118,7 @@ class ContextBuilder(
     private val screenMapped = mutableSetOf<String>()
 
     /**
-     * 开局:之前几轮、记忆、任务原话、可用渠道、参考资料、知识与技能索引,按这个顺序。
+     * 开局:之前几轮、记忆、任务原话、可用渠道、参考资料、小应用索引、知识与技能索引,按这个顺序。
      * 超预算时先裁 L2,L5 不丢;索引([skillsIndex])是模型知道有哪些技能的唯一入口,也整份给、不截不丢。
      * 原话带着用户此刻的屏幕时,截图([taskImages],主模型看得到图时才有)接在原话里,屏幕的详情([screens]:来源 → 正文)紧跟在原话后面。
      */
@@ -125,10 +130,14 @@ class ContextBuilder(
         observed: String? = null,
         /** 前台派活时附的补充说明;不是用户原话,套 Mika 的外壳。没有就不带。 */
         deskNote: String? = null,
+        /** 任务从哪来的一句说明(见 [ContextKind.TaskSource]);用户当场说的不带。 */
+        taskSource: String? = null,
         channel: String? = null,
         knowledge: List<KnowledgeEntry> = emptyList(),
         knowledgeNote: String = "",
         withLinks: Boolean = false,
+        /** 小应用索引(已经限过长,见 MiniAppIndex);没有小应用就不带。 */
+        miniapps: String? = null,
         skillsIndex: String? = null,
         taskImages: List<Part> = emptyList(),
         screens: List<Pair<String, String>> = emptyList(),
@@ -141,13 +150,16 @@ class ContextBuilder(
         observed?.let { pieces += Piece(ContextKind.Observed, "notifications", body = it) }
         // 前台的说明和任务原话一起是这次要办的事,任务层整段进,不截
         deskNote?.let { pieces += Piece(ContextKind.DeskNote, "Mika's notes", body = it) }
+        taskSource?.let { pieces += Piece(ContextKind.TaskSource, "how this task arrived", body = it) }
         channel?.let { pieces += Piece(ContextKind.Channel, "installed apps and websites", body = it) }
         val fresh = knowledge.filter { it.body != null && injected.size < budget.maxKnowledge && injected.add(it.name to it.surface) }
         fresh.forEach { pieces += knowledgePiece(it, knowledgeNote, withLinks) }
+        // 不给 clip:索引自己已经限过长(600 token),而且别人写的那段套着不可信标记,从中间截会丢掉结束标记
+        miniapps?.let { pieces += Piece(ContextKind.MiniApps, MINIAPPS_SOURCE, body = it) }
         skillsIndex?.let { pieces += Piece(ContextKind.SkillsIndex, "knowledge and skills index", body = it) }
 
         val kept = fit(pieces)
-        // 任务原话是用户说的,不进外壳;放在之前几轮、记忆、通知、前台说明之后,其余上下文之前
+        // 任务原话不进外壳;放在之前几轮、记忆、通知、前台说明、来源说明之后,其余上下文之前
         val at = kept.indexOfFirst { it.kind !in BEFORE_TASK }
             .let { if (it < 0) kept.size else it }
         val messages = kept.map { it.message() }.toMutableList()
@@ -280,8 +292,8 @@ class ContextBuilder(
         private const val OPEN = "<context kind=\""
         private const val CLOSE = "</context>"
         private val PRIORITY = listOf(ContextLayer.Task, ContextLayer.Knowledge, ContextLayer.Skills)
-        private val BEFORE_TASK = setOf(ContextKind.PriorTurns, ContextKind.Memory, ContextKind.Observed, ContextKind.DeskNote)
-        private val RANK = listOf(ContextKind.Memory, ContextKind.PriorTurns, ContextKind.Observed, ContextKind.DeskNote,
+        private val BEFORE_TASK = setOf(ContextKind.PriorTurns, ContextKind.Memory, ContextKind.Observed, ContextKind.DeskNote, ContextKind.TaskSource)
+        private val RANK = listOf(ContextKind.Memory, ContextKind.PriorTurns, ContextKind.Observed, ContextKind.DeskNote, ContextKind.TaskSource, ContextKind.MiniApps,
             ContextKind.AppKnowledge, ContextKind.SiteKnowledge, ContextKind.SkillsIndex)
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         private const val EXCERPT_CHARS = 60
@@ -289,14 +301,26 @@ class ContextBuilder(
         /** 用户原话的开头:空白并成一个空格,超出 [EXCERPT_CHARS] 字截断加省略号;没有字为 null。 */
         internal fun excerpt(words: String): String? {
             val flat = words.trim().replace(Regex("\\s+"), " ").takeIf { it.isNotEmpty() } ?: return null
-            return if (flat.length <= EXCERPT_CHARS) flat else flat.take(EXCERPT_CHARS).trimEnd() + "…"
+            return if (flat.length <= EXCERPT_CHARS) flat else flat.takeWhole(EXCERPT_CHARS).trimEnd() + "…"
         }
         private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+        /** 开局上下文里小应用索引那段的来源名。 */
+        const val MINIAPPS_SOURCE = "mini apps"
+
+        /**
+         * 开局的小应用索引([MiniAppIndex.render]),预算连这段在请求里的外壳一起算:有了这段,请求最多多出
+         * [MiniAppIndex.BUDGET_TOKENS]。App 侧和测试都从这里拿,和真发出去的是同一个样子。
+         */
+        fun miniAppIndex(apps: List<IndexApp>, task: String, nowMs: Long, bound: String? = null): String? =
+            MiniAppIndex.render(apps, task, nowMs, bound = bound, wrap = { envelope(ContextKind.MiniApps, MINIAPPS_SOURCE, it) })
 
         /** 统一外壳。正文里的结束标签转义掉,外壳不会被正文提前合上。 */
         fun envelope(kind: ContextKind, source: String, body: String): String =
             "$OPEN${kind.wire}\" source=\"${attr(source)}\" trust=\"${kind.trust.label}\">\n" +
-                body.replace(CLOSE, "<\\/context>") + "\n$CLOSE"
+                escapeBody(body) + "\n$CLOSE"
+
+        internal fun escapeBody(body: String): String = body.replace(CLOSE, "<\\/context>")
 
         /** 这条消息是哪种上下文;用户原话、工具结果等不是上下文,返回 null。 */
         fun kindOf(m: Message): ContextKind? {

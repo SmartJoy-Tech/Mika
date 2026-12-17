@@ -15,7 +15,8 @@ class TriagePlannerTest {
 
     private fun snap(vararg r: NoticeRecord) = NoticeInbox.Snapshot(r.toList(), 0, 0, 0)
 
-    private fun planner() = TriagePlanner(zone = { ZoneOffset.UTC })
+    /** 这些用例按每个 App 每天 10 个名额写的(默认是 [TriagePlanner.SURFACE_CAP_PER_APP])。 */
+    private fun planner() = TriagePlanner(zone = { ZoneOffset.UTC }, surfaceCap = 10)
 
     private val send = { pkg: String -> TriagePlan.Send(pkg) }
 
@@ -59,7 +60,7 @@ class TriagePlannerTest {
     }
 
     @Test fun surfaceIsCappedPerAppPerDay() {
-        assertEquals(10, TriagePlanner.SURFACE_CAP_PER_APP)
+        assertEquals(20, TriagePlanner.SURFACE_CAP_PER_APP)
         val p = planner()
         val a = (1..11).map { rec("a$it", "com.a", t0 + it) }
         val b = listOf(rec("b1", "com.b", t0))
@@ -499,37 +500,18 @@ class TriagePlannerTest {
         assertEquals(TriagePlan.Idle(TriagePlan.Why.Locked), p.plan(false, false, true, t0 + day))
     }
 
-    // 同意跟着总开关走:关掉就清掉(哪怕同时给了要确认的模型);打开时点了同意的记下那一家;打开时没有可确认的不动
-    @Test fun consentFollowsTheMasterSwitch() {
-        val t = TriageTarget("p1", "Provider", "m1")
-        val had = TriageConsent("p0", "m0")
-        assertEquals(null, TriageConsent.afterSwitch(on = false, confirmed = null, current = had))
-        assertEquals(null, TriageConsent.afterSwitch(on = false, confirmed = t, current = had))
-        assertEquals(TriageConsent("p1", "m1"), TriageConsent.afterSwitch(on = true, confirmed = t, current = null))
-        // 重新确认换了一家:记新的,不留旧的
-        assertEquals(TriageConsent("p1", "m1"), TriageConsent.afterSwitch(on = true, confirmed = t, current = had))
-        // 没配模型时打开的:没有同意,闸门停在「等确认」,配好模型也不会自己放行
-        val none = TriageConsent.afterSwitch(on = true, confirmed = null, current = null)
-        assertEquals(null, none)
-        assertEquals(TriageGate.NoModel, TriageGate.of(true, none, null))
-        assertEquals(TriageGate.NeedsConsent, TriageGate.of(true, none, t))
-        // 关掉再打开、这次没点同意:上一次的同意已经清了,不会沿用
-        val reopened = TriageConsent.afterSwitch(on = true, confirmed = null, current = TriageConsent.afterSwitch(false, null, had))
-        assertEquals(TriageGate.NeedsConsent, TriageGate.of(true, reopened, t))
-    }
-
-    @Test fun consentMatchesProviderAndModel() {
+    @Test fun consentOnceCoversAnyModel() {
         val t = TriageTarget("p1", "Provider", "m1")
         val c = TriageConsent.of(t)
         assertTrue(c.covers(t))
         assertTrue("改名不算换", c.covers(t.copy(providerName = "Renamed")))
-        assertFalse(c.covers(t.copy(model = "m2")))
-        assertFalse(c.covers(t.copy(providerId = "p2")))
+        assertTrue("换模型不用重新同意", c.covers(t.copy(model = "m2")))
+        assertTrue("换服务商不用重新同意", c.covers(t.copy(providerId = "p2")))
         assertFalse(c.covers(null))
         assertEquals(TriageGate.Off, TriageGate.of(false, c, t))
         assertEquals(TriageGate.NoModel, TriageGate.of(true, c, null))
         assertEquals(TriageGate.NeedsConsent, TriageGate.of(true, null, t))
-        assertEquals(TriageGate.NeedsConsent, TriageGate.of(true, c, t.copy(model = "m2")))
+        assertEquals(TriageGate.Ready, TriageGate.of(true, c, t.copy(model = "m2")))
         assertEquals(TriageGate.Ready, TriageGate.of(true, c, t))
     }
 }

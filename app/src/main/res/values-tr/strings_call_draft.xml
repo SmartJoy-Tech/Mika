@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">WeChat takip taslağı</string>
+    <string name="calls_draft_title">Takip mesajı taslağı</string>
     <string name="calls_draft_edit">Düzenle</string>
     <string name="calls_draft_copy">Kopyala</string>
     <string name="calls_draft_copied">Kopyalandı</string>

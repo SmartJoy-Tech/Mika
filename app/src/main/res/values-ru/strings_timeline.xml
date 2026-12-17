@@ -22,7 +22,6 @@
     <string name="guard_stop">Защита остановила</string>
     <string name="guard_warn">Предупреждение защиты</string>
     <string name="guard_with_what">%1$s: %2$s</string>
-    <string name="guard_repeating">Повторяется одно и то же действие</string>
     <string name="guard_no_progress">Экран не меняется</string>
     <string name="guard_failures">Действия снова и снова не удаются</string>
     <string name="err_ref_expired">Экран изменился; нужно посмотреть заново</string>
@@ -44,7 +43,6 @@
     <string name="err_double_click">Двойное нажатие не поддерживается</string>
     <string name="err_app_blocked">Приложение отключено</string>
     <string name="err_app_unverified">Не удалось определить приложение</string>
-    <string name="err_app_unavailable">Настройки доступа к приложениям недоступны</string>
     <string name="err_app_protected">Защищённое приложение нельзя автоматизировать</string>
     <string name="verify_passed">Проверка пройдена</string>
     <string name="verify_unverified">Проверить не удалось</string>
@@ -97,9 +95,10 @@
     <string name="timeline_export_hint">Сохранить в формате JSONL расход токенов по каждому ответу модели и события сжатия контекста.</string>
     <string name="timeline_exported">Записи расхода сохранены</string>
     <string name="timeline_export_failed">Не удалось экспортировать записи расхода. Проверьте, что запись доступна, а в место назначения можно записывать.</string>
+    <string name="timeline_export_run">Экспортировать запись запуска</string>
+    <string name="timeline_export_run_hint">Упаковать шаги этого запуска (конфиденциальные данные скрыты), недавние предупреждения Mika и записи о сбоях в zip и поделиться. Снимки экрана не включаются.</string>
+    <string name="timeline_export_run_failed">Не удалось экспортировать запись запуска. Возможно, она уже удалена.</string>
     <string name="timeline_running">Выполняется</string>
     <string name="timeline_step_limit">Шаги</string>
     <string name="timeline_step_limit_value">%1$d / %2$d</string>
-    <string name="timeline_token_budget">Бюджет токенов</string>
-    <string name="timeline_token_budget_value">%1$s / %2$s</string>
 </resources>

@@ -45,4 +45,5 @@
     <string name="file_library_type_audio">Áudio</string>
     <string name="file_library_type_video">Vídeo</string>
     <string name="file_library_type_other">Outros arquivos</string>
+    <string name="file_library_none">Ainda não há arquivos</string>
 </resources>

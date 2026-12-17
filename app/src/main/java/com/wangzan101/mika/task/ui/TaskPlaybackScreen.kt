@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wangzan101.mika.R
-import com.wangzan101.mika.core.assembly.knownTools
 import com.wangzan101.mika.core.run.record.PlaybackMark
 import com.wangzan101.mika.ui.components.*
 import com.wangzan101.mika.ui.theme.MikaIcons
@@ -57,7 +56,7 @@ import com.wangzan101.mika.ui.ToolLabels
 
 @Composable
 private fun stepLabel(step: PlaybackStep): String {
-    val labels = remember { ToolLabels(knownTools()) }
+    val labels = remember { ToolLabels() }
     return step.tool?.let(labels::label) ?: stringResource(R.string.step_number, step.step)
 }
 

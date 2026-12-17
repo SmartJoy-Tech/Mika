@@ -19,12 +19,13 @@ interface MemoryPersistence {
     fun save(items: List<MemoryItem>)
 }
 
-/** [code]:`sensitive`|`too_long`|`memory_full`|`not_found`|`duplicate_id`|`unavailable`(记忆文件暂时读不出)。 */
+/** [code]:`sensitive`(只有没让记的自动提取会碰到)|`too_long`|`memory_full`|`not_found`|`duplicate_id`|`unavailable`(记忆文件暂时读不出)。 */
 class MemoryRejected(val code: String) : Exception(code)
 
 /**
  * 记忆的唯一写入口。所有写方法共用一把锁:并行任务的写入串行化。
- * 写入前过 [SensitiveFilter];每次变更整份落盘;撤销令牌只在内存里保留最近 [UNDO_KEEP] 个。
+ * 用户没开口让记的(自动提取)写入前过 [SensitiveFilter];用户亲口让记、让改的([userAsked])照存——用户的要求就是依据。
+ * 每次变更整份落盘;撤销令牌只在内存里保留最近 [UNDO_KEEP] 个。
  */
 class MemoryStore(
     private val persistence: MemoryPersistence,
@@ -54,8 +55,9 @@ class MemoryStore(
         true
     }
 
+    // 做法(用户亲口要求「以后都这样做」)不再等批准:以前存成待批准的读进来就按生效处理
     private fun tryLoad(): List<MemoryItem>? = try {
-        persistence.load().also { loaded = true }
+        persistence.load().map { if (it.status == MemoryStatus.pending) it.copy(status = MemoryStatus.active) else it }.also { loaded = true }
     } catch (e: Exception) {
         null
     }
@@ -63,18 +65,18 @@ class MemoryStore(
     // 插入顺序即新旧顺序,超出时丢最旧的
     private val undos = LinkedHashMap<String, Change>()
 
-    fun add(kind: MemoryKind, content: String, keywords: List<String>, source: MemorySource): Result<Change.Added> = synchronized(lock) {
+    fun add(kind: MemoryKind, content: String, keywords: List<String>, source: MemorySource, userAsked: Boolean = false): Result<Change.Added> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val text = clean(content)
         val kws = cleanKeywords(keywords)
-        check(text, kws, source)?.let { return Result.failure(it) }
+        check(text, kws, source, userAsked)?.let { return Result.failure(it) }
         if (_items.value.size >= limit) return Result.failure(MemoryRejected("memory_full"))
         val now = clock()
         val id = ids()
         if (_items.value.any { it.id == id }) return Result.failure(MemoryRejected("duplicate_id"))
         val item = MemoryItem(
             id = id, kind = kind, content = text, keywords = kws, source = source,
-            status = if (kind == MemoryKind.procedure) MemoryStatus.pending else MemoryStatus.active,
+            status = MemoryStatus.active,
             createdAt = now, updatedAt = now,
         )
         commit(_items.value + item)
@@ -82,10 +84,9 @@ class MemoryStore(
     }
 
     /**
-     * [keywords]/[source] 为 null 时沿用原值。做法被新的非手写来源(模型提取、memory_save / memory_edit)改动后要重新批准;
-     * 用户在设置里改(manual)或不带来源的改动保持原状态。
+     * [keywords]/[source] 为 null 时沿用原值;改了内容时 [MemoryItem.replaces] 记下改之前那份。[userAsked] 同 [add]。
      */
-    fun update(id: String, content: String, keywords: List<String>?, source: MemorySource?): Result<Change.Updated> = synchronized(lock) {
+    fun update(id: String, content: String, keywords: List<String>?, source: MemorySource?, userAsked: Boolean = false): Result<Change.Updated> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val matches = _items.value.filter { it.id == id }
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
@@ -93,12 +94,15 @@ class MemoryStore(
         val text = clean(content)
         val kws = keywords?.let(::cleanKeywords) ?: before.keywords
         val src = source ?: before.source
-        check(text, kws, src)?.let { return Result.failure(it) }
-        val reapprove = before.kind == MemoryKind.procedure && source != null && source.type != "manual"
+        check(text, kws, src, userAsked)?.let { return Result.failure(it) }
         val item = before.copy(
             content = text, keywords = kws, source = src, updatedAt = clock(),
-            replaces = if (text != before.content) before.content else before.replaces,
-            status = if (reapprove) MemoryStatus.pending else before.status,
+            // 还在待批准时再改,replaces 仍是上一次批准过的那份(新条目没有,为 null):「不要」只回到批准过的内容
+            replaces = when {
+                before.status == MemoryStatus.pending -> before.replaces
+                text != before.content -> before.content
+                else -> before.replaces
+            },
         )
         commit(_items.value.map { if (it.id == id) item else it })
         Result.success(remember { Change.Updated(item, before, it) })
@@ -114,14 +118,20 @@ class MemoryStore(
     }
 
     /**
-     * 令牌未知、过期或已用过 → false。更新的撤销只在条目仍是这次改后的样子时才做(之后又被改过/忘掉 → false),
-     * 免得把后来的改动一并抹掉。落盘失败时抛出,令牌保留可重试。
+     * 令牌未知、过期或已用过 → false。撤销只在条目仍是这次改后的样子时才做(之后又被改过/忘掉 → false),
+     * 免得把后来的改动一并抹掉;新增的撤销也一样,条目在新增之后被改过就不整条删掉。落盘失败时抛出,令牌保留可重试。
      */
     fun undo(token: String): Boolean = synchronized(lock) {
         val change = undos[token] ?: return false
         val cur = _items.value
         val next = when (change) {
-            is Change.Added -> cur.filter { it.id != change.item.id }
+            is Change.Added -> {
+                // 新增之后又被改过(批准后又被模型改成待批准、用户在设置里改了内容)就不删:删了会把这些改动
+                // 连同原来批准过的做法一起抹掉;只看和 [Change.Updated] 同样的字段
+                val now = cur.find { it.id == change.item.id }
+                if (now != null && (now.content != change.item.content || now.keywords != change.item.keywords || now.source != change.item.source)) return false
+                cur.filter { it.id != change.item.id }
+            }
             is Change.Updated -> {
                 // 只看这次改动的字段;之后的使用计数、置顶不算「又被改过」,恢复时也保留
                 val now = cur.find { it.id == change.item.id }
@@ -133,14 +143,6 @@ class MemoryStore(
         }
         commit(next)
         undos.remove(token)
-        true
-    }
-
-    fun approve(id: String): Boolean = synchronized(lock) {
-        if (!loaded) return false
-        val cur = _items.value
-        if (cur.none { it.id == id && it.status == MemoryStatus.pending }) return false
-        commit(cur.map { if (it.id == id) it.copy(status = MemoryStatus.active) else it })
         true
     }
 
@@ -165,15 +167,13 @@ class MemoryStore(
         commit(emptyList())
     }
 
-    private fun check(content: String, keywords: List<String>, source: MemorySource): MemoryRejected? {
+    private fun check(content: String, keywords: List<String>, source: MemorySource, userAsked: Boolean): MemoryRejected? {
         if (content.isEmpty() || content.length > MAX_CONTENT) return MemoryRejected("too_long")
+        if (userAsked) return null
         val texts = listOf(content) + keywords + listOfNotNull(source.quote)
         if (texts.any { SensitiveFilter.hit(it) != null }) return MemoryRejected("sensitive")
         return null
     }
-
-    // 换行、连续空白压成一个空格:记忆块按行编号,内容里不能有换行
-    private fun clean(content: String) = WHITESPACE.replace(content.trim(), " ")
 
     private fun cleanKeywords(keywords: List<String>) =
         keywords.map(::clean).filter { it.isNotEmpty() }.distinct().take(MAX_KEYWORDS)
@@ -197,5 +197,11 @@ class MemoryStore(
         const val MAX_KEYWORDS = 8
         const val UNDO_KEEP = 50
         private val WHITESPACE = Regex("\\s+")
+
+        // 换行、连续空白压成一个空格:记忆块按行编号,内容里不能有换行
+        private fun clean(content: String) = WHITESPACE.replace(content.trim(), " ")
+
+        /** 输入框里的字数按存进去的样子算([clean] 之后),免得和实际能不能存对不上。 */
+        fun storedLength(content: String): Int = clean(content).length
     }
 }

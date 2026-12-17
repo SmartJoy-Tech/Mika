@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class FeatureFlagsDeviceTest {
-    @Test fun upgradesOldSpeedSettingsOnceThenRespectsUserChoice() {
+    @Test fun upgradesOldSpeedSettingsOnceThenRespectsLaterChanges() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("feature_flags_batch_migration_test", Context.MODE_PRIVATE)
         try {

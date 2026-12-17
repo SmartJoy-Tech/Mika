@@ -5,7 +5,7 @@ import com.wangzan101.mika.chat.CurrentChat
 import com.wangzan101.mika.chat.DeleteBatch
 import com.wangzan101.mika.chat.SharedDraft
 import com.wangzan101.mika.chat.SharedDraftAttachment
-import com.wangzan101.mika.chat.SharedFile
+import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.memory.RunNotes
 import kotlinx.coroutines.Job
@@ -44,6 +44,7 @@ internal class ChatSession(private val vm: ChatViewModel) {
     /** 只回收本进程登记的副本；导入中或任何草稿引用中的 URI 继续保留。 */
     fun releaseUnusedLibraryCopies() {
         val referenced = _ui.value.attachments.map { it.uri }.toSet() +
+            _ui.value.editing?.stashedDraft?.attachments?.map { it.uri }.orEmpty() +
             drafts.value.values.flatMap { it.attachments.map(PendingAttachment::uri) } + libraryImports.keys
         val unused = libraryCopies.keys.filter { it !in referenced }
         unused.forEach { uri ->
@@ -71,12 +72,14 @@ internal class ChatSession(private val vm: ChatViewModel) {
         draftStateChanged = true
         val ui = _ui.value
         val id = ui.conversationId ?: return
-        val shared = ui.sharedDraft?.copy(text = ui.input)?.takeIf { it.text.isNotBlank() || it.attachments.isNotEmpty() }
-        if (ui.sharedDraft != null) {
-            if (shared == null) sharedDrafts?.clear(id)
-            else sharedDrafts?.save(shared)
+        val draft = ui.editing?.stashedDraft ?: run {
+            val shared = ui.sharedDraft?.copy(text = ui.input)?.takeIf { it.text.isNotBlank() || it.attachments.isNotEmpty() }
+            if (ui.sharedDraft != null) {
+                if (shared == null) sharedDrafts?.clear(id)
+                else sharedDrafts?.save(shared)
+            }
+            ui.draft().copy(sharedDraft = shared)
         }
-        val draft = ui.draft().copy(sharedDraft = shared)
         drafts.update { if (draft.hasContent) it + (id to draft) else it - id }
     }
 

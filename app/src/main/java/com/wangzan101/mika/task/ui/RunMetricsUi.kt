@@ -185,14 +185,13 @@ fun RunStatsContent(
         GroupLabel(tr(R.string.metrics_time_split))
         GroupCard { RunMetricsCopy.splitRows(stats).forEachIndexed { i, (k, v) -> ListRow(null, k, first = i == 0) { RowValue(v) } } }
         GroupLabel(tr(R.string.metrics_export))
-        GroupCard {
+        GroupCard(note = RunMetricsCopy.STATS_NOTE) {
             ListRow(null, trPlural(R.plurals.metrics_summary_of, stats.runs), note = tr(R.string.metrics_summary_sub), first = true)
             RowActions {
                 MikaButton(RunMetricsCopy.COPY, onCopy, Modifier.testTag("run-stats-copy"), size = ButtonSize.Small)
                 MikaButton(RunMetricsCopy.SHARE, onShare, Modifier.testTag("run-stats-share"), kind = ButtonKind.Tonal, size = ButtonSize.Small)
             }
         }
-        FooterNote(RunMetricsCopy.STATS_NOTE)
     }
 }
 

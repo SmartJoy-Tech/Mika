@@ -220,7 +220,8 @@ function renderRunning() {
   for (const task of state.running) {
     const card = el("div", "run-card" + (task.needs_you ? " need" : ""));
     const head = el("div", "run-head");
-    head.appendChild(el("span", "status " + statusClass(task.status), statusText[task.status] || task.status));
+    // A status this page does not know (a newer phone may add one) shows as running.
+    head.appendChild(el("span", "status " + (statusClass(task.status) || "running"), statusText[task.status] || task.status));
     if (task.needs_you) head.appendChild(el("span", "status need", tx.needsYou));
     if (typeof task.step === "number") head.appendChild(el("span", "sub", tx.step.replace("{n}", task.step)));
     card.appendChild(head);

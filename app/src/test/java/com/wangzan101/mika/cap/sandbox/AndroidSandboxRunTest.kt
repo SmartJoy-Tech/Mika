@@ -80,6 +80,8 @@ class AndroidSandboxRunTest {
         assertTrue(RuntimePreparer.needsWork(SandboxStatus.NotInstalled, null, "v2", skipBroken = false))
         assertTrue(RuntimePreparer.needsWork(SandboxStatus.Ready(false), "v1", "v2", skipBroken = false)) // Mika 升级了
         assertFalse(RuntimePreparer.needsWork(SandboxStatus.Ready(true), "v2", "v2", skipBroken = false))
+        assertFalse(RuntimePreparer.needsWork(SandboxStatus.Ready(false), "v2", "v2", skipBroken = false, pendingPackages = true))
+        assertTrue(RuntimePreparer.needsWork(SandboxStatus.Ready(true), "v2", "v2", skipBroken = false, pendingPackages = true))
         assertTrue(RuntimePreparer.needsWork(SandboxStatus.Broken("x"), "v2", "v2", skipBroken = false))
         assertFalse(RuntimePreparer.needsWork(SandboxStatus.Broken("x"), "v2", "v2", skipBroken = true))
         assertFalse(RuntimePreparer.needsWork(SandboxStatus.Installing(5, "解包"), null, "v2", skipBroken = false))
@@ -92,13 +94,38 @@ class AndroidSandboxRunTest {
         assertFalse(sb.launcherTimedOut(1, 60_000, 60))
     }
 
+    /** 工作区上限默认 4 GB(与设置默认档一致),注入档位后逐次现取。 */
+    @Test fun workspaceMaxComesFromTheConfiguredTier() {
+        assertEquals(com.wangzan101.mika.core.cap.sandbox.SANDBOX_WORKSPACE_MAX_BYTES, sb.workspaceMaxBytes())
+        var mb = 4L shl 30
+        val tiered = AndroidSandbox(
+            SandboxDirs(File(tmp, "tier/files/sandbox"), File(tmp, "tier/cache"), File(tmp, "tier/lib"), JVM_GATE, SandboxTree()),
+            { SandboxStatus.Ready(false) }, { emptyList() }, workspaceMax = { mb },
+        )
+        assertEquals(4L shl 30, tiered.workspaceMaxBytes())
+        mb = 32L shl 30
+        assertEquals(32L shl 30, tiered.workspaceMaxBytes())
+    }
+
+    /** 渠道图片、电脑传来的文件判断工作区余量都走 hasRoom:跟当前档位,不是写死的默认值。 */
+    @Test fun hasRoomFollowsTheConfiguredTier() {
+        val dirs = SandboxDirs(File(tmp, "room/files/sandbox"), File(tmp, "room/cache"), File(tmp, "room/lib"), JVM_GATE, SandboxTree())
+        val key = WorkspaceKey.Conversation("c1")
+        dirs.workspace(key).apply { mkdirs() }.resolve("a.bin").writeBytes(ByteArray(4096))
+        fun sandbox(max: Long) = AndroidSandbox(dirs, { SandboxStatus.Ready(false) }, { emptyList() }, workspaceMax = { max })
+        assertFalse(sandbox(2048).hasRoom(key))
+        assertTrue(sandbox(8192).hasRoom(key))
+        assertTrue(sandbox(8192).hasRoom(key, incoming = 4096))
+        assertFalse(sandbox(8192).hasRoom(key, incoming = 4097))
+    }
+
     @Test fun shareGoesToExporterWithItsOwnWorkspace() = runBlocking {
         val dirs = SandboxDirs(File(tmp, "s2/files/sandbox"), File(tmp, "s2/cache"), File(tmp, "s2/lib"), JVM_GATE, SandboxTree())
         val calls = mutableListOf<Pair<String, String>>()
         var fail: Exception? = null
         val sb = AndroidSandbox(dirs, { SandboxStatus.Ready(false) }, { emptyList() }, exporter = { g, n ->
             // 交给导出的是过了关口的句柄:内容从它读
-            calls += String(g.read(0, 100)) to n; fail?.let { throw it }; com.wangzan101.mika.chat.SharedFile(n, g.size, "Download/Mika/$n", "content://x")
+            calls += String(g.read(0, 100)) to n; fail?.let { throw it }; com.wangzan101.mika.cap.sandbox.SharedFile(n, g.size, "Download/Mika/$n", "content://x")
         })
         val f = sb.hostPath("c1", "out/a.txt", forWrite = true)!!.apply { parentFile?.mkdirs(); writeText("a") }
         assertEquals("Download/Mika/a.txt", sb.share(f, "a.txt"))

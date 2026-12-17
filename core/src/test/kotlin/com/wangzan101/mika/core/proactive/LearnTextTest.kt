@@ -44,58 +44,10 @@ class LearnTextTest {
         ).forEach { assertFalse(it, auth(it)) }
     }
 
-    private fun mask(s: String) = LearnText.maskLinksAndLongNumbers(s, LearnTuning.NOTE_DIGIT_RUN_MAX)
-
-    @Test fun datesTimesAndAmountsAreNotTakenForASplitNumber() {
-        listOf(
-            "2026-11-12 开会", "2026-11-12 15:30 开会", "2026-11-12 15 点开会", "11-12 至 11-15 出差", "比分 3-2",
-            "10-12 点之间送到", "到账 1 200 元", "2026-11-12 2026-11-15 两天", "2026-1-5 至 2026-1-9",
-            "比分 3-2 1-0 2-2 4-1 0-0", "号码 03 12 25 31 33 08 11", "11-12 15:30 到 16:00", "3 号楼 2 单元 1201",
-            "第 12 期 2026 年 11 月", "100-200 元,共 3 件", "2026 11 12",
-            // 两段的是范围
-            "薪资 15000-25000 元", "10000-12000 步", "10000 12000",
-            // 日在前的日期、别的横线
-            "12-11-2026 15:30 meeting", "5-1-2026 9:00", "2026–11–12 15:30", "2026‐11‐12 15 点",
-        ).forEach {
-            assertEquals(it, mask(it))
-            assertFalse(it, LearnText.longDigits(LearnText.nfkc(it)))
-        }
-        // 六位的一段在句子里留着(名字里本来就不许有六位连着的数字,那是原有的规矩)
-        assertEquals("预算 100000-200000 元", mask("预算 100000-200000 元"))
-    }
-
-    @Test fun aNumberWrittenInGroupsIsMaskedWhole() {
-        assertEquals("回电 …", mask("回电 138 1234 5678"))
-        assertEquals("回电 … 找王", mask("回电 138-1234-5678 找王"))
-        assertEquals("座机 …", mask("座机 010-12345678")) // 后一段本来就够长,前面的区号一起遮
-        assertEquals("卡 … 已扣款", mask("卡 6222 0212 3456 7890 已扣款"))
-        assertEquals("客服 …", mask("客服 1-800-123-4567"))
-        assertEquals("回电 …", mask("回电 １３８ １２３４ ５６７８")) // 全角
-        // 日期留着,后面的号码照遮
-        assertEquals("2026-11-12 回电 …", mask("2026-11-12 回电 138 1234 5678"))
-        assertEquals("2026-11-12 …", mask("2026-11-12 138 1234 5678"))
-        listOf("138 1234 5678", "王 138-1234-5678", "010-12345678").forEach {
-            assertTrue(it, LearnText.longDigits(LearnText.nfkc(it)))
-        }
-    }
-
-    @Test fun moreDomainEndingsAreRecognised() {
-        listOf("example.dev", "看 campus.example.edu 的通知", "agency.gov/notice", "news.example.uk", "shop.example.tech/abc", "a.example.jp").forEach {
-            assertTrue(it, LearnText.urlLike(LearnText.nfkc(it)))
-            assertFalse(it, "example" in mask(it) || "agency" in mask(it))
-        }
-        assertEquals("详情见 … 和 …", mask("详情见 docs.example.dev/start 和 example.edu"))
-    }
-
-    @Test fun ordinaryNamesWithADotAreNotTakenForAddresses() {
-        listOf(
-            "Node.js", "Vue.js 和 Next.js", "README.md", "main.py", "v1.2.3", "Mr.Wang 来电", "3.5 折", "10 a.m. 开会",
-            "No.1 中学", "e.g. 周五", "report.pdf", "build.gradle.kts", "example.devices", "foo.community",
-            "ABC Co.Ltd", "XYZ Pte.Ltd", "Dr.Au", "Mr.Page", "Mr.Art",
-        ).forEach {
-            assertFalse(it, LearnText.urlLike(LearnText.nfkc(it)))
-            assertEquals(it, mask(it))
-        }
+    // 网址、单号、电话照原样留着:用户以后要找的正是这些
+    @Test fun briefKeepsLinksAndLongNumbers() {
+        val text = "快递单号 SF1234567890,电话 138 1234 5678,详情 https://example.com/a"
+        assertEquals(text, LearnText.brief(text))
     }
 
     @Test fun theWholeGateStillIncludesTheMainFilter() {

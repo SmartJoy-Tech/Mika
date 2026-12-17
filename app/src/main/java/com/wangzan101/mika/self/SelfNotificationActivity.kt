@@ -5,14 +5,13 @@ import android.content.Intent
 import android.os.Bundle
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.core.self.SelfScreen
-import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.ui.MainActivity
 
 /** Receives the app's immutable notification PendingIntent. */
 class SelfNotificationActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null && FeatureFlags.get(this).selfOperate()) {
+        if (savedInstanceState == null) {
             val screen = intent.getStringExtra(SelfIntents.EXTRA_SCREEN)?.let(SelfScreen::of)
             val file = intent.getStringExtra(SelfIntents.EXTRA_FILE)?.let { path ->
                 SelfFileRequest(

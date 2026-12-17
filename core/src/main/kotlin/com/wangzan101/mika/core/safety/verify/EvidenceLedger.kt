@@ -1,5 +1,7 @@
 package com.wangzan101.mika.core.safety.verify
 
+import com.wangzan101.mika.core.model.takeLastWhole
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.screen.observation.InputHints
 import com.wangzan101.mika.core.screen.observation.ObsKind
 import com.wangzan101.mika.core.screen.observation.Observation
@@ -9,7 +11,7 @@ import com.wangzan101.mika.core.run.record.Redactor
  * 一次任务里助手实际读到的全部材料(证据账本):读屏、读网页、命令输出与读到的文件、工具结果里的事实。
  * 运行时的核查器和评测的核对用的是同一套账本和同一个挑选规则([forAnswer]),两边不会各看各的。
  *
- * - 进账前脱敏([Redactor.evidence]),每条按来源截短;同样的原文只留最近一次(来处跟着更新)。
+ * - 进账前遮掉形如 API Key 的串([Redactor.text];验证码、单号照原样留着,用户问的常常就是它们),每条按来源截短;同样的原文只留最近一次(来处跟着更新)。
  *   接管之后读到的输入框里不是助手打的字(用户在接管时填的)不记;命令输出里原样出现在命令本身里的行(回显)不记。
  * - 总量有上限([capChars]):超了从最早的丢起。这是内存上的安全上限,正常任务碰不到。
  * - 交给核对的条目([forAnswer]):含有回答里某条事实的每一条(一条也不丢)、这些条目和回答提到的每个 App 或网址最近的那一条
@@ -35,17 +37,17 @@ class EvidenceLedger(private val capChars: Int = STORE_CHARS) {
      */
     fun add(o: Observation, step: Int = o.step, atMs: Long = o.atMs): Observation? {
         val ins = o.inputs?.names?.map(::norm)?.filter { it.isNotEmpty() }
-        var lines = Redactor.evidence(o.text).lines()
+        var lines = Redactor.text(o.text).lines()
         // 接管时用户自己填的字(输入框里不是助手打的)不留
         if (afterTakeover && ins != null) lines = lines.filterNot { l -> norm(l).let { n -> n in ins && typed.none { it in n } } }
         o.authored?.let(::norm)?.takeIf { it.isNotEmpty() }?.let { a -> lines = lines.filterNot { l -> norm(l).let { it.isNotEmpty() && it in a } } }
         val t = clip(o.kind, lines.joinToString("\n"))
         if (t.isBlank()) return null
-        val place = o.place?.let { it.copy(name = Redactor.evidence(it.name)) }
+        val place = o.place?.let { it.copy(name = Redactor.text(it.name)) }
         // 回显已经去掉了,记下的这条不再带着助手自己写的东西
         return insert(o.copy(text = t, place = place, step = step, atMs = atMs, id = ++seq, authored = null,
             inputs = ins?.let { InputHints(it, o.inputs.focused?.let(::norm)?.takeIf { f -> f.isNotEmpty() }) },
-            title = o.title?.let(Redactor::evidence)?.takeIf { it.isNotBlank() }))
+            title = o.title?.let(Redactor::text)?.takeIf { it.isNotBlank() }))
     }
 
     /**
@@ -65,8 +67,8 @@ class EvidenceLedger(private val capChars: Int = STORE_CHARS) {
         return stored
     }
 
-    /** 这段原文(按进账时一样脱敏、截短后)已经在账本里。 */
-    fun has(kind: ObsKind, text: String): Boolean = clip(kind, Redactor.evidence(text)).let { t -> entries.any { it.text == t } }
+    /** 这段原文(按进账时一样处理、截短后)已经在账本里。 */
+    fun has(kind: ObsKind, text: String): Boolean = clip(kind, Redactor.text(text)).let { t -> entries.any { it.text == t } }
 
     /** 助手用 type_text 打进去的字;只记不是密码框的。 */
     fun noteTyped(text: String) {
@@ -178,7 +180,7 @@ class EvidenceLedger(private val capChars: Int = STORE_CHARS) {
         private fun clip(kind: ObsKind, t: String): String = when (kind) {
             ObsKind.Read, ObsKind.Reply, ObsKind.UserSaid, ObsKind.Attachment -> t.take(READ_CHARS)
             ObsKind.Output, ObsKind.Fact ->
-                if (t.length <= OUTPUT_CHARS) t else t.take(OUTPUT_CHARS * 3 / 4) + "\n…(中间省略)…\n" + t.takeLast(OUTPUT_CHARS / 4)
+                if (t.length <= OUTPUT_CHARS) t else t.takeWhole(OUTPUT_CHARS * 3 / 4) + "\n…(中间省略)…\n" + t.takeLastWhole(OUTPUT_CHARS / 4)
         }
     }
 }

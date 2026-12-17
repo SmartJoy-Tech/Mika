@@ -133,8 +133,8 @@ class HistoryPrunerTest {
         assertEquals(listOf<Int?>(2, 3, 4, 5), ids(HistoryPruner.limitImages(early, 4)))
     }
 
-    // 缩短按结果里读到的观察是什么样的东西,缩短后留着结局和观察编号
-    @Test fun shrinksByObservationFormAndKeepsOutcomeAndObsIds() {
+    // 缩短按结果里读到的观察是什么样的东西,缩短后留着结局
+    @Test fun shrinksByObservationFormAndKeepsOutcome() {
         fun round(id: String, tool: String, content: String, form: com.wangzan101.mika.core.screen.observation.ObsForm, obsId: Int) = listOf(
             Message(Role.Assistant, listOf(Part.ToolCall(id, tool, "{}")), Author.Mika),
             Message(Role.Tool, listOf(Part.ToolResult(id, content, false, listOf(com.wangzan101.mika.core.screen.observation.ReadTag(obsId, form)))), Author.Mika),
@@ -149,12 +149,12 @@ class HistoryPrunerTest {
             (1..6).flatMap { tap("t$it") }
         val rs = results(HistoryPruner.prune(h, TOOLS, cut)).associateBy { it.callId }
         // 界面状态一律缩短;页面、命令输出只在大时缩短;用户说的不缩
-        assertTrue(HistoryPruner.OMITTED in rs["i"]!!.content && "\"obsIds\":[1]" in rs["i"]!!.content && "\"currentApp\":\"com.x\"" in rs["i"]!!.content)
-        assertTrue(HistoryPruner.OMITTED_READ in rs["p"]!!.content && "\"obsIds\":[2]" in rs["p"]!!.content && "https://a.example.com/" in rs["p"]!!.content)
-        assertTrue("短的正文" in rs["s"]!!.content && "obsIds" !in rs["s"]!!.content)
+        assertTrue(HistoryPruner.OMITTED in rs["i"]!!.content && "\"currentApp\":\"com.x\"" in rs["i"]!!.content)
+        assertTrue(HistoryPruner.OMITTED_READ in rs["p"]!!.content && "https://a.example.com/" in rs["p"]!!.content)
+        assertTrue("短的正文" in rs["s"]!!.content)
         assertTrue(long in rs["m"]!!.content)
         val c = rs["c"]!!.content
-        assertTrue(c, "\"ok\":false" in c && "\"error\":\"exit_nonzero\"" in c && "命令失败" in c && "\"exitCode\":2" in c && "\"obsIds\":[5]" in c && long !in c)
+        assertTrue(c, "\"ok\":false" in c && "\"error\":\"exit_nonzero\"" in c && "命令失败" in c && "\"exitCode\":2" in c && long !in c)
     }
 
     @Test fun userMessagesNeverPruned() {

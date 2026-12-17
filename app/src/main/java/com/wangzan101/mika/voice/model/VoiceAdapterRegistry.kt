@@ -7,6 +7,7 @@ import com.wangzan101.mika.voice.model.adapters.DoubaoSttAdapter
 import com.wangzan101.mika.voice.model.adapters.FunAsrSttAdapter
 import com.wangzan101.mika.voice.model.adapters.GeminiTtsAdapter
 import com.wangzan101.mika.voice.model.adapters.OpenAiRealtimeAdapter
+import com.wangzan101.mika.voice.model.adapters.OpenAiRealtimeSpeechTtsAdapter
 import com.wangzan101.mika.voice.model.adapters.OpenAiSpeechTtsAdapter
 import com.wangzan101.mika.voice.model.adapters.ProviderSttAdapter
 import com.wangzan101.mika.voice.model.adapters.RealtimeAdapter
@@ -20,6 +21,7 @@ class VoiceAdapterRegistry(
     sttAdapters: List<SttAdapter> = defaultSttAdapters(),
     ttsAdapters: List<TtsAdapter> = listOf(
         OpenAiSpeechTtsAdapter(),
+        OpenAiRealtimeSpeechTtsAdapter(),
         GeminiTtsAdapter(),
         AndroidSystemTtsAdapter(),
     ) + VendorTtsAdapter.PROTOCOLS.map(::VendorTtsAdapter),

@@ -18,6 +18,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import com.wangzan101.mika.core.miniapp.PageValues
+import com.wangzan101.mika.core.model.decision.DecisionModel
+import com.wangzan101.mika.core.screen.observation.Untrusted
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -120,6 +123,36 @@ class DecisionSettingsTest {
         assertFalse(tmp.root.resolve("decision-model.bin.tmp").exists())
     }
 
+    /** 建出来的决策模型外面套着 [PageValues.rendering]，里面那个才是协议适配器。 */
+    private fun adapterOf(model: DecisionModel?): DecisionModel? = (model as? PageValues.RenderingDecision)?.inner
+
+    /** 小应用页面填进目标的值:发给决策模型的请求里包成不可信数据,没有标记字符(和 ProviderStore 建的模型同一个口径)。 */
+    @Test fun decisionModelsWrapPageValuesBeforeSending() = runBlocking {
+        MockWebServer().use { server ->
+            val s = DecisionSettings(tmp.root, cipher, geminiKeyProvider = { "AIza-mock-key" })
+            val cfg = DecisionConfig(
+                enabled = true,
+                endpoint = server.url("/v1beta/decisions").toString(),
+                model = DecisionConfig.GOOGLE_MODEL,
+                protocol = DecisionProtocol.Google,
+            )
+            server.enqueue(
+                MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(
+                    """{"model":"gemini-decision-1","answers":{"choice":{"type":"choice","choice":"read","probabilities":{"read":0.95,"act":0.05}}}}""",
+                ),
+            )
+            val asked = "查 " + PageValues.mark("牛奶") + " 的价格"
+            s.testModel(cfg, "").choose(
+                kotlinx.serialization.json.buildJsonObject { put("currentMessage", JsonPrimitive(asked)) },
+                "Classify", mapOf("read" to "r", "act" to "a"), null,
+            )
+            val body = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+            val state = Json.parseToJsonElement(Json.parseToJsonElement(body).jsonObject["input"]!!.jsonPrimitive.content).jsonObject
+            assertEquals("查 " + Untrusted.wrap("牛奶", PageValues.SOURCE) + " 的价格", state["currentMessage"]!!.jsonPrimitive.content)
+            assertFalse(body, PageValues.OPEN in body || PageValues.CLOSE in body)
+        }
+    }
+
     @Test fun googleDefaultRoundTripsAndLegacyRecordsInferProtocol() {
         val s = settings()
         val google = DecisionConfig(enabled = true)
@@ -128,7 +161,7 @@ class DecisionSettingsTest {
         val restored = settings()
         assertEquals(google, restored.state.value)
         assertEquals(DecisionProtocol.Google, restored.state.value.protocol)
-        assertTrue(restored.createModel() is GoogleDecisionModel)
+        assertTrue(adapterOf(restored.createModel()) is GoogleDecisionModel)
 
         val legacyBytes = """{"enabled":true,"endpoint":"${DecisionConfig.TYPE_SAFE_ENDPOINT}","model":"${DecisionConfig.TYPE_SAFE_MODEL}","apiKey":"legacy-ts-key"}"""
             .toByteArray(Charsets.UTF_8)
@@ -137,7 +170,7 @@ class DecisionSettingsTest {
         assertEquals(DecisionProtocol.SystemOne, legacy.state.value.protocol)
         assertEquals(DecisionConfig.TYPE_SAFE_ENDPOINT, legacy.state.value.endpoint)
         assertEquals("legacy-ts-key", legacy.apiKey())
-        assertTrue(legacy.createModel() is SystemOneDecisionModel)
+        assertTrue(adapterOf(legacy.createModel()) is SystemOneDecisionModel)
     }
 
     @Test fun storedGeminiKeyFallbackAppliesOnlyToGoogleAndNotSystemOne() {
@@ -151,7 +184,7 @@ class DecisionSettingsTest {
         s.save(google, "")
         assertEquals("", s.apiKey())
         assertTrue(
-            DecisionSettings(tmp.root, cipher) { "AIza-from-models" }.createModel() is GoogleDecisionModel,
+            adapterOf(DecisionSettings(tmp.root, cipher) { "AIza-from-models" }.createModel()) is GoogleDecisionModel,
         )
 
         val typeSafe = DecisionConfig(
@@ -209,7 +242,7 @@ class DecisionSettingsTest {
                 ),
             )
             val model = s.testModel(cfg, "")
-            assertTrue(model is GoogleDecisionModel)
+            assertTrue(adapterOf(model) is GoogleDecisionModel)
             assertTrue(testDecisionConnection(model))
 
             val request = server.takeRequest(2, TimeUnit.SECONDS)!!

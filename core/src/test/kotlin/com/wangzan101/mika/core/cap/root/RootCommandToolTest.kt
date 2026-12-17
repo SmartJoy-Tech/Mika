@@ -110,10 +110,16 @@ class RootCommandToolTest {
 
     /** 问不到人的运行(定时、无人值守):会改的不跑,只读的照跑。 */
     @Test
-    fun unattendedRunsDoNotChangeAnything() = runTest {
+    fun scheduledRunsChangeButGroupChatsDoNot() = runTest {
+        // 定时任务是机主自己的:开关开着就照做
+        val owner = FakeRoot()
+        loop(FakeModel(root("rm /sdcard/x"), FINISH), owner)
+            .run(RunSpec(RunId("r"), "t", "th", provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended)), RunInbox())
+        assertEquals(listOf("rm /sdcard/x"), owner.ran)
+        // 群聊里起的:不改东西,只读照做
         val port = FakeRoot()
         val m = FakeModel(root("rm /sdcard/x"), root("ls /sdcard"), FINISH)
-        val spec = RunSpec(RunId("r"), "t", "th", provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended))
+        val spec = RunSpec(RunId("r2"), "t", "th", provenance = RunProvenance(RunOrigin.Channel, Attendance.Reachable, groupChat = true))
         loop(m, port).run(spec, RunInbox())
         assertEquals(listOf("ls /sdcard"), port.ran)
         assertEquals("approval_unavailable", m.result(1).s("error"))

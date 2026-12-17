@@ -1,5 +1,7 @@
 package com.wangzan101.mika.cap.web
 
+import com.wangzan101.mika.diag.MikaLog
+import com.wangzan101.mika.core.tool.HandoverActivity
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.content.Context
 import com.wangzan101.mika.core.cap.web.WebUrlPolicy
@@ -7,11 +9,11 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.webkit.WebViewAssetLoader
 import com.wangzan101.mika.core.run.ResourceScope
-import com.wangzan101.mika.takeover.HandoverActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import com.wangzan101.mika.core.workspace.WorkspaceFileGate
 import com.wangzan101.mika.core.net.NetProxy
 import java.io.File
@@ -41,7 +43,10 @@ class WebStack private constructor(
 
     /** 下载与上传;没有工作区时为空(两者都报不可用)。 */
     val files: WebFiles? = workspace?.let { w ->
-        val downloads = WebDownloads(w.dir, w.gate, w.tree, NetProxy.shared.client(), cookies = { url -> WebTab.cookieManager().getCookie(url) }, scope = transfers)
+        // 取 Cookie 要走主线程:支持多配置时 WebTab.cookieManager() 会经 ProfileStore(标了只在主线程调用),
+        // 而下载在 IO 线程的拦截器里问;网络传输与落盘仍在 IO,只有这一次查询切到主线程。
+        val cookies: (String) -> String? = { url -> runBlocking(Dispatchers.Main.immediate) { WebTab.cookieManager().getCookie(url) } }
+        val downloads = WebDownloads(w.dir, w.gate, w.tree, NetProxy.shared.client(), cookies = cookies, scope = transfers)
         WebFiles(context, w.dir, downloads, w.gate, transfers)
     }
 
@@ -174,11 +179,11 @@ class WebStack private constructor(
      * 留在后台接着运行(显示就不关了);交不出(那一页已关、崩了)时照常全关。
      */
     fun close() {
-        runCatching { returnFromTakeover(loggedIn = false) }.onFailure { Log.w(TAG, "takeover not returned cleanly", it) }
+        runCatching { returnFromTakeover(loggedIn = false) }.onFailure { MikaLog.w(TAG, "takeover not returned cleanly", it) }
         // 先从池里拿出要留的那一页,别的标签关掉时就不会把别的页挂到显示上顶掉它
-        val kept = runCatching { pool.closeKeeping(taskId, screen.keepMark?.tabId) }.onFailure { Log.w(TAG, "kept page not released", it) }.getOrNull()
+        val kept = runCatching { pool.closeKeeping(taskId, screen.keepMark?.tabId) }.onFailure { MikaLog.w(TAG, "kept page not released", it) }.getOrNull()
         runCatching { pool.close() }
-        val handed = kept != null && runCatching { handOff(kept) }.onFailure { Log.w(TAG, "kept page not handed off", it) }.getOrDefault(false)
+        val handed = kept != null && runCatching { handOff(kept) }.onFailure { MikaLog.w(TAG, "kept page not handed off", it) }.getOrDefault(false)
         if (kept != null && !handed) runCatching { kept.destroy() }
         if (!handed) runCatching { host.close() }
         runCatching { files?.close() }

@@ -32,3 +32,9 @@ plugins/dist/
 *.pfx
 *.password
 tinyfox-secrets/
+
+# README 拍摄草稿：占位图、预览页和原始素材留在本地，正式素材在 docs/media/readme/
+docs/design/prototypes/readme-draft/*.svg
+docs/design/prototypes/readme-draft/preview.html
+docs/design/prototypes/readme-draft/takes/
+docs/design/prototypes/readme-draft/hero/real/

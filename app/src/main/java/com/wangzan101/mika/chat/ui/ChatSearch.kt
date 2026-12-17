@@ -3,6 +3,7 @@ package com.wangzan101.mika.chat.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -57,47 +60,60 @@ data class DrawerSearch(
     val truncated: Boolean = false,
 )
 
-/** 侧栏顶部的搜索框:38 高的浅底圆角条,聚焦时一圈强调色;键盘上是「搜索」。 */
+/**
+ * 侧栏底部的搜索框:50 高的胶囊里放图标、输入框和清除钮;底色(玻璃或浅灰)由外面的 [modifier] 给。
+ * 聚焦变化交给 [onFocusChange]:聚焦时侧栏进入搜索,键盘上是「搜索」。按压交给 [interactionSource],外面拿来做按下缩一下。
+ */
 @Composable
-internal fun DrawerSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun DrawerSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onFocusChange: (Boolean) -> Unit = {},
+    interactionSource: MutableInteractionSource? = null,
+) {
     val c = MikaTheme.colors
     val clear = stringResource(R.string.drawer_search_clear)
     val focus = LocalFocusManager.current
-    var focused by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     Row(
         modifier
-            .height(38.dp)
+            .height(DrawerBottomHeight)
             .keepsKeyboard()
-            .clip(NavShape)
-            // 只描边不填色,和上面的浅灰入口卡区分开
-            .border(1.dp, if (focused) c.accent else c.hair, NavShape)
-            .padding(start = 12.dp, end = 4.dp),
+            // 点胶囊任何地方(图标、空白)都进输入框
+            .clickable(interactionSource = source, indication = null) { requester.requestFocus() }
+            // 搜索框从 12 起:放大镜落在图标列,提示字落在第二条线
+            .padding(start = DrawerRowInner, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(DrawerIconGap),
     ) {
-        Icon(MikaIcons.Search, null, Modifier.size(16.dp), tint = c.ink3)
+        Box(Modifier.size(DrawerIconColumn), contentAlignment = Alignment.Center) {
+            Icon(MikaIcons.Search, null, Modifier.size(18.dp), tint = c.ink2)
+        }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text(stringResource(R.string.drawer_search_hint), style = SearchText, color = c.ink3, maxLines = 1)
             }
             BasicTextField(
                 query, onQueryChange,
-                Modifier.fillMaxWidth().testTag("drawer-search")
-                    .onFocusChanged { focused = it.isFocused },
+                Modifier.fillMaxWidth().testTag("drawer-search").focusRequester(requester)
+                    .onFocusChanged { onFocusChange(it.isFocused) },
                 singleLine = true,
                 textStyle = SearchText.copy(color = c.ink),
                 cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                interactionSource = source,
             )
         }
         if (query.isNotEmpty()) {
             Box(
-                Modifier.size(30.dp).clip(CircleShape)
+                Modifier.size(38.dp).clip(CircleShape)
                     .clickable(role = Role.Button, onClickLabel = clear) { onQueryChange("") }
                     .testTag("drawer-search-clear"),
                 contentAlignment = Alignment.Center,
-            ) { Icon(MikaIcons.Close, clear, Modifier.size(14.dp), tint = c.ink3) }
+            ) { Icon(MikaIcons.Close, clear, Modifier.size(16.dp), tint = c.ink3) }
         }
     }
 }
@@ -186,4 +202,4 @@ internal fun matchRanges(text: String, terms: List<String>): List<IntRange> {
     return merged
 }
 
-private val SearchText = MikaType.Body
+private val SearchText = ConversationTitle

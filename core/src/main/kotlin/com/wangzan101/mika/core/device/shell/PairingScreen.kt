@@ -39,17 +39,14 @@ object PairingScreen {
         portFound: Boolean,
         status: BuiltinShellStatus,
         tried: Set<String>,
-        paused: Boolean = false,
     ): PairingAttempt? {
-        if (paused) return null
         val code = reading.code ?: return null
         if (code in tried) return null
         if (reading.port == null && !portFound) return null
         val waiting = when (status) {
             BuiltinShellStatus.NotPaired, BuiltinShellStatus.WirelessDebuggingOff -> true
             is BuiltinShellStatus.Failed -> status.reason.duringPairing || status.fix == BuiltinShellFix.RePair
-            // 用户暂停了 Mika:不拿屏上读到的码去配对。
-            BuiltinShellStatus.Connecting, BuiltinShellStatus.Running, BuiltinShellStatus.Paused -> false
+            BuiltinShellStatus.Connecting, BuiltinShellStatus.Running -> false
         }
         return if (waiting) PairingAttempt(code, reading.port) else null
     }

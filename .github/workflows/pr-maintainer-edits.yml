@@ -29,7 +29,13 @@ jobs:
         # 现查 PR 的当前状态，而不是读事件里的旧值：重新运行时能看到作者后来勾上的选项
         run: |
           set -euo pipefail
-          read -r allowed owner_type < <(gh api "repos/$REPO/pulls/$PR" --jq '"\(.maintainer_can_modify) \(.head.repo.owner.type)"')
+          read -r state allowed owner_type < <(gh api "repos/$REPO/pulls/$PR" --jq '"\(.state) \(.maintainer_can_modify) \(.head.repo.owner.type)"')
+          # 事件触发和 job 排队之间 PR 可能已经被合并或关闭（比如把草稿标记为就绪后立刻合并），
+          # 这时检查已经没有意义，merged/closed 的 PR 上 maintainer_can_modify 也会变成 false。
+          if [ "$state" != "open" ]; then
+            echo "PR #$PR is already $state; skipping the maintainer-edits check."
+            exit 0
+          fi
           if [ "$allowed" = "true" ]; then
             echo "Maintainers can push to this PR branch."
             exit 0

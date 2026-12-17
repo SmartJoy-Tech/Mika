@@ -3,6 +3,7 @@ package com.wangzan101.mika.ui.viewer
 import com.wangzan101.mika.ui.MarkdownModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,5 +36,13 @@ class ViewerFindTest {
         // 同一段文字里两处命中认的是同一段;代码块是另一段
         assertEquals(finds.hits[0].text, finds.hits[1].text)
         assertTrue(finds.hits[2].text !== finds.hits[0].text)
+    }
+
+    @Test fun equalPiecesInOneBlockAreDifferentHits() {
+        // 表格同一行里两格文字相同:两处命中不能相等,否则「下一处」换了计数,深色还停在第一格
+        val finds = findInBlocks(MarkdownModel.parse("| a | b |\n|---|---|\n| 是 | 是 |"), "是")
+        assertEquals(2, finds.hits.size)
+        assertNotEquals(finds.hits[0], finds.hits[1])
+        assertTrue(finds.hits[0].text !== finds.hits[1].text)
     }
 }

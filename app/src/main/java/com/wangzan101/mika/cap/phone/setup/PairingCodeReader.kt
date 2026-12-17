@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.phone.setup
 
+import com.wangzan101.mika.diag.MikaLog
 import android.content.Context
 import android.util.Log
 import android.view.Display
@@ -12,12 +13,13 @@ import com.wangzan101.mika.core.device.shell.PairingDiscovery
 import com.wangzan101.mika.core.device.shell.PairingScreen
 import com.wangzan101.mika.core.device.shell.PhoneSetupFlow
 import com.wangzan101.mika.core.device.shell.PairingScreenReading
-import com.wangzan101.mika.settings.MikaPause
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 
 /**
@@ -33,7 +35,7 @@ internal object PairingCodeReader {
 
     suspend fun run(context: Context, control: BuiltinShellControl, coordinator: PairingCoordinator) {
         val settings = SystemPickers.settingsPackage(context.packageManager) ?: run {
-            Log.w(TAG, "no system settings app found; not reading the code")
+            MikaLog.w(TAG, "no system settings app found; not reading the code")
             return
         }
         val tried = mutableSetOf<String>()
@@ -44,9 +46,11 @@ internal object PairingCodeReader {
                 return@collectLatest
             }
             Log.i(TAG, "reading the pairing window of $settings")
-            service.eventsFor(Display.DEFAULT_DISPLAY)
-                .filter { it.packageName?.toString() == settings }
-                .map { }
+            merge(
+                service.eventsFor(Display.DEFAULT_DISPLAY).filter { it.packageName?.toString() == settings }.map { },
+                // 没在窗口上读到端口时,端口找到后再读一次,不用等新的无障碍事件。
+                control.pairingDiscovery.filterIsInstance<PairingDiscovery.Found>().map { },
+            )
                 .onStart { emit(Unit) }
                 .conflate()
                 .collect {
@@ -60,9 +64,8 @@ internal object PairingCodeReader {
                         Log.i(TAG, "saw $seen")
                         last = seen
                     }
-                    val paused = MikaPause.get(context).paused()
                     val attempt = readings.firstNotNullOfOrNull {
-                        PairingScreen.attempt(it, portFound, status, tried, paused = paused)
+                        PairingScreen.attempt(it, portFound, status, tried)
                     } ?: return@collect
                     Log.i(TAG, "read a code from the screen; pairing")
                     tried += attempt.code

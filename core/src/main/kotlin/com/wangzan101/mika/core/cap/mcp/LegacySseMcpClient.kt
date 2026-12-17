@@ -27,7 +27,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody
-import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -38,7 +37,8 @@ import java.util.concurrent.atomic.AtomicLong
  * 之后 JSON-RPC 请求都 POST 到该地址,响应从 SSE 流回来。
  *
  * 只在用户明确选择旧版、或服务端只支持旧版时使用。和 [HttpMcpEndpoint] 一样:目录连接时冻结,
- * `tools/call` 不自动重试,关闭时取消 SSE 连接并让进行中的调用失败。
+ * 已送达的 `tools/call` 不自动重试,关闭时取消 SSE 连接并让进行中的调用失败。
+ * SSE 流断开后记成已断([McpLinkState]),之后的请求立即抛 [McpSessionLostException],由 [ResilientMcpEndpoint] 重连。
  */
 class LegacySseMcpEndpoint private constructor(
     override val serverId: String,
@@ -47,61 +47,27 @@ class LegacySseMcpEndpoint private constructor(
     private val timeoutSec: Int,
     private val sseCall: Call,
     private val scope: CoroutineScope,
+    private val link: McpLinkState,
     private val tools: List<McpToolDescriptor>,
     private val resources: List<McpResourceDescriptor>,
     private val prompts: List<McpPromptDescriptor>,
     private val post: suspend (String) -> Response,
     val serverName: String?,
     override val instructions: String?,
-) : McpEndpoint, Closeable {
+) : McpRpcEndpoint {
 
+    override val alive: Boolean get() = link.alive
     override fun tools(): List<McpToolDescriptor> = tools
     override fun resources(): List<McpResourceDescriptor> = resources
     override fun prompts(): List<McpPromptDescriptor> = prompts
 
-    override suspend fun readResource(uri: String): McpResult = try {
-        LegacyResultReader.resultToResource(rpc("resources/read", buildJsonObject { put("uri", uri) }))
-    } catch (e: McpClientException) {
-        McpResult(e.message.orEmpty(), isError = true)
-    } catch (e: IOException) {
-        McpResult("MCP server request failed: ${e.message ?: e.javaClass.simpleName}", isError = true)
-    }
-
-    override suspend fun getPrompt(name: String, arguments: JsonObject): McpResult = try {
-        LegacyResultReader.resultToPrompt(rpc("prompts/get", buildJsonObject {
-            put("name", name)
-            put("arguments", arguments)
-        }))
-    } catch (e: McpClientException) {
-        McpResult(e.message.orEmpty(), isError = true)
-    } catch (e: IOException) {
-        McpResult("MCP server request failed: ${e.message ?: e.javaClass.simpleName}", isError = true)
-    }
-
-    override suspend fun call(name: String, arguments: JsonObject): McpResult {
-        if (tools.none { it.name == name }) return McpResult("unknown MCP tool: $name", isError = true)
-        val result = try {
-            rpc("tools/call", buildJsonObject {
-                put("name", name)
-                put("arguments", arguments)
-            })
-        } catch (e: McpClientException) {
-            return McpResult(e.message.orEmpty(), isError = true)
-        } catch (e: IOException) {
-            return McpResult("MCP server request failed: ${e.message ?: e.javaClass.simpleName}", isError = true)
-        }
-        return try {
-            LegacyResultReader.resultToMcpResult(result)
-        } catch (e: Exception) {
-            McpResult("MCP server returned an unreadable result: ${e.message ?: e.javaClass.simpleName}", isError = true)
-        }
-    }
-
-    private suspend fun rpc(method: String, params: JsonObject): JsonObject {
+    override suspend fun rpc(method: String, params: JsonObject): JsonObject {
         val id = ids.incrementAndGet()
         val deferred = CompletableDeferred<JsonObject>()
         pending[id] = deferred
         try {
+            // SSE 流已断就不发:回复永远回不来,干等只会等满超时
+            link.ensureAlive()
             val body = buildJsonObject {
                 put("jsonrpc", "2.0")
                 put("id", id)
@@ -121,15 +87,15 @@ class LegacySseMcpEndpoint private constructor(
     }
 
     override fun close() {
+        val error = IOException("MCP SSE connection closed")
+        link.markLost(error)
         scope.cancel()
         sseCall.cancel()
-        val error = IOException("MCP SSE connection closed")
         pending.values.forEach { it.completeExceptionally(error) }
         pending.clear()
     }
 
     companion object {
-        const val PROTOCOL_VERSION = "2024-11-05"
         private val JSON_MEDIA = "application/json".toMediaType()
 
         suspend fun connect(
@@ -140,17 +106,24 @@ class LegacySseMcpEndpoint private constructor(
             timeoutSec: Int = 60,
             clientName: String = "Mika",
             clientVersion: String = "1",
-            protocolVersion: String = PROTOCOL_VERSION,
+            protocolVersion: String = MCP_LEGACY_SSE_PROTOCOL_VERSION,
+            headerSource: (suspend () -> Map<String, String>)? = null,
         ): Result<LegacySseMcpEndpoint> = runCatching {
             val parsed = url.toHttpUrlOrNull() ?: throw McpClientException("invalid MCP server URL")
             require(timeoutSec in 1..600) { "timeoutSec must be 1..600" }
+            // 请求头(含 OAuth 令牌)每次 POST 现取;SSE 流只在建立时用一次
+            val source: suspend () -> Map<String, String> = headerSource ?: { headers }
+            val streamHeaders = source()
             val client = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
             val request = Request.Builder().url(parsed)
                 .header("Accept", "text/event-stream")
-                .apply { headers.forEach { (k, v) -> if (!k.equals("Accept", true)) header(k, v) } }
+                .apply { streamHeaders.forEach { (k, v) -> if (!k.equals("Accept", true)) header(k, v) } }
                 .get().build()
-            val sseCall = client.newCall(request)
-            val response = sseCall.awaitStream()
+            // SSE 流一直开到 close();空闲多久都不算读超时,请求的超时由 timeoutSec 控制。
+            // 去掉读超时后,等响应头改由 timeoutSec 限时,服务端不回头时不会一直等
+            val sseCall = client.newBuilder().readTimeout(0, TimeUnit.SECONDS).build().newCall(request)
+            val response = withTimeoutOrNull(timeoutSec * 1000L) { sseCall.awaitStream() }
+                ?: throw McpClientException("legacy MCP SSE did not respond in time")
             if (response.code !in 200..299) {
                 response.close()
                 throw McpClientException("legacy MCP SSE returned HTTP ${response.code}")
@@ -159,7 +132,8 @@ class LegacySseMcpEndpoint private constructor(
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
             val endpointUrl = CompletableDeferred<HttpUrl>()
-            val reader = scope.launch { readEvents(parsed, body, endpointUrl, pending) }
+            val link = McpLinkState()
+            val reader = scope.launch { readEvents(parsed, body, endpointUrl, pending, link) }
             try {
                 val postUrl = withTimeoutOrNull(minOf(timeoutSec * 1000L, 15_000L)) { endpointUrl.await() }
                     ?: throw McpClientException("legacy MCP SSE did not provide an endpoint")
@@ -168,8 +142,9 @@ class LegacySseMcpEndpoint private constructor(
                     val builder = Request.Builder().url(postUrl)
                         .header("Content-Type", "application/json")
                         .header("Accept", "application/json, text/event-stream")
-                    headers.forEach { (k, v) -> if (!k.equals("Content-Type", true) && !k.equals("Accept", true)) builder.header(k, v) }
-                    return client.newBuilder().callTimeout(timeoutSec.toLong(), TimeUnit.SECONDS).build()
+                    source().forEach { (k, v) -> if (!k.equals("Content-Type", true) && !k.equals("Accept", true)) builder.header(k, v) }
+                    return client.newBuilder().callTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+                        .readTimeout(timeoutSec.toLong(), TimeUnit.SECONDS).build()
                         .newCall(builder.post(text.toRequestBody(JSON_MEDIA)).build()).await(timeoutSec)
                 }
                 suspend fun request(method: String, params: JsonObject): JsonObject {
@@ -177,6 +152,7 @@ class LegacySseMcpEndpoint private constructor(
                     val deferred = CompletableDeferred<JsonObject>()
                     pending[id] = deferred
                     try {
+                        link.ensureAlive()
                         val text = buildJsonObject {
                             put("jsonrpc", "2.0")
                             put("id", id)
@@ -219,6 +195,7 @@ class LegacySseMcpEndpoint private constructor(
                     timeoutSec = timeoutSec,
                     sseCall = sseCall,
                     scope = scope,
+                    link = link,
                     tools = handshake.tools,
                     resources = handshake.resources,
                     prompts = handshake.prompts,
@@ -240,6 +217,7 @@ class LegacySseMcpEndpoint private constructor(
             body: ResponseBody,
             endpointUrl: CompletableDeferred<HttpUrl>,
             pending: ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>,
+            link: McpLinkState,
         ) {
             val json = Json { ignoreUnknownKeys = true }
             val source = body.source()
@@ -255,6 +233,8 @@ class LegacySseMcpEndpoint private constructor(
                     "endpoint" -> resolveEndpoint(base, payload)?.let { endpointUrl.complete(it) }
                     "message" -> {
                         val message = runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return
+                        // 带 method 的是服务端发来的请求,id 可能和我们待回复的请求相同;既没有 result 也没有 error 的也不是回复
+                        if ("method" in message || ("result" !in message && "error" !in message)) return
                         val id = (message["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return
                         pending.remove(id)?.complete(message)
                     }
@@ -275,6 +255,8 @@ class LegacySseMcpEndpoint private constructor(
                 }
                 throw IOException("MCP SSE stream ended")
             } catch (e: Throwable) {
+                // 先记「已断」再让挂起中的请求失败:之后的请求不会再挂上去干等
+                link.markLost(e)
                 endpointUrl.completeExceptionally(e)
                 pending.values.forEach { it.completeExceptionally(e) }
                 pending.clear()
@@ -294,11 +276,4 @@ class LegacySseMcpEndpoint private constructor(
             return url
         }
     }
-}
-
-/** 工具结果解析和 HTTP 传输保持一致;单独放一处,避免两边分叉。 */
-private object LegacyResultReader {
-    fun resultToResource(result: JsonObject): McpResult = mcpResourceResult(result)
-    fun resultToPrompt(result: JsonObject): McpResult = mcpPromptResult(result)
-    fun resultToMcpResult(result: JsonObject): McpResult = mcpToolResult(result)
 }

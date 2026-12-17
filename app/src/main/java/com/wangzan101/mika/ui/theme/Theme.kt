@@ -12,6 +12,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import com.wangzan101.mika.settings.ThemeMode
 object MikaMotion {
     const val PAGE_MS = 220
     const val SWITCH_MS = 200
+    const val NAV_PARALLAX = 4
     /** 减速曲线:起步快、落地慢。 */
     val Decelerate: Easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
@@ -123,17 +126,40 @@ fun MikaTheme(
         LocalMikaColors provides colors,
         LocalReduceMotion provides reduceMotion,
     ) {
-        MaterialTheme(colorScheme = materialColors) {
+        MaterialTheme(colorScheme = materialColors, typography = MikaTypography) {
             CompositionLocalProvider(LocalContentColor provides colors.ink, content = content)
         }
     }
 }
 
+/**
+ * Material 的字号表换成 [MikaType]:没写 style 的 Text(默认取 bodyLarge)、Material 组件自带的字(按钮、菜单、输入框、日期选择)
+ * 和直接取 `MaterialTheme.typography` 的页面都落到同一套字号上,不再出现 Material 默认的 16sp / 14sp。
+ */
+internal val MikaTypography = Typography(
+    displayLarge = MikaType.Display,
+    displayMedium = MikaType.Display,
+    displaySmall = MikaType.Display,
+    headlineLarge = MikaType.LargeTitle,
+    headlineMedium = MikaType.LargeTitle,
+    headlineSmall = MikaType.Title,
+    titleLarge = MikaType.Title,
+    titleMedium = MikaType.BodyStrong,
+    titleSmall = MikaType.BodyStrong,
+    bodyLarge = MikaType.Body,
+    bodyMedium = MikaType.Body,
+    bodySmall = MikaType.Caption,
+    labelLarge = MikaType.Body.copy(fontWeight = FontWeight.Medium),
+    labelMedium = MikaType.Label,
+    labelSmall = MikaType.Micro,
+)
+
 private fun scheme(c: MikaColors): ColorScheme {
     val base = if (c.isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = c.accent, onPrimary = c.onAccent, primaryContainer = c.accentSoft, onPrimaryContainer = c.accent,
-        secondary = c.accent, onSecondary = c.onAccent,
+        // Material 自带的按钮、滑块、输入框描边一律黑白;强调色只在对话里明写 c.accent 的地方用
+        primary = c.ink, onPrimary = c.surface, primaryContainer = c.fill, onPrimaryContainer = c.ink,
+        secondary = c.ink, onSecondary = c.surface,
         background = c.bg, onBackground = c.ink,
         surface = c.surface, onSurface = c.ink, surfaceVariant = c.fill, onSurfaceVariant = c.ink2,
         surfaceContainerLowest = c.surface, surfaceContainerLow = c.surface, surfaceContainer = c.surface,

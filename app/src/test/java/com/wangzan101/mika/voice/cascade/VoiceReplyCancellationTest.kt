@@ -3,7 +3,7 @@ package com.wangzan101.mika.voice.cascade
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.frontdesk.DeskBrain
 import com.wangzan101.mika.core.frontdesk.ReplyContext
-import com.wangzan101.mika.voice.Pcm16
+import com.wangzan101.mika.core.model.Pcm16
 import com.wangzan101.mika.voice.SpeechEvent
 import com.wangzan101.mika.voice.SpeechSession
 import kotlinx.coroutines.CompletableDeferred
@@ -122,7 +122,8 @@ class VoiceReplyCancellationTest {
             session.talk()
             runCurrent()
             // Queue a replacement, then interrupt it before its coroutine can start.
-            session.sendGreeting("Hello")
+            // 用打字回复当替补:开场白在出声前不让对方开口打断(见 CascadeVoiceSession.greeting),当不了被撤掉的那条。
+            session.sendUserText("typed")
             session.talk()
             runCurrent()
             assertEquals(listOf("turn1"), brain.started)

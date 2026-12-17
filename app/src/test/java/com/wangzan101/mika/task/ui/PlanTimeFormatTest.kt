@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task.ui
 
+import com.wangzan101.mika.i18n.ClockFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,7 +37,7 @@ class PlanTimeFormatTest {
 
     /** 窄不换行空格(JDK 新版 CLDR 在 AM/PM 前用它)按普通空格比。 */
     private fun fmt(time: LocalTime, use24Hour: Boolean, locale: Locale) =
-        PlanTimeFormat.formatTime(time, use24Hour, locale).replace('\u202F', ' ').replace('\u00A0', ' ')
+        ClockFormat.formatTime(time, use24Hour, locale).replace('\u202F', ' ').replace('\u00A0', ' ')
 
     @Test
     fun followsTheRequestedHourCycleInsteadOfTheLocaleDefault() {
@@ -49,7 +50,7 @@ class PlanTimeFormatTest {
         assertEquals("21:30", fmt(evening, use24Hour = true, Locale.US))
         // 德语默认 24 小时制;系统设成 12 小时制时补上上午/下午,写在后面
         assertEquals("21:30", fmt(evening, use24Hour = true, Locale.GERMANY))
-        assertEquals("h:mm a", PlanTimeFormat.timePattern(Locale.GERMANY, use24Hour = false))
+        assertEquals("h:mm a", ClockFormat.timePattern(Locale.GERMANY, use24Hour = false))
     }
 
     @Test
@@ -68,8 +69,8 @@ class PlanTimeFormatTest {
     @Test
     fun keepsQuotedLiteralsWhenChangingTheHourCycle() {
         // 加拿大法语写「21 h 30」,引号里的 h 是字面文字,不能当成小时字段换掉
-        val pattern24 = PlanTimeFormat.timePattern(Locale.CANADA_FRENCH, use24Hour = true)
-        val pattern12 = PlanTimeFormat.timePattern(Locale.CANADA_FRENCH, use24Hour = false)
+        val pattern24 = ClockFormat.timePattern(Locale.CANADA_FRENCH, use24Hour = true)
+        val pattern12 = ClockFormat.timePattern(Locale.CANADA_FRENCH, use24Hour = false)
         if ("'h'" in pattern24) {
             assertTrue(pattern12, "'h'" in pattern12)
             assertEquals("21 h 30", fmt(LocalTime.of(21, 30), use24Hour = true, Locale.CANADA_FRENCH))

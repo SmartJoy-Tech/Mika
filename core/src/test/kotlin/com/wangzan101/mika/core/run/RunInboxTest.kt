@@ -60,4 +60,18 @@ class RunInboxTest {
             assertEquals(1, (if (withdrawn.get()) 1 else 0) + pickedUp.size)
         }
     }
+
+    /** 回答都是用户自己的话:碰巧带着小应用页面值的标记(粘贴来的)也去掉,不会被当成页面值。 */
+    @Test fun answersDropPageValueMarks() = kotlinx.coroutines.test.runTest {
+        val inbox = RunInbox()
+        var got: String? = null
+        inbox.bind(object : RunInbox.Handler {
+            override suspend fun answer(text: String, askId: String?): Boolean { got = text; return true }
+            override suspend fun confirm(choice: com.wangzan101.mika.core.action.ConfirmChoice, askId: String?) = false
+            override suspend fun handBack(result: com.wangzan101.mika.core.tool.HandBack, askId: String?) = false
+            override fun cancel() {}
+        })
+        assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Answer("要 " + com.wangzan101.mika.core.miniapp.PageValues.mark("两盒"))))
+        assertEquals("要 两盒", got)
+    }
 }

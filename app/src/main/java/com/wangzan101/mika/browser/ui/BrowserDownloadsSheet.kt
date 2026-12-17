@@ -1,6 +1,8 @@
 package com.wangzan101.mika.browser.ui
 
 import android.content.ActivityNotFoundException
+import com.wangzan101.mika.ui.components.MikaSheet
+import com.wangzan101.mika.ui.components.EmptyNote
 import android.content.Context
 import android.content.Intent
 import android.text.format.Formatter
@@ -25,10 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,11 +79,8 @@ fun DownloadsSheet(downloads: BrowserDownloads, onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(
+    MikaSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = MikaShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("browser-downloads")) {
             Text(
@@ -91,10 +88,7 @@ fun DownloadsSheet(downloads: BrowserDownloads, onDismiss: () -> Unit) {
                 style = MikaType.Title, color = c.ink,
             )
             if (loaded && items.isEmpty()) {
-                Text(
-                    tr(R.string.browser_download_empty), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                    style = MikaType.Body, color = c.ink3,
-                )
+                EmptyNote(tr(R.string.browser_download_empty))
             }
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 items.forEachIndexed { i, item ->

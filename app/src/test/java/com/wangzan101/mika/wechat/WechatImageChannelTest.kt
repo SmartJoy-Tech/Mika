@@ -169,7 +169,7 @@ class WechatImageChannelTest {
             val files = fakeFiles(receive = { _, _ -> throw IOException("unreadable") })
             val channel = WechatChannel(store, api(server), log = {}, imageFiles = files,
                 imageFailureText = { "请重新发送图片" }, reportImageFailure = { _, notice ->
-                    assertTrue(store.pending().single().imageFailure)
+                    assertTrue(store.pending().single().noticeOnly)
                     failures += notice
                 })
             channel.start(ChannelInputSink { fail("The caption must not execute without its picture") })

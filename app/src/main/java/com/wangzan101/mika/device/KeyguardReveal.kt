@@ -16,14 +16,17 @@ internal object KeyguardReveal {
      * 「使用密码」这类大按钮能被选中,而「取消」「紧急呼叫」这类小文字链接被排除。
      * 没有符合条件的目标时返回 null——宁可不动,也不乱点。
      */
-    fun fallbackTarget(candidates: List<Candidate>, window: Bounds, minAreaFraction: Float): Bounds? {
+    fun fallbackTarget(candidates: List<Candidate>, window: Bounds, minAreaFraction: Float): Bounds? =
+        fallbackIndex(candidates, window, minAreaFraction)?.let { candidates[it].bounds }
+
+    /** 同 [fallbackTarget],返回选中候选的下标,方便调用方对同一个节点改用无障碍点击。 */
+    fun fallbackIndex(candidates: List<Candidate>, window: Bounds, minAreaFraction: Float): Int? {
         if (!valid(window)) return null
         val minArea = window.area * minAreaFraction
-        return candidates
-            .filter { it.clickable && !it.digit && valid(it.bounds) && inside(it.bounds, window) }
-            .filter { it.bounds.area >= minArea }
-            .maxByOrNull { it.bounds.area }
-            ?.bounds
+        return candidates.indices
+            .filter { candidates[it].let { c -> c.clickable && !c.digit && valid(c.bounds) && inside(c.bounds, window) } }
+            .filter { candidates[it].bounds.area >= minArea }
+            .maxByOrNull { candidates[it].bounds.area }
     }
 
     fun center(bounds: Bounds): Pair<Int, Int> = (bounds.left + bounds.right) / 2 to (bounds.top + bounds.bottom) / 2

@@ -63,29 +63,64 @@ class ModelSetupNetworkTest {
         withTimeout(15_000) { state.first { it.form.test != ListState.Running } }
     }
 
-    @Test fun missingCatalogNeverFallsBackToAChatRequest() {
+    /**
+     * 列不出模型(#1180):没填模型名时不发对话请求、请用户手填;手填了,「测试并保存」就只试调用填的那一个,通了存下并当主模型。
+     * 不再停在「没列出模型」上转圈。
+     */
+    @Test fun missingCatalogAsksForAModelThenProbesOnlyTheTypedOne() {
         server.enqueue(MockResponse().setResponseCode(404))
         server.enqueue(MockResponse().setResponseCode(404))
-        val (store, vm) = setUp()
+        server.enqueue(toolCall())
+        val (store, vm) = setUp(ProviderConfig.Kind.OpenAiResponses)
         vm.testAndWait()
         assertTrue(vm.state.value.form.noList)
         assertTrue(store.providers.value.isEmpty())
+        assertEquals(1, server.requestCount)
         vm.setModel("manual-model")
         vm.testAndWait()
-        assertTrue(vm.state.value.form.noList)
-        assertTrue(store.providers.value.isEmpty())
-        assertTrue(store.list().isEmpty())
+        val saved = store.providers.value.single()
+        assertEquals(setOf("manual-model"), saved.typedModels)
+        assertEquals(setOf("manual-model"), saved.verifiedModels)
+        assertEquals("manual-model", store.configFor(ModelRole.Main)?.model)
+        val requests = List(server.requestCount) { server.takeRequest() }
+        assertEquals(listOf("GET /models", "GET /models", "POST /responses"), requests.map { "${it.method} ${it.path}" })
+        assertTrue(requests.last().body.readUtf8().contains("\"model\":\"manual-model\""))
+    }
 
+    /** 列表接口报错(不只是「不提供」)时一样:手填的模型试调用通了就存下;没通过说原因,什么都不存。 */
+    @Test fun anyCatalogFailureStillLetsATypedModelBeAdded() {
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(rejected())
+        val (store, vm) = setUp(ProviderConfig.Kind.OpenAiResponses)
+        vm.setManual(true)
+        vm.setModel("typo-model")
+        vm.testAndWait()
+        assertTrue(vm.state.value.form.test is ListState.Failed)
+        assertTrue(store.providers.value.isEmpty())
+
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(toolCall())
+        vm.setModel("plan-model")
+        vm.testAndWait()
+        val saved = store.providers.value.single()
+        assertEquals(setOf("plan-model"), saved.typedModels)
+        assertEquals("plan-model", store.configFor(ModelRole.Main)?.model)
+    }
+
+    /** 不测试直接保存:只存手填的模型名,不发请求。 */
+    @Test fun savingUntestedKeepsTheTypedModelWithoutRequests() {
+        val (store, vm) = setUp()
+        vm.setManual(true)
+        vm.setModel("manual-model")
         runBlocking {
             vm.saveWithoutTest()
-            // 第一家服务商一出现，表单就可能隐藏；保存手填模型并重置表单后才回到 Idle。
             withTimeout(15_000) { vm.state.first { !it.showForm && it.form.test == ListState.Idle } }
         }
         val saved = store.providers.value.single()
         assertEquals(setOf("manual-model"), saved.typedModels)
         assertTrue(saved.verifiedModels.isEmpty())
         assertNull(store.roles.value.main)
-        assertEquals(listOf("/models", "/models"), List(server.requestCount) { server.takeRequest().path })
+        assertEquals(0, server.requestCount)
     }
 
     private fun toolCall(): MockResponse = MockResponse().setHeader("Content-Type", "text/event-stream").setBody(

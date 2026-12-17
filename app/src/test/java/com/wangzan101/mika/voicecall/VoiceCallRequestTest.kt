@@ -237,4 +237,31 @@ class VoiceCallRequestTest {
         assertEquals("别订了", gate.said("别订了"))
         assertNull(gate.saidNow("别订了"))
     }
+    // 规则③:实时模型听的是声音,复述时改了写法(数字、省略词、语言变体)照样过,交出去的仍是整句转写
+    @Test
+    fun aParaphraseOfTheTranscriptAccepts() {
+        val gate = VoiceCallRequest(RingBuffer(10))
+        gate.onUserTranscript("Weck mich morgen um 7 Uhr")
+        assertEquals(VoiceCallDecision.Accept("Weck mich morgen um 7 Uhr"), gate.offer("c1", "Weck mich morgen um sieben"))
+        gate.onUserTranscript("Schick die Rechnung an Max")
+        assertEquals(VoiceCallDecision.Accept("Schick die Rechnung an Max"), gate.offer("c2", "Schick mir die Rechnung an Max"))
+        gate.onUserTranscript("帮我把明天早上七点的闹钟取消掉")
+        assertEquals(VoiceCallDecision.Accept("帮我把明天早上七点的闹钟取消掉"), gate.offer("c3", "取消明天早上7点的闹钟"))
+        // 完全无关的话仍拒
+        assertEquals(VoiceCallDecision.Reject, gate.offer("c4", "给张三转账五百元"))
+    }
+
+    // 规则①例外:服务端从没回过转写(兼容服务没开转写)时,用户开过口就认模型给的原话,不永远拒
+    @Test
+    fun withoutAnyProviderTranscriptionTheModelsWordsAreTheRecord() {
+        val gate = VoiceCallRequest(RingBuffer(10))
+        assertEquals(VoiceCallDecision.Reject, gate.offer("c1", "打开微信"))
+        gate.onUserTurnStart()
+        assertEquals(VoiceCallDecision.Accept("打开微信"), gate.offer("c2", "打开微信"))
+        assertEquals("打开微信", gate.said("打开微信"))
+        // 服务端回过转写结果,说明它在转写:当轮没转写照旧拒
+        gate.onTranscriptionObserved()
+        gate.onUserTurnStart()
+        assertEquals(VoiceCallDecision.Reject, gate.offer("c3", "打开微信"))
+    }
 }

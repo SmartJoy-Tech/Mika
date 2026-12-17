@@ -30,7 +30,10 @@ internal class ChatBranchOps(private val vm: ChatViewModel, private val session:
 
     /** 屏上这个对话此刻分不了支:还没存过、有任务在跑或排队、已删或正在删、输入框正忙。 */
     private fun branchBlocked(): Boolean {
-        val id = _ui.value.conversationId ?: return true
+        val ui = _ui.value
+        val id = ui.conversationId ?: return true
+        // 分支会带走历史里的子任务编号。刚派出时看任务板,切回对话还没接上任务板时看所属聊天。
+        if (ui.deskTasks.any { it.inProgress } || id in vm.runningByShown.value) return true
         return id in activeConversations.value || id in deleted.value || id in deleting || session.busy()
     }
 

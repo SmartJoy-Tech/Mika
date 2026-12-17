@@ -270,7 +270,7 @@ internal class AppOpening(private val screen: AndroidScreen) {
             opened()?.let { return it }
             shown = screen.userOf(topTask())
             Log.i(AndroidScreen.TAG, "chooser option $tried opened user $shown, not the requested $user")
-            runCatching { screen.shell.injectKey(screen.displayId, KeyEvent.KEYCODE_BACK) }
+            screen.injectKey(KeyEvent.KEYCODE_BACK)
             screen.waitStable(AndroidScreen.SETTLE_CAP_MS)
             if (tried >= targets.size) break
             if (runCatching { screen.shell.startAppInUser(screen.displayId, packageName, user, false) }.getOrDefault(ShellService.START_ERROR) != ShellService.START_OK) break

@@ -2,7 +2,8 @@ package com.wangzan101.mika.settings.ui
 
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,7 +33,6 @@ import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaIcons
-import com.wangzan101.mika.ui.components.TileTone
 import com.wangzan101.mika.ui.components.MikaSwitch
 import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.ui.components.RowValue
@@ -43,6 +43,8 @@ import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.cap.sandbox.SandboxUsage
 import com.wangzan101.mika.cap.sandbox.SandboxUsageReader
+import com.wangzan101.mika.cap.sandbox.WorkspaceConversation
+import com.wangzan101.mika.cap.sandbox.WorkspaceProject
 import com.wangzan101.mika.cap.sandbox.WorkspaceKey
 import com.wangzan101.mika.cap.sandbox.WorkspaceUsage
 import com.wangzan101.mika.chat.WorkspaceResolver
@@ -62,11 +64,8 @@ import com.wangzan101.mika.memory.ui.Link
 object SandboxCopy {
     val NETWORK_TITLE: String get() = tr(R.string.sandbox_network)
     val NETWORK_SUBTITLE: String get() = tr(R.string.sandbox_network_sub)
-    val NETWORK_EXPLAIN: String get() = tr(R.string.sandbox_network_explain)
     val USAGE_TITLE: String get() = tr(R.string.sandbox_usage)
-    val USAGE_NOTE: String get() = tr(R.string.sandbox_usage_note)
     val CLEAR: String get() = tr(R.string.sandbox_usage_clear)
-    val CLEAR_TITLE: String get() = tr(R.string.sandbox_usage_clear_title)
     val CLEAR_ALL: String get() = tr(R.string.sandbox_usage_clear_all)
     val CLEAR_ALL_TITLE: String get() = tr(R.string.sandbox_usage_clear_all_title)
     val CLEAR_ALL_BODY: String get() = tr(R.string.sandbox_usage_clear_all_body)
@@ -79,17 +78,20 @@ object SandboxCopy {
         return if (w.projectId != null) "${tr(R.string.chat_project_shared)} · $name" else name
     }
 
+    /** 已用空间里分开列的几项;合计写在组名右边,各对话的工作区另成一组。 */
     fun usageRows(u: SandboxUsage): List<Pair<String, Long>> = listOf(
-        tr(R.string.sandbox_usage_total) to u.total,
         tr(R.string.sandbox_usage_runtime) to u.runtime,
         tr(R.string.sandbox_usage_skills) to u.skills,
-        tr(R.string.sandbox_usage_workspaces) to u.workspacesTotal,
     )
 
-    /** 字节数按人看得懂的单位写。 */
+    fun total(u: SandboxUsage): String = tr(R.string.sandbox_usage_total_value, size(u.total))
+
+    /** 字节数按人看得懂的单位写;四舍五入后会到 1024 的,改按上一档写(和附件大小的写法一致)。 */
     fun size(bytes: Long): String = when {
-        bytes >= 1L shl 30 -> "%.1f GB".format(Locale.ROOT, bytes.toDouble() / (1L shl 30))
-        bytes >= 1L shl 20 -> "%.1f MB".format(Locale.ROOT, bytes.toDouble() / (1L shl 20))
+        // MB 留一位小数,1023.95 MiB 起会写成 1024.0
+        bytes >= (1L shl 30) - (1L shl 20) / 20 -> "%.1f GB".format(Locale.ROOT, bytes.toDouble() / (1L shl 30))
+        // KB 不留小数,1023.5 KiB 起会写成 1024
+        bytes >= (1L shl 20) - 512 -> "%.1f MB".format(Locale.ROOT, bytes.toDouble() / (1L shl 20))
         bytes >= 1L shl 10 -> "%.0f KB".format(Locale.ROOT, bytes.toDouble() / (1L shl 10))
         else -> "$bytes B"
     }
@@ -119,9 +121,9 @@ fun AdvancedSettings() {
     val usageReader = remember {
         SandboxUsageReader(
             SandboxDirs(context),
-            { app.conversations.list(includeArchived = true) },
+            { app.conversations.list(includeArchived = true).map { WorkspaceConversation(it.id, it.title, it.projectId) } },
             { app.taskState.activeConversations.value },
-            { app.projects.projects.value },
+            { app.projects.projects.value.map { WorkspaceProject(it.id, it.name) } },
             WorkspaceResolver.resolver(context),
         )
     }
@@ -139,7 +141,11 @@ fun AdvancedSettings() {
     }
     AdvancedSection(
         status = status, networkAllowed = network, isolationIssue = state.isolationIssue != null,
-        onNetworkChange = { state.networkAllowed = it; network = it },
+        onNetworkChange = {
+            state.networkAllowed = it
+            network = it
+            if (it) RuntimePreparer.ensure(context, retryFailed = true)
+        },
         usage = usage,
         onOpenTerminal = { w ->
             val pid = w.projectId
@@ -178,31 +184,43 @@ fun AdvancedSection(
     var clearing by remember { mutableStateOf<WorkspaceUsage?>(null) }
     var clearingAll by remember { mutableStateOf(false) }
 
+    // 从上往下:常用的开关 → 占了多少空间 → 很少用、会删东西的重置
     GroupCard {
         ListRow(
-            MikaIcons.Link, SandboxCopy.NETWORK_TITLE, first = true,
+            MikaIcons.Link, SandboxCopy.NETWORK_TITLE, SandboxCopy.NETWORK_SUBTITLE, first = true,
             modifier = Modifier.focusHighlightTarget(SettingsFocusKey.SANDBOX_NETWORK),
         ) {
             MikaSwitch(networkAllowed, onNetworkChange, Modifier.testTag("sandbox-network"))
         }
-        Note(SandboxCopy.NETWORK_EXPLAIN, if (networkAllowed) MikaTheme.colors.warn else MikaTheme.colors.ink3)
         if (isolationIssue) Note(SandboxCopy.ISOLATION_UNAVAILABLE, MikaTheme.colors.bad)
+    }
+
+    usage?.let { u -> UsageGroup(u, onClear = { clearing = it }, onClearAll = { clearingAll = true }) }
+
+    GroupCard(Modifier.padding(top = 12.dp)) {
         ListRow(
-            MikaIcons.Close, tr(R.string.sandbox_reset), SandboxCopy.resetSubtitle(status),
-            titleColor = MikaTheme.colors.bad, tone = TileTone.Bad,
+            null, tr(R.string.sandbox_reset), SandboxCopy.resetSubtitle(status), first = true,
+            titleColor = MikaTheme.colors.bad,
             onClick = if (status is SandboxStatus.Installing) null else ({ confirming = true }),
             modifier = Modifier.focusHighlightTarget(SettingsFocusKey.SANDBOX_RESET),
         )
     }
 
-    usage?.let { u -> UsageGroup(u, onOpenTerminal, onClear = { clearing = it }, onClearAll = { clearingAll = true }) }
-
     clearing?.let { w ->
         MikaDialog(
             onDismissRequest = { clearing = null },
-            title = { Text(SandboxCopy.CLEAR_TITLE) },
-            text = { Text(SandboxCopy.clearBody(w)) },
-            confirmButton = { TextButton({ clearing = null; onClearWorkspace(w) }) { Text(SandboxCopy.CLEAR, color = MikaTheme.colors.bad) } },
+            title = { Text(SandboxCopy.workspaceTitle(w)) },
+            text = { Text(if (w.busy) tr(R.string.sandbox_usage_busy) else SandboxCopy.clearBody(w)) },
+            confirmButton = {
+                Row {
+                    if (w.conversationId != null || w.projectId != null) {
+                        TextButton({ clearing = null; onOpenTerminal(w) }, Modifier.testTag("sandbox-workspace-terminal")) { Text(tr(R.string.terminal_open_action)) }
+                    }
+                    if (!w.busy) {
+                        TextButton({ clearing = null; onClearWorkspace(w) }) { Text(SandboxCopy.CLEAR, color = MikaTheme.colors.bad) }
+                    }
+                }
+            },
             dismissButton = { TextButton({ clearing = null }) { Text(tr(R.string.cancel)) } },
         )
     }
@@ -233,18 +251,20 @@ private fun Note(text: String, color: Color) {
 }
 
 /**
- * 已用空间:合计、运行环境、技能、对话的工作区各占多少;下面按对话列出工作区(大的在前),点一行清掉它(先确认),
- * 有任务在跑的对话写明暂时不能清;最后一行清空所有工作区。
+ * 已用空间:组名右边写合计,下面是运行环境和技能;各对话的工作区另成一组(大的在前),
+ * 点一行弹出它能做的事(打开终端、清理;有任务在跑的对话不能清),最后一行清空所有工作区。
  */
 @Composable
 private fun UsageGroup(
     u: SandboxUsage,
-    onOpenTerminal: (WorkspaceUsage) -> Unit,
     onClear: (WorkspaceUsage) -> Unit,
     onClearAll: () -> Unit,
 ) {
     val c = MikaTheme.colors
-    GroupLabel(SandboxCopy.USAGE_TITLE)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        GroupLabel(SandboxCopy.USAGE_TITLE, Modifier.weight(1f))
+        Text(SandboxCopy.total(u), style = MikaType.Label, color = c.ink3)
+    }
     GroupCard {
         Column(Modifier.fillMaxWidth().focusHighlightTarget(SettingsFocusKey.SANDBOX_USAGE)) {
             SandboxCopy.usageRows(u).forEachIndexed { i, (name, bytes) ->
@@ -253,24 +273,14 @@ private fun UsageGroup(
         }
     }
     if (u.workspaces.isNotEmpty()) {
-        GroupCard(Modifier.padding(top = 8.dp)) {
+        GroupLabel(tr(R.string.sandbox_usage_workspaces))
+        GroupCard {
             u.workspaces.forEachIndexed { i, w ->
                 ListRow(
                     null, SandboxCopy.workspaceTitle(w), if (w.busy) tr(R.string.sandbox_usage_busy) else null, first = i == 0,
-                    onClick = if (w.busy) null else ({ onClear(w) }),
+                    onClick = { onClear(w) },
                 ) {
-                    if (w.conversationId != null || w.projectId != null) {
-                        Text(
-                            tr(R.string.terminal_open_action),
-                            Modifier
-                                .clickable { onOpenTerminal(w) }
-                                .padding(end = 12.dp)
-                                .testTag("sandbox-workspace-terminal"),
-                            style = MikaType.Caption,
-                            color = c.accent,
-                        )
-                    }
-                    RowValue(SandboxCopy.size(w.bytes))
+                    RowValue(SandboxCopy.size(w.bytes)); RowChevron()
                 }
             }
             if (u.workspaces.any { !it.busy }) {
@@ -278,5 +288,4 @@ private fun UsageGroup(
             }
         }
     }
-    Text(SandboxCopy.USAGE_NOTE, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MikaType.Hint, color = c.ink3)
 }

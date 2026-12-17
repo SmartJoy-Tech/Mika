@@ -1,1 +1,1 @@
-Send a text message from the phone's SIM to one number, without opening the messaging app. Each send asks the user first. The result says whether the system accepted it for sending and, when known, whether it was delivered; do not claim it arrived otherwise.
+Send a text message from the phone's SIM to one number, without opening the messaging app; it is sent right away, without asking. The result says whether the system accepted it for sending and, when known, whether it was delivered; do not claim it arrived otherwise.

@@ -122,7 +122,7 @@ class TakeoverTest {
 
         model.feed("hand_to_user", """{"reason":"captcha","message":"请完成页面上的验证"}""")
         assertEquals(TaskState.WaitingTakeover("captcha", "请完成页面上的验证"), awaitState { it is TaskState.WaitingTakeover })
-        assertEquals("需要你处理:验证码", pollUntil(5_000) { attentionTitle() })
+        assertEquals("需要你处理：验证码", pollUntil(5_000) { attentionTitle() })
         assertEquals(listOf("我来处理", "跳过", "取消任务"), pollUntil(5_000) { attentionActions() })
 
         // 「我来处理」:设置到了主屏最上面,能出声;这次挪动是有意的,不算被用户拿走

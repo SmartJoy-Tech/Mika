@@ -29,6 +29,11 @@ import okhttp3.Request
  * (不认这个字段的服务商不会收到它)。[reasoningField] 是模型列表里写明的思考字段(`reasoning_content` 或
  * `reasoning`):写明了的,来历不明的思考(旧版本存下的历史)也按它回传。
  * 选了思考强度时另发 `reasoning_effort`;服务商没在列表里写档位的,这里不会收到值。
+ *
+ * 回复上限只在模型资料写明了上限时发 `max_tokens`([OutputLimit.known]),没写明的按服务端默认。各家对它认法不一
+ * (o 系列只认 `max_completion_tokens`,有的服务商有自己的上限)。调用方每轮只执行一个工具调用时([SingleToolCall])
+ * 带工具的请求发 `parallel_tool_calls: false`,不少非官方服务商不认。这类可有可无的字段([OPTIONAL_FIELDS])服务端回 400
+ * 点了名时去掉再发一次,这个模型之后都不带(见 [withoutRejectedFields]),不会因为它们让请求失败。
  */
 class OpenAiCompatModel(
     baseUrl: String,
@@ -42,13 +47,21 @@ class OpenAiCompatModel(
     /** 用户选的思考强度(`reasoning_effort`);null 不发。 */
     private val reasoningEffort: String? = null,
     private val keySupplier: (() -> String?)? = null,
-    /** 密钥被上游拒绝(429/401/403)时带上 HTTP 状态码回调;接线处按状态决定冷却(429)还是标耗尽(401/403)。 */
-    private val onKeyRejected: ((key: String, retryAfterMs: Long?, status: Int) -> Unit)? = null,
+    /** 每把密钥的结果交给密钥池记账:被拒(429/401/403)带上 HTTP 状态码,用成功了报一声(见 [KeyLedger])。 */
+    private val keyLedger: KeyLedger? = null,
 ) : StreamingChatModel {
     override val name: String get() = model
     private val endpoint = baseUrl.trimEnd('/') + "/chat/completions"
     private val declaredVia = ReasoningVia.ofField(reasoningField)
     private val json = Json { ignoreUnknownKeys = true }
+    private val maxTokens = OutputLimit.known(capabilities)
+    /** 服务端拒过的可选字段([OPTIONAL_FIELDS]),之后不再发。每个任务建一个模型,可能几个协程同时用。 */
+    private val rejectedFields: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /**
+     * 这个端点的非流式回复认了「要调用工具」(`finishReason: tool_calls`)却给不出 `tool_calls`
+     * (AgentScope Platform 一类兼容端点的非流式通道转换有缺陷)。置位后所有请求都走流式,流式通道是完整的。
+     */
+    private val streamForToolCalls = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun resolveKey(): String? = keySupplier?.invoke()?.takeIf { it.isNotBlank() } ?: apiKey
 
@@ -57,11 +70,29 @@ class OpenAiCompatModel(
         val EPHEMERAL = buildJsonObject { put("type", "ephemeral") }
         /** SSE 的最后一件:收到它才算说完。 */
         const val STREAM_DONE = "[DONE]"
+        const val MAX_TOKENS = "max_tokens"
+        const val PARALLEL_TOOL_CALLS = "parallel_tool_calls"
+        /** 不发也能用、服务端不认时可以去掉的字段。 */
+        val OPTIONAL_FIELDS = listOf(MAX_TOKENS, PARALLEL_TOOL_CALLS)
     }
 
     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-        val response = requestWithKeyRotation(::resolveKey, onKeyRejected) { key ->
-            HttpSupport.execute(http, request(system, messages, tools, stream = false, key = key))
+        // 这个端点认了「要调用工具」却不给 tool_calls(见 [streamForToolCalls]):流式通道是完整的,
+        // 改用流式重发一次,并把这点的请求都改走流式,之后不再浪费这一次非流式请求。
+        if (streamForToolCalls.get()) return completeStreaming(system, messages, tools) {}
+        val reply = completeOnce(system, messages, tools)
+        if (reply.stopReason == StopReason.ToolUse && reply.parts.none { it is Part.ToolCall }) {
+            streamForToolCalls.set(true)
+            return completeStreaming(system, messages, tools) {}
+        }
+        return reply
+    }
+
+    /** 一次非流式请求;回复其实是 SSE 时按流读完再拼。 */
+    private suspend fun completeOnce(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+        val single = SingleToolCall.active()
+        val response = requestWithKeyRotation(::resolveKey, keyLedger, ::mapError) { key ->
+            withoutRejectedFields(tools, single) { omit -> HttpSupport.execute(http, request(system, messages, tools, stream = false, omit = omit, single = single, key = key)) }
         }
         val (status, retryAfter, text) = response
         if (status !in 200..299) throw mapError(status, retryAfter, text)
@@ -76,21 +107,27 @@ class OpenAiCompatModel(
         system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
     ): ModelReply {
         var stream = OpenAiStream(onText, ::parseUsage, ::thinking)
-        val response = requestWithKeyRotation(::resolveKey, onKeyRejected) { key ->
-            stream = OpenAiStream(onText, ::parseUsage, ::thinking)
-            var raw = HttpSupport.stream(http, request(system, messages, tools, stream = true, key = key), stream::accept)
-            if (raw.status == 400 && raw.body.contains("stream_options")) {
-                // 一些兼容端点能流式生成，却没有用量选项。
+        val single = SingleToolCall.active()
+        val response = requestWithKeyRotation(::resolveKey, keyLedger, ::mapError) { key ->
+            withoutRejectedFields(tools, single) { omit ->
                 stream = OpenAiStream(onText, ::parseUsage, ::thinking)
-                raw = HttpSupport.stream(http, request(system, messages, tools, stream = true, includeUsage = false, key = key), stream::accept)
+                var raw = HttpSupport.stream(http, request(system, messages, tools, stream = true, omit = omit, single = single, key = key), stream::accept)
+                if (raw.status == 400 && raw.body.contains("stream_options")) {
+                    // 一些兼容端点能流式生成，却没有用量选项。
+                    stream = OpenAiStream(onText, ::parseUsage, ::thinking)
+                    raw = HttpSupport.stream(http, request(system, messages, tools, stream = true, includeUsage = false, omit = omit, single = single, key = key), stream::accept)
+                }
+                raw
             }
-            raw
         }
         val (status, retryAfter, text) = response
         if (status !in 200..299) {
-            // 不支持流式传输的兼容端点仍可按原接口完成任务。
-            if (status == 400 && text.contains("stream", ignoreCase = true)) return complete(system, messages, tools).also {
-                it.parts.filterIsInstance<Part.Text>().joinToString("") { part -> part.text }.takeIf(String::isNotEmpty)?.let(onText)
+            // 不支持流式传输的兼容端点仍可按原接口完成任务;但已经因为非流式缺 tool_calls 改用流式的端点
+            // 两条路都不成,直接报错,别在两者之间来回重发
+            if (status == 400 && text.contains("stream", ignoreCase = true) && !streamForToolCalls.get()) {
+                return complete(system, messages, tools).also {
+                    it.parts.filterIsInstance<Part.Text>().joinToString("") { part -> part.text }.takeIf(String::isNotEmpty)?.let(onText)
+                }
             }
             throw mapError(status, retryAfter, text)
         }
@@ -100,9 +137,36 @@ class OpenAiCompatModel(
         return stream.finish()
     }
 
-    private suspend fun request(system: String, messages: List<Message>, tools: List<ToolSpec>, stream: Boolean, includeUsage: Boolean = true, key: String? = resolveKey()): Request {
+    /**
+     * 发一次;这次带了的可选字段([OPTIONAL_FIELDS])被服务端回 400 点了名(不认这个字段,或数超过这个模型的上限)时,
+     * 去掉它再发,之后的请求都不带,按服务端默认。每个字段最多去一次。[send] 收到的是这次不发的字段。
+     */
+    private suspend fun withoutRejectedFields(
+        tools: List<ToolSpec>, single: Boolean, send: suspend (omit: Set<String>) -> RawResponse,
+    ): RawResponse {
+        val sent = OPTIONAL_FIELDS.filter { field ->
+            when (field) {
+                MAX_TOKENS -> maxTokens != null
+                PARALLEL_TOOL_CALLS -> single && tools.isNotEmpty()
+                else -> false
+            }
+        }
+        while (true) {
+            val omit = rejectedFields.toSet()
+            val response = send(omit)
+            if (response.status != 400) return response
+            val named = sent.firstOrNull { it !in omit && response.body.contains(it) } ?: return response
+            rejectedFields += named
+        }
+    }
+
+    private suspend fun request(
+        system: String, messages: List<Message>, tools: List<ToolSpec>, stream: Boolean, includeUsage: Boolean = true,
+        omit: Set<String>, single: Boolean, key: String? = resolveKey(),
+    ): Request {
         val payload = buildJsonObject {
             put("model", model)
+            if (MAX_TOKENS !in omit) maxTokens?.let { put(MAX_TOKENS, it) }
             reasoningEffort?.let { put("reasoning_effort", it) }
             // 思考只在带工具的请求里回传(工具调用一步接一步时要接着想);不带工具的旁路调用不需要
             val replayReasoning = tools.isNotEmpty()
@@ -113,6 +177,7 @@ class OpenAiCompatModel(
             val tail = messages.drop(stable).flatMap { serialize(it, replayReasoning) }
             put("messages", JsonArray((if (capabilities.promptCaching == PromptCaching.Explicit) withCacheMarks(wire) else wire) + tail))
             if (tools.isNotEmpty()) putJsonArray("tools") { tools.forEach { add(toolJson(it)) } }
+            if (single && tools.isNotEmpty() && PARALLEL_TOOL_CALLS !in omit) put(PARALLEL_TOOL_CALLS, false)
             if (stream) {
                 put("stream", true)
                 if (includeUsage) putJsonObject("stream_options") { put("include_usage", true) }
@@ -241,7 +306,7 @@ class OpenAiCompatModel(
                 calls.forEach { c ->
                     add(buildJsonObject {
                         put("id", c.id); put("type", "function")
-                        putJsonObject("function") { put("name", c.name); put("arguments", c.argsJson) }
+                        putJsonObject("function") { put("name", c.name); put("arguments", ToolArgs.wire(c.argsJson)) }
                     })
                 }
             }
@@ -274,7 +339,13 @@ class OpenAiCompatModel(
             ReasoningVia.fields.firstNotNullOfOrNull { via ->
                 (msg[via.field!!] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { it to via }
             }?.let { (t, via) -> parts += thinking(t, via) }
-            when (val content = msg["content"]) {
+            // 有的兼容端点(AgentScope Platform)的非流式回复用 camelCase 字段:正文在 `stringContent`,
+            // `content` 给的是空串(不是 null),所以按「空就换下一个」取
+            val content = when (val c = msg["content"]) {
+                is JsonPrimitive -> c.takeIf { !it.contentOrNull.isNullOrEmpty() } ?: msg["stringContent"]
+                else -> c ?: msg["stringContent"]
+            }
+            when (content) {
                 is JsonArray -> {
                     val chunks = ContentChunks.of(content)
                     if (chunks.thinking.isNotEmpty() && parts.isEmpty()) parts += thinking(chunks.thinking, ReasoningVia.ThinkingChunks)
@@ -283,7 +354,7 @@ class OpenAiCompatModel(
                 is JsonPrimitive -> content.contentOrNull?.takeIf { it.isNotEmpty() }?.let { parts += Part.Text(it) }
                 else -> {}
             }
-            (msg["tool_calls"] as? JsonArray)?.forEach { el ->
+            ((msg["tool_calls"] ?: msg["toolCalls"]) as? JsonArray)?.forEach { el ->
                 val c = el.jsonObject
                 val fn = c["function"]!!.jsonObject
                 parts += Part.ToolCall(
@@ -293,7 +364,10 @@ class OpenAiCompatModel(
                     fn["arguments"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "{}",
                 )
             }
-            val stop = when ((choice["finish_reason"] as? JsonPrimitive)?.contentOrNull) {
+            // 同上:认 `finish_reason`,也认 camelCase 的 `finishReason`
+            val finish = ((choice["finish_reason"] ?: choice["finishReason"]) as? JsonPrimitive)?.contentOrNull
+            Refusal.check(finish == Refusal.CHAT_FINISH || !(msg["refusal"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty())
+            val stop = when (finish) {
                 "stop" -> StopReason.EndTurn
                 "tool_calls", "function_call" -> StopReason.ToolUse
                 "length" -> StopReason.MaxTokens
@@ -310,16 +384,18 @@ class OpenAiCompatModel(
 
     private fun parseUsage(el: JsonElement?): Usage? {
         val u = el as? JsonObject ?: return null
-        fun int(o: JsonObject?, k: String) = (o?.get(k) as? JsonPrimitive)?.intOrNull
+        // snake_case 是 OpenAI 的写法,camelCase(AgentScope Platform 一类的非流式回复)一起认
+        fun int(o: JsonObject?, vararg keys: String): Int? =
+            keys.firstNotNullOfOrNull { k -> (o?.get(k) as? JsonPrimitive)?.intOrNull }
         // 兼容接口有两种命中字段名;按字段是否存在取值
         val hit = int(u, "prompt_cache_hit_tokens")
         val miss = int(u, "prompt_cache_miss_tokens")
-        val inT = int(u, "prompt_tokens") ?: if (hit != null && miss != null) hit + miss else return null
-        val outT = int(u, "completion_tokens") ?: 0
-        val detail = int(u["prompt_tokens_details"] as? JsonObject, "cached_tokens")
+        val inT = int(u, "prompt_tokens", "promptTokens") ?: if (hit != null && miss != null) hit + miss else return null
+        val outT = int(u, "completion_tokens", "completionTokens") ?: 0
+        val detail = int(u["prompt_tokens_details"] as? JsonObject ?: u["promptTokensDetails"] as? JsonObject, "cached_tokens", "cachedTokens")
         val cached = maxOf(detail ?: 0, hit ?: 0).coerceAtMost(inT)
         // completion_tokens 含思考;有的服务商在 completion_tokens_details.reasoning_tokens 里单独报
-        val reasoning = (int(u["completion_tokens_details"] as? JsonObject, "reasoning_tokens") ?: 0).coerceIn(0, outT)
+        val reasoning = (int(u["completion_tokens_details"] as? JsonObject ?: u["completionTokensDetails"] as? JsonObject, "reasoning_tokens", "reasoningTokens") ?: 0).coerceIn(0, outT)
         return Usage(inT, outT, cached, reasoning, cacheReported = detail != null || hit != null)
     }
 }
@@ -342,11 +418,12 @@ private class OpenAiStream(
     private var reason: String? = null
     private var done = false
     private var chunks = 0
+    private var refused = false
 
     fun accept(data: String): Boolean {
         if (data == "[DONE]") { done = true; return true }
         val root = try { json.parseToJsonElement(data).jsonObject }
-        catch (e: Exception) { throw ModelError.BadResponse("流式响应不是合法 JSON", e) }
+        catch (e: Exception) { throw ModelError.BadResponse("流式响应不是合法 JSON", e, inStream = true) }
         // 有的服务流式请求一开头就出错时回 200,也要按错误类型接入重试与备援
         ModelHttp.streamError(root)?.let { throw it }
         chunks++
@@ -354,6 +431,7 @@ private class OpenAiStream(
         val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return false
         (choice["finish_reason"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotEmpty)?.let { reason = it }
         val delta = choice["delta"] as? JsonObject ?: return false
+        if (!(delta["refusal"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) refused = true
         ReasoningVia.fields.forEach { via ->
             (delta[via.field!!] as? JsonPrimitive)?.contentOrNull?.let { appendThinking(it, via) }
         }
@@ -395,12 +473,13 @@ private class OpenAiStream(
     fun finish(): ModelReply {
         // 收到 finish_reason 就算回复完整:有的兼容端点不发 [DONE]。两样都没有是连接中途被断开
         if (!done && reason == null) throw ModelError.StreamCut()
-        if (chunks == 0) throw ModelError.BadResponse("流式响应没有内容")
+        if (chunks == 0) throw ModelError.BadResponse("流式响应没有内容", inStream = true)
+        Refusal.check(refused || reason == Refusal.CHAT_FINISH)
         val parts = buildList<Part> {
             thinkingVia?.takeIf { thinking.isNotEmpty() }?.let { add(thinkingOf(thinking.toString(), it)) }
             if (visible.isNotEmpty()) add(Part.Text(visible.toString()))
             calls.values.forEach { c ->
-                if (c.name.isEmpty() || c.id.isEmpty()) throw ModelError.BadResponse("工具调用流缺少名称或编号")
+                if (c.name.isEmpty() || c.id.isEmpty()) throw ModelError.BadResponse("工具调用流缺少名称或编号", inStream = true)
                 add(Part.ToolCall(c.id.toString(), c.name.toString(), c.args.toString().ifEmpty { "{}" }))
             }
         }

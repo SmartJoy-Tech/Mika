@@ -56,9 +56,10 @@ sealed interface TaskState {
     ) : TaskState
     data class WaitingInput(val prompt: String, val options: List<String>? = null) : TaskState
     /**
-     * 等用户同意一次要花钱的操作(只能同意这一次);用 [AgentLoop.answerConfirmation] 回答,等到回答、取消或超时(超时按不同意)。
+     * 等用户同意一次要花钱或工具声明要问的操作;用 [AgentLoop.answerConfirmation] 回答,等到回答、取消或超时(超时按不同意)。
+     * [taskWide] 时卡片多给「这次任务内同类都允许」(见 [com.wangzan101.mika.core.action.Risk.taskWide]),否则只能同意这一次。
      */
-    data class WaitingConfirmation(val request: ConfirmationRequest) : TaskState
+    data class WaitingConfirmation(val request: ConfirmationRequest, val taskWide: Boolean = false) : TaskState
     /**
      * 模型不带工具调用的回复就是 [answer](原样给用户看)。核对有三种结果:
      * [reviewed] 为 false 是什么也没核对(聊天、回答里没有可核对的值、也没请核查模型),这时 [verified] 也是 false,界面不打标;
@@ -104,9 +105,6 @@ data class GateReason(val code: String, val why: String = "", val resumable: Boo
         fun waitingSeat(why: String, ref: String?) = GateReason(WAITING_SEAT, why, ref = ref)
     }
 }
-
-/** 程序生成的失败原因，供界面选择对应的本地化文案。 */
-enum class FailureCode { ModelRateLimited }
 
 /** 任务失败的来源。 */
 enum class FailKind {

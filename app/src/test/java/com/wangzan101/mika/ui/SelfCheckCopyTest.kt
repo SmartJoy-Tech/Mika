@@ -9,6 +9,7 @@ import com.wangzan101.mika.core.selfcheck.SelfCheck
 import com.wangzan101.mika.core.selfcheck.SelfCheckReport
 import com.wangzan101.mika.core.selfcheck.SelfCheckState
 import com.wangzan101.mika.i18n.ChineseTexts
+import com.wangzan101.mika.selfcheck.ui.SelfCheckCopy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,5 +36,15 @@ class SelfCheckCopyTest {
         assertFalse(text.contains("me@example.com"))
         assertFalse(text.contains("abcdef123456"))
         assertTrue(text.contains("3 helper: FAIL — connect <ip> failed"))
+    }
+
+    /** 按键被系统拒绝(#1107):第 7 项那一句说清原因(缺注入按键的权限),再附开发者选项里改哪个开关;不写行话。 */
+    @Test
+    fun keyInjectDeniedSaysWhyAndWhereToFixIt() {
+        val line = SelfCheckCopy.line(CheckResult(SelfCheck.ACTIONS, CheckStatus.Fail, "back failed", Advice.KeyInjectDenied))
+        assertTrue(line, line.contains("没有注入按键的权限"))
+        // 单元测试里读不到机型,走通用说法
+        assertTrue(line, line.contains("开发者选项"))
+        jargon.forEach { assertFalse("「$it」 in: $line", line.contains(it, ignoreCase = true)) }
     }
 }

@@ -1,35 +1,21 @@
 package com.wangzan101.mika.voice.model
 
 import com.wangzan101.mika.settings.Provider
-import com.wangzan101.mika.settings.ProviderConfig
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** A voice model a connected chat account can provide but that is not in the voice catalog yet. */
 data class ProviderVoiceOffer(val provider: Provider, val model: VoiceModel)
 
 /**
- * Voice models a chat account provides by itself, so users never register the same account twice.
- * Only official hosts with a published audio API are matched; anything else goes through the custom form.
+ * Voice models a chat account provides by itself, so users never register the same key twice.
+ * Data-driven: every [VoiceVendor] declares which chat accounts share its key ([VoiceVendor.chatAccounts]);
+ * a chat account matching a declaration gets all of that vendor's built-in voice models. Anything else goes through the custom form.
  */
 object ProviderVoiceOffers {
     fun serviceId(providerId: String) = "provider:$providerId"
 
     fun offers(provider: Provider): List<VoiceModel> {
-        val url = provider.baseUrl.toHttpUrlOrNull() ?: return emptyList()
-        if (!url.isHttps) return emptyList()
         val service = serviceId(provider.id)
-        return when {
-            url.host == OPENAI_HOST && provider.kind in OPENAI_KINDS -> listOf(
-                VoiceModel(service, OPENAI_STT, OPENAI_STT, stt = SttBinding(SttProtocol.AudioTranscriptions)),
-                VoiceModel(service, OPENAI_TTS, OPENAI_TTS, tts = TtsBinding(TtsProtocol.OpenAiSpeech)),
-                VoiceModel(service, OPENAI_REALTIME, OPENAI_REALTIME, realtime = RealtimeBinding(RealtimeProtocol.OpenAiRealtime)),
-            )
-            url.host == GEMINI_HOST && provider.kind == ProviderConfig.Kind.Gemini -> listOf(
-                VoiceModel(service, GEMINI_STT, GEMINI_STT, stt = SttBinding(SttProtocol.GeminiInline)),
-                VoiceModel(service, GEMINI_TTS, GEMINI_TTS, tts = TtsBinding(TtsProtocol.GeminiTts)),
-            )
-            else -> emptyList()
-        }
+        return VoiceVendors.all.flatMap { it.chatModels(provider, service) }.distinctBy { it.id }
     }
 
     /** Offers from [providers] whose capability is not already in the catalog for that model. */
@@ -61,13 +47,4 @@ object ProviderVoiceOffers {
         if (merged != existing) catalog.upsertModel(merged)
         return VoiceModelRef(service, offer.id, capability)
     }
-
-    private const val OPENAI_HOST = "api.openai.com"
-    private const val GEMINI_HOST = "generativelanguage.googleapis.com"
-    private val OPENAI_KINDS = setOf(ProviderConfig.Kind.OpenAiCompat, ProviderConfig.Kind.OpenAiResponses)
-    private const val OPENAI_STT = "gpt-4o-transcribe"
-    private const val OPENAI_TTS = "gpt-4o-mini-tts"
-    private const val OPENAI_REALTIME = "gpt-realtime"
-    private const val GEMINI_STT = "gemini-2.5-flash"
-    private const val GEMINI_TTS = "gemini-2.5-flash-preview-tts"
 }

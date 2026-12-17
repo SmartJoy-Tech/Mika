@@ -47,12 +47,11 @@ class CallStandbyPolicyTest {
         assertTrue(CallStandbyPolicy.allowsAutomaticAnswer(true, true, false, false))
     }
 
-    @Test fun stickyStandbyRequiresExplicitAutoAnswerAndVerifiedAudio() {
-        val enabled = CallConfig(enabled = true, autoAnswer = true, audioVerified = true, credentialsConfigured = true)
+    @Test fun stickyStandbyRequiresExplicitAutoAnswerAndCredentials() {
+        val enabled = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true)
         assertTrue(CallStandbyPolicy.optedIn(enabled, userUnlocked = true))
         assertFalse(CallStandbyPolicy.optedIn(enabled, userUnlocked = false))
         assertFalse(CallStandbyPolicy.optedIn(enabled.copy(autoAnswer = false), userUnlocked = true))
-        assertFalse(CallStandbyPolicy.optedIn(enabled.copy(audioVerified = false), userUnlocked = true))
         assertFalse(CallStandbyPolicy.optedIn(enabled.copy(credentialsConfigured = false), userUnlocked = true))
     }
 

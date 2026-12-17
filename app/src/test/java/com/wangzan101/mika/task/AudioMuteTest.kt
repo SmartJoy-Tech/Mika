@@ -72,4 +72,52 @@ class AudioMuteTest {
         assertTrue(mute.restoreAll())
         assertEquals("allow", audio.modes["a.app"])
     }
+
+    /** 两个任务共用记录的接法(同 TaskRecovery.audioMute):原值抄别的记录,别的在跑的任务还静着就不写回。 */
+    private fun runs(audio: AudioPort, stores: Map<String, MemoryMarker>, live: MutableSet<String>, lock: Any = Any()) =
+        stores.mapValues { (name, store) ->
+            AudioMute(
+                audio, store,
+                priorElsewhere = { key -> stores.filterKeys { it != name }.values.mapNotNull { it.load() }.firstOrNull { key in it }?.get(key) },
+                heldElsewhere = { key -> stores.filterKeys { it != name && it in live }.values.any { it.load()?.containsKey(key) == true } },
+                lock = lock,
+            )
+        }
+
+    // #1049:两个任务先后静同一个 App,不论谁先收尾,最后都回到静音前的原值,不会锁成静音值
+    @Test fun sequentialRunsOnTheSameAppRestoreTheOriginalWhicheverEndsFirst() {
+        for (firstToEnd in listOf("a", "b")) {
+            val audio = FakeAudio(mutableMapOf("qq.app" to "allow", "qq.app@10" to "allow"))
+            val stores = mapOf("a" to MemoryMarker(), "b" to MemoryMarker())
+            val live = mutableSetOf("a", "b")
+            val mutes = runs(audio, stores, live)
+            for (key in listOf("qq.app", "qq.app@10")) {
+                assertTrue(mutes.getValue("a").mute(key))
+                assertTrue(mutes.getValue("b").mute(key))
+            }
+            val lastToEnd = if (firstToEnd == "a") "b" else "a"
+            assertTrue(mutes.getValue(firstToEnd).restoreAll())
+            live -= firstToEnd
+            // 另一个任务还在用:先放手的不写回
+            assertEquals("ignore", audio.modes["qq.app"])
+            assertTrue(mutes.getValue(lastToEnd).restoreAll())
+            assertEquals("allow", audio.modes["qq.app"])
+            assertEquals("allow", audio.modes["qq.app@10"])
+            assertNull(stores.getValue("a").saved)
+            assertNull(stores.getValue("b").saved)
+        }
+    }
+
+    // 用户要它出声(接管、主屏上看得见、明确恢复)时,别的任务还静着也照样写回
+    @Test fun forcedRestoreWritesEvenWhileAnotherRunHoldsIt() {
+        val audio = FakeAudio(mutableMapOf("qq.app" to "allow"))
+        val stores = mapOf("a" to MemoryMarker(), "b" to MemoryMarker())
+        val mutes = runs(audio, stores, mutableSetOf("a", "b"))
+        mutes.getValue("a").mute("qq.app")
+        mutes.getValue("b").mute("qq.app")
+        assertTrue(mutes.getValue("a").restore("qq.app"))
+        assertEquals("ignore", audio.modes["qq.app"])
+        assertTrue(mutes.getValue("b").restore("qq.app", force = true))
+        assertEquals("allow", audio.modes["qq.app"])
+    }
 }

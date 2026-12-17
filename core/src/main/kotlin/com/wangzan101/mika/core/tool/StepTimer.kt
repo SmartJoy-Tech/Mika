@@ -13,8 +13,10 @@ import kotlin.coroutines.coroutineContext
  *
  * 各项互不重叠:套在另一项里的(等界面里的读屏、认字前等画面停稳)只算最外层那一项,
  * 所以各项加起来不超过这次调用的耗时,剩下的是找控件、核对、拼结果这些。
+ *
+ * [nanoTime] 是计时用的时钟,测试换成可控的。
  */
-class StepTimer : AbstractCoroutineContextElement(StepTimer) {
+class StepTimer(private val nanoTime: () -> Long = System::nanoTime) : AbstractCoroutineContextElement(StepTimer) {
     enum class Part { Settle, Type, Read, Shot, Ocr, Gesture }
 
     private val spent = Array(Part.entries.size) { AtomicLong() }
@@ -29,11 +31,11 @@ class StepTimer : AbstractCoroutineContextElement(StepTimer) {
         suspend fun <T> measure(part: Part, block: suspend () -> T): T {
             val t = coroutineContext[StepTimer] ?: return block()
             if (t.depth.getAndIncrement() > 0) return try { block() } finally { t.depth.decrementAndGet() }
-            val start = System.nanoTime()
+            val start = t.nanoTime()
             try {
                 return block()
             } finally {
-                t.spent[part.ordinal].addAndGet((System.nanoTime() - start) / 1_000_000)
+                t.spent[part.ordinal].addAndGet((t.nanoTime() - start) / 1_000_000)
                 t.depth.decrementAndGet()
             }
         }

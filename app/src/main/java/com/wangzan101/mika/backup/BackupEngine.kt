@@ -1,5 +1,7 @@
 package com.wangzan101.mika.backup
 
+import com.wangzan101.mika.diag.MikaLog
+import com.wangzan101.mika.chat.ProjectEnvStore
 import com.wangzan101.mika.core.workspace.AtomicFiles
 import com.wangzan101.mika.settings.KeyCipher
 import kotlinx.serialization.Serializable
@@ -34,7 +36,23 @@ import java.util.zip.ZipOutputStream
  * This class is pure JVM (no Android APIs) so unit tests can run it with a fake [KeyCipher].
  * The only Android-specific part is [create], which wires the real KeyStore ciphers.
  */
-class BackupException(message: String) : Exception(message)
+open class BackupException(message: String) : Exception(message)
+
+internal enum class BackupImportMode { UNCONFIRMED, OVERWRITE_MATCHING, REPLACE_ALL }
+
+internal class BackupReplaceRequiredException(val mode: BackupImportMode) :
+    BackupException("Import would replace existing data and requires confirmation")
+
+/** 备份由比当前安装更新的 Mika 导出：旧版本不认识新版本的数据格式，界面提示先升级。 */
+class BackupFromNewerAppException(val backupVersionCode: Long, val currentVersionCode: Long) :
+    BackupException("This backup comes from a newer Mika (version $backupVersionCode, this install is $currentVersionCode); update Mika before importing")
+
+/**
+ * 备份超过 [limitBytes]（导出时要写的内容，或导入时读到的 ZIP）：界面据此说明是大小上限，
+ * 而不是当成普通的保存/导入失败。
+ */
+class BackupTooLargeException(val limitBytes: Long, detail: String) :
+    BackupException("Backup is too large (over ${limitBytes / (1024 * 1024)} MB): $detail")
 
 @Serializable
 data class BackupEntryInfo(
@@ -78,69 +96,133 @@ class BackupEngine(
     private val appVersionCode: Long = 0,
     private val readAppLanguage: () -> String? = { null },
     private val applyAppLanguage: (String?) -> Unit = {},
+    /** 导出读任何文件之前跑（小应用库把 WAL 写回主库）。出错不挡备份：交给 [onHookError] 记下，照盘上的文件导出。 */
+    private val beforeExport: () -> Unit = {},
+    /** 导入时全部条目暂存好、马上要换文件之前跑（关掉小应用库的连接，换完之前不让再开）。 */
+    private val beforeReplace: () -> Unit = {},
+    /** [beforeReplace] 跑过之后一定跑，换成功或换到一半失败都跑（小应用重开；通知监听和闹钟按盘上的数据对齐）。出错忽略。 */
+    private val afterImport: () -> Unit = {},
+    /**
+     * 文件换好之后、[afterImport] 之前跑：进程里已经打开的偏好还是导入前那份，让它们按盘上的文件重读（见 [BackupEngine.create]）。
+     * 参数是要重读的偏好文件名（不带 `.xml`）：导入前后盘上出现过的都在里面，「全部替换」删掉的那些也要重读成空的。出错忽略。
+     */
+    private val reloadPrefs: (Set<String>) -> Unit = {},
+    /** 换完文件、导入成功之后跑（记下这个进程已经恢复过备份，见 [BackupRestoreGate]）。 */
+    private val onRestored: (BackupManifest) -> Unit = {},
+    /** [beforeExport] 出的错（记日志用）。 */
+    private val onHookError: (Throwable) -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    /** Files under [filesDir] whose whole content is one [KeyCipher] ciphertext (IV + data). */
-    private val encryptedFiles: Map<String, String> = mapOf(
-        "settings/net-proxy.bin" to "mika-net-proxy",
-        "settings/container-proxy.bin" to "mika-container-proxy",
-        "settings/mcp-token.bin" to "mika-mcp-token",
-        "settings/remote-relay.bin" to "mika-remote-relay",
-        "settings/device-access.bin" to "mika-device-access",
-        "settings/mcp-server-secrets.bin" to "mika-mcp-servers",
-        "settings/decision-model.bin" to "mika-decision-key",
-        "memory/memory.bin" to "mika-memory",
-        "memory/profile.bin" to "mika-memory",
-        "memory/task_memory/task_memory.bin" to "mika-memory",
-        "proactive/topics.bin" to "mika-proactive-topics",
-        "proactive/contacts.bin" to "mika-proactive-contacts",
-        "proactive/digest.bin" to "mika-proactive-digest",
-        "proactive/journal.bin" to "mika-proactive-journal",
-        "call-history-v2.enc" to "mika-call-history",
-        "wechat/account.enc" to "mika-wechat-account",
-        "workflows-v1.bin" to "mika-workflows",
-        "saved-checklists-v1.bin" to "mika-saved-checklists",
-        "sms-login-consent.txt" to "mika-sms-login-profiles",
+    /**
+     * Directories under [filesDir] that are deliberately not backed up (large or not transferable; voice packs are
+     * re-downloaded after restore; run screenshots are bulky media that only serve the local device).
+     * Paths are relative to [filesDir]; `*` matches one directory name. Replace-on-import also leaves these alone.
+     */
+    private val excludedDirs = listOf(
+        "sandbox", "library-attachments", "voice-models", "call-recordings", "runs/*/screens",
     )
 
-    /** Directories under [filesDir] that are deliberately not backed up (large, regenerable; voice packs are re-downloaded after restore). */
-    private val excludedDirs = listOf("sandbox", "library-attachments", "voice-models")
+    private fun excluded(dir: File): Boolean {
+        val parts = dir.relativeTo(filesDir).invariantSeparatorsPath.split('/')
+        return excludedDirs.any { pattern ->
+            val want = pattern.split('/')
+            want.size == parts.size && want.zip(parts).all { (w, p) -> w == "*" || w == p }
+        }
+    }
 
     companion object {
         /** Largest backup the import will read into memory. */
         const val MAX_BACKUP_BYTES: Long = 128L * 1024 * 1024
         private const val MANIFEST_PATH = "manifest.json"
-        private const val PROVIDER_KEYS_PATH = "settings/provider-keys.json"
-        private const val PROVIDER_KEYS_ALIAS = "mika-provider-keys"
+        internal const val PROVIDER_KEYS_PATH = "settings/provider-keys.json"
+        internal const val PROVIDER_KEYS_ALIAS = "mika-provider-keys"
+
+        /**
+         * 整份用密钥库密钥加密的秘密文件(相对 [filesDir]) -> 别名。这些不进安卓的系统备份,
+         * `res/xml/data_extraction_rules.xml`、`backup_rules.xml` 里都要排除(BackupAliasRegistryTest 核对)。
+         */
+        internal val SECRET_FILES: Map<String, String> = mapOf(
+            "settings/net-proxy.bin" to "mika-net-proxy",
+            "settings/container-proxy.bin" to "mika-container-proxy",
+            "settings/mcp-token.bin" to "mika-mcp-token",
+            "settings/remote-relay.bin" to "mika-remote-relay",
+            "settings/remote-oauth.bin" to "mika-remote-oauth",
+            "settings/device-access.bin" to "mika-device-access",
+            "settings/mcp-server-secrets.bin" to "mika-mcp-servers",
+            "settings/decision-model.bin" to "mika-decision-key",
+            "proactive/journal.bin" to "mika-proactive-journal",
+            "wechat/account.enc" to "mika-wechat-account",
+            "telegram/account.enc" to "mika-telegram-account",
+            "discord/account.enc" to "mika-discord-account",
+            "slack/account.enc" to "mika-slack-account",
+        )
+
+        /**
+         * Files under [filesDir] read through a per-alias [KeyCipher]: real secrets ([SECRET_FILES]) are one Keystore
+         * ciphertext (IV + data); the [PlainData.FILES] ones are plain now, their alias maps to [PlainData.codec]
+         * (reads a not-yet-migrated ciphertext too).
+         */
+        internal val ENCRYPTED_FILES: Map<String, String> = SECRET_FILES + PlainData.FILES
+
+        /**
+         * 每一个会进备份的 Keystore 别名：上面整份加密的文件、provider-keys.json、项目环境变量。
+         * 加密的 shared_prefs 值登记在 [BackupPrefs.encryptedKeys]。新增加密存储漏登记时 BackupAliasRegistryTest 会失败。
+         */
+        internal val FILE_ALIASES: Set<String>
+            get() = ENCRYPTED_FILES.values.toSet() + PROVIDER_KEYS_ALIAS + ProjectEnvStore.KEY_ALIAS
 
         fun create(context: android.content.Context): BackupEngine {
             val app = context.applicationContext
+            val prefsDir = File(app.applicationInfo.dataDir, "shared_prefs")
             return BackupEngine(
                 filesDir = app.filesDir,
-                sharedPrefsDir = File(app.applicationInfo.dataDir, "shared_prefs"),
-                cipherFor = { alias -> com.wangzan101.mika.settings.KeystoreKeyCipher(alias) },
+                sharedPrefsDir = prefsDir,
+                // 明文存的那些(见 PlainData)导出、导入都是明文,别的照旧用密钥库的密钥
+                cipherFor = PlainData::cipher,
                 appVersionName = com.wangzan101.mika.BuildConfig.VERSION_NAME,
                 appVersionCode = com.wangzan101.mika.BuildConfig.VERSION_CODE.toLong(),
                 readAppLanguage = { com.wangzan101.mika.i18n.AppLanguage.current(app).tag },
                 applyAppLanguage = { tag -> com.wangzan101.mika.i18n.AppLanguage.restoreTag(app, tag) },
+                beforeExport = { com.wangzan101.mika.miniapp.MiniApps.get(app).checkpointAll() },
+                beforeReplace = { com.wangzan101.mika.miniapp.MiniApps.get(app).releaseForRestore() },
+                // 系统把打开过的偏好缓存在进程里，换了盘上的文件它不会自己重读：之后任何一次写入都会把导入前的那份
+                // 整个写回去，盖掉刚恢复的设置。按多进程方式再取一次，系统发现盘上的文件变了（修改时间或大小对不上，
+                // 文件被删掉时取不到文件信息也算变了，重读成空的）就重读，取回的是进程里正在用的那同一个实例。
+                // 没打开过的取一次只是加载，不影响别的
+                reloadPrefs = { names ->
+                    @Suppress("DEPRECATION")
+                    names.forEach { app.getSharedPreferences(it, android.content.Context.MODE_MULTI_PROCESS) }
+                },
+                afterImport = {
+                    com.wangzan101.mika.miniapp.MiniApps.get(app).restored()
+                    // 计划文件和数据一起恢复回来了：闹钟按恢复的计划排，不按这台机器原来的
+                    com.wangzan101.mika.task.TriggerRuntime.rearm(app)
+                },
+                onRestored = { manifest -> BackupRestoreGate.markRestored(manifest) },
+                onHookError = { MikaLog.w("BackupEngine", "mini app checkpoint before export failed", it) },
             )
         }
     }
 
-    /** True when this install already has chats or provider settings (import would replace them). */
-    fun hasExistingData(): Boolean {
+    private fun hasChatsOrProviders(): Boolean {
         val conversations = File(filesDir, "conversations")
         if (conversations.isDirectory && conversations.listFiles()?.isNotEmpty() == true) return true
         return File(filesDir, "settings/providers.json").isFile
     }
 
     /**
-     * Write a backup ZIP to [output] and return its manifest. The ZIP holds the decrypted
-     * plaintext of every file; callers must not upload or log it. A file that cannot be
-     * decrypted fails the whole export, except provider keys (see [BackupManifest.skippedProviderKeys]).
+     * Write a backup ZIP to the stream [openOutput] makes and return its manifest. [openOutput] runs
+     * only after every file has been read and the size checked, so an export refused as too large
+     * never opens (and never truncates) the destination the user picked in the file picker.
+     *
+     * The ZIP holds the decrypted plaintext of every file; callers must not upload or log it. A file
+     * that cannot be decrypted fails the whole export, except provider keys (see
+     * [BackupManifest.skippedProviderKeys]).
      */
-    fun export(output: OutputStream): BackupManifest {
+    fun export(openOutput: () -> OutputStream): BackupManifest {
+        // 小应用库写回出了岔子不该让整个 App 的备份做不成，照盘上的文件导出
+        runCatching(beforeExport).onFailure(onHookError)
         val entries = mutableListOf<BackupEntryInfo>()
         val decryptedPrefs = mutableMapOf<String, Map<String, String>>()
         val skippedProviderKeys = mutableListOf<String>()
@@ -149,22 +231,15 @@ class BackupEngine(
         var totalBytes = 0L
         fun charge(bytes: Long, label: String) {
             totalBytes += bytes
-            if (totalBytes > MAX_BACKUP_BYTES) {
-                throw BackupException(
-                    "Backup would be too large (over ${MAX_BACKUP_BYTES / (1024 * 1024)} MB): $label",
-                )
-            }
+            if (totalBytes > MAX_BACKUP_BYTES) throw BackupTooLargeException(MAX_BACKUP_BYTES, label)
         }
         fun refuseOversize(file: File, label: String) {
-            if (totalBytes + file.length() > MAX_BACKUP_BYTES) {
-                throw BackupException(
-                    "Backup would be too large (over ${MAX_BACKUP_BYTES / (1024 * 1024)} MB): $label",
-                )
-            }
+            if (totalBytes + file.length() > MAX_BACKUP_BYTES) throw BackupTooLargeException(MAX_BACKUP_BYTES, label)
         }
 
         collectFiles().forEach { (zipPath, file) ->
             val rel = zipPath.removePrefix("files/")
+            val alias = if (ProjectEnvStore.isEnvironmentFile(rel)) ProjectEnvStore.KEY_ALIAS else ENCRYPTED_FILES[rel]
             refuseOversize(file, zipPath)
             val bytes = try {
                 file.readBytes()
@@ -179,8 +254,7 @@ class BackupEngine(
                     charge(plain.size.toLong(), zipPath)
                     entries += BackupEntryInfo(zipPath, encrypted = true, alias = PROVIDER_KEYS_ALIAS)
                 }
-                encryptedFiles.containsKey(rel) -> {
-                    val alias = encryptedFiles.getValue(rel)
+                alias != null -> {
                     val plain = try {
                         cipherFor(alias).decrypt(bytes)
                     } catch (_: Exception) {
@@ -229,7 +303,7 @@ class BackupEngine(
                 listOf("noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)"),
             appLanguageTag = readAppLanguage(),
         )
-        ZipOutputStream(output).use { zip ->
+        ZipOutputStream(openOutput()).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST_PATH))
             zip.write(json.encodeToString(manifest).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
@@ -242,25 +316,37 @@ class BackupEngine(
         return manifest
     }
 
-    /** Read and validate a backup without writing anything. Throws [BackupException] when invalid. */
-    fun inspect(input: InputStream): BackupManifest = readBackup(input).first
+    /** 盘上 shared_prefs 里的偏好文件名（不带 `.xml`）。 */
+    private fun prefsFileNames(): Set<String> =
+        sharedPrefsDir.listFiles()?.filter { it.isFile && it.name.endsWith(".xml") }
+            ?.mapTo(mutableSetOf()) { it.name.removeSuffix(".xml") }.orEmpty()
 
     /**
      * Restore a backup. Validates the whole ZIP (manifest, version, entry list, paths) before
-     * writing anything. When [replace] is false and this install already has data, refuses.
-     * Returns the manifest of the restored backup.
+     * writing anything. When [replace] is false, refuses if the install has chats or providers,
+     * or if an incoming file would overwrite a local one with different content (preferences
+     * compared by value).
+     * Returns the manifest of the restored backup, after [onRestored] has reported it.
      */
-    fun import(input: InputStream, replace: Boolean): BackupManifest {
+    fun import(input: InputStream, replace: Boolean): BackupManifest =
+        import(input, if (replace) BackupImportMode.REPLACE_ALL else BackupImportMode.UNCONFIRMED)
+
+    internal fun import(input: InputStream, mode: BackupImportMode): BackupManifest {
         val (manifest, payloads) = readBackup(input)
-        if (!replace && hasExistingData()) {
-            throw BackupException("This install already has chats and providers; import needs Replace all")
-        }
         val byPath = payloads.toMap()
         // Validate all destination paths before staging, and snapshot obsolete files
         // before temporary imports appear in the tree. Excluded data stays outside
         // the replacement scope, just as it is outside the export scope.
         val targets = manifest.entries.associate { it.path to targetFile(it.path) }
-        val obsolete = if (replace) {
+        if (mode != BackupImportMode.REPLACE_ALL && hasChatsOrProviders()) {
+            throw BackupReplaceRequiredException(BackupImportMode.REPLACE_ALL)
+        }
+        if (mode == BackupImportMode.UNCONFIRMED && overwritesLocal(manifest, byPath, targets)) {
+            throw BackupReplaceRequiredException(BackupImportMode.OVERWRITE_MATCHING)
+        }
+        // 导入前盘上的偏好文件：「全部替换」会删掉备份里没有的那些，换完它们已不在盘上，也得让进程里的缓存重读
+        val prefsBefore = prefsFileNames()
+        val obsolete = if (mode == BackupImportMode.REPLACE_ALL) {
             val retained = targets.values.toSet()
             val prefs = sharedPrefsDir.listFiles()?.filter { it.isFile && it.name.endsWith(".xml") }.orEmpty()
             (collectFiles().map { it.second } + prefs).filter { it.canonicalFile !in retained }
@@ -268,64 +354,107 @@ class BackupEngine(
         // Stage every entry before replacing anything: a corrupt payload or a full
         // disk then fails with the install's existing data untouched.
         val staged = mutableListOf<Pair<File, File>>()
+        // 放开过连接（开始换文件）就一定要通知重开，换到一半失败也一样：小应用按盘上现有的文件对齐
+        var released = false
         try {
-            manifest.entries.forEach { info ->
-                val bytes = byPath[info.path]
-                    ?: throw BackupException("Backup is missing ${info.path}")
-                val target = targets.getValue(info.path)
-                val out: ByteArray = when {
-                    info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> {
-                        val alias = info.alias ?: PROVIDER_KEYS_ALIAS
-                        encryptProviderKeys(bytes, alias)
-                    }
-                    // Prefs files go before the generic encrypted branch: their entries carry
-                    // no single alias (each decrypted key has its own, in manifest.decryptedPrefs).
-                    info.path.startsWith("shared_prefs/") -> {
-                        val fileName = info.path.removePrefix("shared_prefs/")
-                        val aliases = manifest.decryptedPrefs[fileName].orEmpty()
-                        if (aliases.isEmpty()) bytes
-                        else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor)
-                    }
-                    info.encrypted -> {
-                        val alias = info.alias
-                            ?: throw BackupException("Backup entry ${info.path} has no KeyStore alias")
-                        try {
-                            cipherFor(alias).encrypt(bytes)
-                        } catch (e: Exception) {
-                            throw BackupException("Could not encrypt ${info.path}: ${e.message}")
+            try {
+                manifest.entries.forEach { info ->
+                    val bytes = byPath[info.path]
+                        ?: throw BackupException("Backup is missing ${info.path}")
+                    val target = targets.getValue(info.path)
+                    val out: ByteArray = when {
+                        info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> {
+                            val alias = info.alias ?: PROVIDER_KEYS_ALIAS
+                            encryptProviderKeys(bytes, alias)
                         }
+                        // Prefs files go before the generic encrypted branch: their entries carry
+                        // no single alias (each decrypted key has its own, in manifest.decryptedPrefs).
+                        info.path.startsWith("shared_prefs/") -> {
+                            val fileName = info.path.removePrefix("shared_prefs/")
+                            val aliases = manifest.decryptedPrefs[fileName].orEmpty()
+                            if (aliases.isEmpty()) bytes
+                            else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor)
+                        }
+                        info.encrypted -> {
+                            val alias = info.alias
+                                ?: throw BackupException("Backup entry ${info.path} has no KeyStore alias")
+                            try {
+                                cipherFor(alias).encrypt(bytes)
+                            } catch (e: Exception) {
+                                throw BackupException("Could not encrypt ${info.path}: ${e.message}")
+                            }
+                        }
+                        else -> bytes
                     }
-                    else -> bytes
+                    target.parentFile?.mkdirs()
+                    val tmp = File(target.parentFile, "${target.name}.import-tmp")
+                    tmp.writeBytes(out)
+                    staged += tmp to target
                 }
-                target.parentFile?.mkdirs()
-                val tmp = File(target.parentFile, "${target.name}.import-tmp")
-                tmp.writeBytes(out)
-                staged += tmp to target
-            }
-            staged.forEach { (tmp, target) ->
-                if (target.exists() && !target.delete()) {
-                    throw BackupException("Could not replace ${target.name}")
+                released = true
+                beforeReplace()
+                staged.forEach { (tmp, target) ->
+                    if (target.exists() && !target.delete()) {
+                        throw BackupException("Could not replace ${target.name}")
+                    }
+                    if (!tmp.renameTo(target)) throw BackupException("Could not write ${target.name}")
                 }
-                if (!tmp.renameTo(target)) throw BackupException("Could not write ${target.name}")
+                // Do not delete old-only data if validation, encryption or staging fails.
+                obsolete.forEach { old ->
+                    if (old.exists() && !old.delete()) throw BackupException("Could not remove ${old.name}")
+                }
+            } catch (e: Exception) {
+                staged.forEach { (tmp, _) -> tmp.delete() }
+                if (e is BackupException) throw e
+                throw BackupException("Import failed: ${e.message}")
             }
-            // Do not delete old-only data if validation, encryption or staging fails.
-            obsolete.forEach { old ->
-                if (old.exists() && !old.delete()) throw BackupException("Could not remove ${old.name}")
+            if (manifest.appLanguageTag != null) applyAppLanguage(manifest.appLanguageTag)
+        } finally {
+            if (released) {
+                runCatching { reloadPrefs(prefsBefore + prefsFileNames()) }
+                // 文件已经换了（或换了一部分）：重开出错不算导入失败，也不盖掉换文件时的错
+                runCatching(afterImport)
             }
-        } catch (e: Exception) {
-            staged.forEach { (tmp, _) -> tmp.delete() }
-            if (e is BackupException) throw e
-            throw BackupException("Import failed: ${e.message}")
         }
-        if (manifest.appLanguageTag != null) applyAppLanguage(manifest.appLanguageTag)
+        // 盘上已是恢复回来的数据、进程里还是导入前那份：记下之后，界面只留「关闭 Mika」一个出口
+        onRestored(manifest)
         return manifest
+    }
+
+    /**
+     * 归档里有没有哪个条目会盖掉本机已有、内容不同的文件：偏好按值比（见 [BackupPrefs.wouldOverwrite]），
+     * 其余文件按备份里的明文比，本机加密的先用这台机器的密钥解开；解不开、读不出也算不同。
+     */
+    private fun overwritesLocal(
+        manifest: BackupManifest,
+        payloads: Map<String, ByteArray>,
+        targets: Map<String, File>,
+    ): Boolean = manifest.entries.any { info ->
+        val target = targets.getValue(info.path)
+        val incoming = payloads.getValue(info.path)
+        when {
+            !target.isFile -> false
+            info.path.startsWith("shared_prefs/") -> BackupPrefs.wouldOverwrite(
+                target,
+                incoming,
+                manifest.decryptedPrefs[info.path.removePrefix("shared_prefs/")].orEmpty().keys,
+            )
+            else -> runCatching {
+                val local = target.readBytes()
+                when {
+                    info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> decryptProviderKeys(local).first
+                    info.encrypted -> cipherFor(info.alias!!).decrypt(local)
+                    else -> local
+                }
+            }.getOrNull()?.contentEquals(incoming) != true
+        }
     }
 
     /** Files to include, as (ZIP path, file), in deterministic order. */
     private fun collectFiles(): List<Pair<String, File>> {
         if (!filesDir.isDirectory) return emptyList()
         return filesDir.walkTopDown()
-            .onEnter { dir -> dir == filesDir || dir.name !in excludedDirs }
+            .onEnter { dir -> dir == filesDir || !excluded(dir) }
             .filter { it.isFile && !it.name.endsWith(".tmp") }
             .map { file -> "files/${file.relativeTo(filesDir).invariantSeparatorsPath}" to file }
             .sortedBy { it.first }
@@ -411,7 +540,7 @@ class BackupEngine(
                     }
                     val bytes = ByteArrayOutputStream().also { out -> zip.copyTo(out) }.toByteArray()
                     total += bytes.size
-                    if (total > MAX_BACKUP_BYTES) throw BackupException("Backup is too large (over 128 MB)")
+                    if (total > MAX_BACKUP_BYTES) throw BackupTooLargeException(MAX_BACKUP_BYTES, name)
                     if (name == MANIFEST_PATH) manifestBytes = bytes else payloads += name to bytes
                     zip.closeEntry()
                 }
@@ -432,6 +561,10 @@ class BackupEngine(
             throw BackupException(
                 "This backup is format version ${manifest.formatVersion}, this build only understands version ${BackupManifest.CURRENT_FORMAT_VERSION}",
             )
+        }
+        // appVersionCode 为 0 表示调用方没给当前版本（测试里的引擎），不比
+        if (appVersionCode > 0 && manifest.appVersionCode > appVersionCode) {
+            throw BackupFromNewerAppException(manifest.appVersionCode, appVersionCode)
         }
         if (manifest.entries.any { it.path == MANIFEST_PATH }) {
             throw BackupException("Backup manifest lists manifest.json as data")
@@ -455,6 +588,9 @@ class BackupEngine(
                 "Backup file list does not match its manifest" +
                     (missing?.let { ": missing $it" } ?: extra?.let { ": unexpected $it" } ?: ""),
             )
+        }
+        payloads.forEach { (path, bytes) ->
+            if (path.startsWith("shared_prefs/")) BackupPrefs.validateXml(bytes)
         }
         return manifest to payloads
     }

@@ -25,7 +25,11 @@
     <string name="desk_need_takeover_foot">Once you’ve tapped through on the screen, I’ll carry on.</string>
     <string name="desk_need_stop">Stop this task</string>
     <string name="desk_tray_stop">Stop</string>
-    <string name="desk_tray_detail">See the full process ›</string>
     <string name="chat_menu_tasks">Tasks in this chat</string>
     <string name="desk_tasks_empty">No tasks have been handed off in this chat yet.</string>
+    <string name="desk_card_earlier">%1$d earlier steps</string>
+    <string name="desk_card_detail">See process ›</string>
+    <string name="desk_pill_many">%1$d in progress</string>
+    <string name="desk_pill_waiting">· %1$d need you</string>
+    <string name="desk_card_preparing">Getting ready</string>
 </resources>

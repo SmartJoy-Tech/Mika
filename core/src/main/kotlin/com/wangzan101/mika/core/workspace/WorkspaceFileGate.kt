@@ -23,7 +23,7 @@ class WorkspaceFileGate(private val sys: FdSys) {
     /** 读:普通文件、只有一个硬链接;[under] 给出时文件必须直接在 `<root>/<under>/` 里。 */
     fun openRead(root: File, rel: String, under: String? = null): GatedFile = open(root, rel, under, OpenHow.READ, createDirs = false)
 
-    /** 新建(已有同名的报 file_exists,从不覆盖);缺的目录逐段建。 */
+    /** 新建(已有同名的报 file_exists,从不覆盖);缺的目录(包括根目录本身)逐段建。 */
     fun createNew(root: File, rel: String, under: String? = null): GatedFile = open(root, rel, under, OpenHow.CREATE_NEW, createDirs = true)
 
     /** 写:没有就建;已有的核实后才截断([append] 时接着写),所以截断不到链进来的别的文件。 */
@@ -134,7 +134,7 @@ class WorkspaceFileGate(private val sys: FdSys) {
         val segs = segments(rel)
         if (segs.isEmpty()) throw notAFile()
         if (under != null && segs.dropLast(1) != segments(under)) throw outside()
-        val rootFd = openRoot(root)
+        val rootFd = openRoot(root, createDirs)
         val rootReal: String
         val dir: OpenFd
         try {
@@ -176,7 +176,7 @@ class WorkspaceFileGate(private val sys: FdSys) {
     }
 
     private fun <T> anchored(root: File, segs: List<String>, create: Boolean, block: (String, OpenFd) -> T): T {
-        val rootFd = openRoot(root)
+        val rootFd = openRoot(root, create)
         try {
             val rootReal = rootFd.realPath()
             val dir = walk(rootFd, segs, create)
@@ -191,7 +191,11 @@ class WorkspaceFileGate(private val sys: FdSys) {
         }
     }
 
-    private fun openRoot(root: File): OpenFd = try { sys.openRoot(root) } catch (e: FdSysException) { throw map(e, dirStep = true) }
+    /** 打开根目录;[create] 时根目录自己还不存在就先建(根目录是宿主给的路径,不在沙箱里)。 */
+    private fun openRoot(root: File, create: Boolean): OpenFd {
+        if (create) root.mkdirs()
+        return try { sys.openRoot(root) } catch (e: FdSysException) { throw map(e, dirStep = true) }
+    }
 
     private fun file(dir: OpenFd, name: String, how: OpenHow): OpenFd =
         try { sys.openFile(dir, name, how) } catch (e: FdSysException) { throw map(e, dirStep = false) }

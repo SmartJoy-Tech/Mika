@@ -27,6 +27,7 @@
     <string name="browser_downloads">ダウンロード</string>
     <string name="browser_download_started">%1$s をダウンロード中</string>
     <string name="browser_download_failed_start">このファイルはダウンロードできません</string>
+    <string name="browser_download_too_large">ファイルが大きすぎてダウンロードできません</string>
     <string name="browser_download_empty">ダウンロードはまだありません</string>
     <string name="browser_download_running">ダウンロード中…</string>
     <string name="browser_download_done">ダウンロード済み</string>
@@ -131,4 +132,10 @@
     <string name="browser_ask_web">ウェブ</string>
     <string name="browser_ask_app">アプリ</string>
     <string name="browser_ask_handling">ページはあなたが操作中です。終わったら「完了」をタップしてください。</string>
+    <string name="browser_app_link_ask_named">「%1$s」で開きますか？</string>
+    <string name="browser_app_link_ask_any">他のアプリで開きますか？</string>
+    <string name="browser_app_link_body">このページはアプリを開こうとしています。</string>
+    <string name="browser_app_link_store_body">このページが開こうとしているアプリはインストールされていません。アプリストアを開きますか？</string>
+    <string name="browser_app_link_open">開く</string>
+    <string name="browser_app_link_none">このリンクを開けるアプリがこのスマートフォンにありません。</string>
 </resources>

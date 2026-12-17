@@ -6,6 +6,7 @@ import com.wangzan101.mika.core.prompt.Feedback
 import com.wangzan101.mika.core.prompt.Prompts
 import com.wangzan101.mika.core.tool.ArgError
 import com.wangzan101.mika.core.tool.Args
+import com.wangzan101.mika.core.tool.Entry
 import com.wangzan101.mika.core.tool.Risk
 import com.wangzan101.mika.core.tool.ToolContext
 import com.wangzan101.mika.core.tool.ToolDef
@@ -314,6 +315,8 @@ internal object PhoneCommand : PhoneTool {
     override val verb = Verb.PhoneCommand
     override val risk = Risk.Write
     override val offScreen = true
+    /** 不靠屏幕也有用(查包、读设置):手机那一组收着时也要看得到,不然模型会拿沙箱的 run_command 去试 */
+    override val entry = Entry.Opens
     override val label = "系统命令"
     override val def = ToolDef("phone_system_command", Prompts.tool("phone_system_command"), mapOf(
         "command" to str("Android shell command. MIKA_DISPLAY_ID is the current task's virtual display ID."),

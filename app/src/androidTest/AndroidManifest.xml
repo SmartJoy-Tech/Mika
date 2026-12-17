@@ -17,6 +17,8 @@
              所以用 Java 写;类名必须和源文件里的一致(ManifestProvidersTest 会查) -->
         <activity android:name="com.wangzan101.mika.cap.phone.a11y.SecureTestActivity" android:exported="true" />
         <activity android:name="com.wangzan101.mika.cap.phone.a11y.PlainTestActivity" android:exported="true" />
+        <!-- 只能长按的列表行:读屏给编号、元素表里也留一行 -->
+        <activity android:name="com.wangzan101.mika.cap.phone.a11y.LongClickableRowActivity" android:exported="true" />
         <activity android:name="com.wangzan101.mika.cap.phone.a11y.GestureTapTestActivity" android:exported="true" />
         <activity android:name="com.wangzan101.mika.a11y.WebEditorTestActivity" android:exported="true" />
         <activity android:name="com.wangzan101.mika.cap.phone.a11y.FieldsTestActivity" android:exported="true" />

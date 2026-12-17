@@ -64,7 +64,7 @@
     <string name="call_mode_idle_dialog_title">Şu süreden sonra kapat</string>
     <string name="call_mode_idle_dialog_hint">1 ile 120 dakika arası</string>
     <string name="call_think_backups_badge">+%1$d yedek</string>
-    <string name="call_think_lead">Sesli aramalarda, yapay zeka aramalarında ve arama özetlerinde düşünen ve yanıt veren sohbet modelini seçin.</string>
+    <string name="call_think_lead">Sesli aramalarda ve yapay zeka aramalarında düşünen ve yanıt veren sohbet modelini seçin.</string>
     <string name="call_think_source_label">Model kaynağı</string>
     <string name="call_think_source_own">Kendi modeli</string>
     <string name="call_think_source_main">Ana modeli kullan</string>
@@ -91,6 +91,6 @@
     <string name="call_think_move_up">Yukarı taşı</string>
     <string name="call_think_move_down">Aşağı taşı</string>
     <string name="call_think_search_models">Sağlayıcı veya model ara</string>
-    <string name="call_think_no_providers">Henüz sağlayıcı yok. Ayarlar › Modeller\'den ekleyin.</string>
+    <string name="call_think_no_providers">Henüz sağlayıcı yok. Ayarlar › Model\'den ekleyin.</string>
     <string name="call_think_no_matching_models">Eşleşen model yok</string>
 </resources>

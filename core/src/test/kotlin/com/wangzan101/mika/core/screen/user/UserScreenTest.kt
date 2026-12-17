@@ -98,4 +98,17 @@ class UserScreenTest {
         val rich = (0 until 10).map { el("第 $it 行", 500, 50 + it * 80) }
         assertFalse(UserScreenText.needsOcr(ScreenSnapshot("u", "com.example.chat", rich, 1080, 2400)))
     }
+
+    // emoji 占两个单元:切点落在它中间时不留半个(模型读到的是问号),退一格
+    @Test fun theEarlierScreenGistIsNotCutInsideAnEmoji() {
+        val s = UserScreen("s1", at, "com.example.chat", "聊天", lines = listOf(ScreenLine("字".repeat(39) + "🎉生日快乐", 500, 200)))
+        assertEquals("字".repeat(39) + "…", UserScreenPrompt.gist(s))
+    }
+
+    @Test fun aLongLineIsNotCutInsideAnEmoji() {
+        val snap = ScreenSnapshot("u", "com.example.chat", listOf(el("字".repeat(199) + "🎉后面还有", 500, 300)), 1080, 2400)
+        val ocr = listOf(VisibleTextLine("词".repeat(199) + "😂后面还有", listOf(100, 600, 900, 640)))
+        val (lines, _) = UserScreenText.lines(snap, ocr)
+        assertEquals(listOf("字".repeat(199) + "…", "词".repeat(199) + "…"), lines.map { it.text })
+    }
 }

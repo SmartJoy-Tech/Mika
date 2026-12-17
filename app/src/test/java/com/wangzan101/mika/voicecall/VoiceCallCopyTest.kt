@@ -1,6 +1,5 @@
 package com.wangzan101.mika.voicecall
 
-import com.wangzan101.mika.core.frontdesk.DESK_RESULT_MAX_CHARS
 import com.wangzan101.mika.core.frontdesk.DeskEvent
 import com.wangzan101.mika.core.frontdesk.DeskReport
 import com.wangzan101.mika.i18n.ChineseTexts
@@ -55,8 +54,9 @@ class VoiceCallCopyTest {
     fun `前台汇报说成一句话,正文截到上限`() {
         assertEquals("订日料那件，办好了：七点两位", deskReportSpeech(DeskReport(DeskEvent.Succeeded("t1", "七点两位"), "订日料")))
         assertEquals("订日料那件，在问你：几点？", deskReportSpeech(DeskReport(DeskEvent.NeedsAnswer("t1", "几点？", null), "订日料")))
-        val long = deskReportSpeech(DeskReport(DeskEvent.Succeeded("t1", "字".repeat(DESK_RESULT_MAX_CHARS)), "订日料"))
-        assertTrue(long.length <= "订日料那件，".length + DESK_RESULT_MAX_CHARS)
+        // 只有通话里按协议帧截(1800 字);聊天和前台都不截
+        val long = deskReportSpeech(DeskReport(DeskEvent.Succeeded("t1", "字".repeat(5_000)), "订日料"))
+        assertTrue(long.length <= "订日料那件，".length + 1_800)
     }
 
     @Test

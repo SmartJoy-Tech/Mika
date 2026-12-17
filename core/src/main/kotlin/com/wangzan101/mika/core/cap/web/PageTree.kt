@@ -3,6 +3,7 @@ package com.wangzan101.mika.core.cap.web
 import com.wangzan101.mika.core.net.str
 import com.wangzan101.mika.core.screen.uistate.ScreenSnapshot
 import com.wangzan101.mika.core.screen.uistate.UiElement
+import com.wangzan101.mika.core.screen.uistate.UiStates
 import com.wangzan101.mika.core.screen.uistate.normalize
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -19,7 +20,8 @@ import com.wangzan101.mika.core.screen.uistate.WebInfo
  * 页面脚本输出 → ScreenSnapshot。输入形如
  * `{"els":[{"r":"button","n":"搜索","x":120,"y":40,"w":80,"h":32,"id":"go","c":1,"e":0,"s":0}],"vw":412,"vh":915,"dpr":2.625,"trunc":false,"mut":17}`,
  * 坐标为 CSS 像素。center 换成 WebView 像素(优先按 viewportW / vw 换算,其次 dpr),夹在视口内;bounds 按视口归一到 0–999,和手机同一坐标系。
- * 另有可选标记:`ph`=name 是输入框的提示语(placeholder)而不是已填内容,`f`=有输入焦点;文件选择控件的 `r` 为 "file"。
+ * 另有可选标记:`ph`=name 是输入框的提示语(placeholder)而不是已填内容,`f`=有输入焦点;文件选择控件的 `r` 为 "file";
+ * `st`=空格分开的状态([UiStates] 里的名字,别的丢掉),`u`=链接目标。
  * ref 按数组位置编号:坏掉的条目也占一个号,和页面脚本里的编号表对得上。
  * 坏输入给空列表,不抛异常:读屏失败不该让整个回合崩掉。
  */
@@ -65,6 +67,8 @@ object PageTree {
             placeholder = o.str("ph")?.takeIf { it.isNotBlank() },
             searchField = o.flag("sr"),
             keyShortcuts = o.str("k")?.split(' ')?.filter(String::isNotBlank)?.take(MAX_SHORTCUTS).orEmpty(),
+            states = o.str("st")?.split(' ')?.filter { it in UiStates.ALL }?.toSet().orEmpty(),
+            href = o.str("u")?.takeIf { it.isNotBlank() },
         )
     }
 

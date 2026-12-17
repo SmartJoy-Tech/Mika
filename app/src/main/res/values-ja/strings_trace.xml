@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="trace_switch">詳細なトレースを記録</string>
-    <string name="trace_switch_detail">新しい実行に適用されます。リクエストのテキストに個人情報が含まれることがあります。オフにすると、すぐに記録を停止します。</string>
+    <string name="trace_switch_detail">リクエスト本文を含み、個人情報があり得ます</string>
     <string name="trace_storage_limit">トレースの保存上限</string>
-    <string name="trace_storage_hint">容量が必要になると、完了した古いトレースから削除されます。</string>
+    <string name="trace_storage_hint">満杯になると古いものから削除</string>
     <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">詳細なトレース</string>
     <string name="trace_partial">一部の記録</string>

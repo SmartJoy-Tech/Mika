@@ -17,13 +17,12 @@
     <string name="chat_example_replace_action">Replace draft</string>
     <string name="recommendations_title">Saved tasks</string>
     <string name="recommendations_drag">Drag to reorder</string>
-    <string name="recommendations_drag_hint">Drag the handle to change the order.</string>
+    <string name="recommendations_drag_hint">Drag the handle on the right to reorder; tap the minus on the left to delete.</string>
     <string name="recommendations_move_up">Move up</string>
     <string name="recommendations_move_down">Move down</string>
     <string name="recommendations_add">Add task</string>
     <string name="recommendations_edit">Edit task</string>
     <string name="recommendations_empty">No saved tasks</string>
-    <string name="recommendations_empty_sub">Added tasks appear on a new chat</string>
     <string name="recommendations_title_label">Title</string>
     <string name="recommendations_prompt_label">Prompt</string>
     <string name="recommendations_delete">Delete</string>
@@ -37,7 +36,7 @@
     <string name="recommendations_unreadable">Saved saved tasks could not be read, so they cannot be changed yet.</string>
     <string name="recommendations_reset">Clear and start over</string>
     <string name="recommendations_reset_body">The unreadable file will be replaced with an empty list.</string>
-    <string name="recommendations_footer">On a new chat, tap a task to put its prompt in the input. It is not sent automatically.</string>
+    <string name="recommendations_footer">Tap a task to start a new chat with it in the input; you send it when ready. To change, delete or reorder, tap Edit.</string>
     <string name="share_draft_replace_body">This shared content will replace your current draft.</string>
     <string name="chat_working_on">Working in %1$s</string>
     <string name="chat_working">Working</string>
@@ -46,11 +45,6 @@
     <string name="chat_waiting_for_you">Waiting for you</string>
     <string name="chat_paused">Paused</string>
     <string name="chat_queued">Queued</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="one">%1$d earlier step</item>
-        <item quantity="other">%1$d earlier steps</item>
-    </plurals>
-    <string name="chat_background_note">Running in the background — keep using your phone. Tap the small view to enlarge it.</string>
     <string name="chat_placeholder_busy">Add or change details…</string>
     <string name="chat_placeholder_answer">Answer Mika’s question</string>
     <string name="chat_placeholder_more">Say something more…</string>
@@ -58,21 +52,13 @@
     <string name="chat_missing">Missing: %1$s</string>
     <string name="chat_go_settings">Open Settings</string>
     <string name="chat_menu">Menu</string>
-    <string name="drawer_personal">Personal Assistant</string>
+    <string name="personal_history_title">Personal Assistant</string>
     <string name="chat_new">New chat</string>
-    <string name="chat_expand_steps">Show steps</string>
     <string name="chat_view_process">See how it went</string>
     <string name="chat_unlock_body">Your phone is locked. Mika will continue once you unlock it.</string>
-    <string name="chat_input_body">%1$s\nTap an option or type below. %2$s</string>
     <string name="chat_refuse">Refuse</string>
     <string name="chat_allow_once">Allow this once</string>
     <string name="chat_continue">Continue</string>
-    <string name="chat_not_done">Not finished</string>
-    <string name="chat_stopped">Stopped.</string>
-    <string name="chat_resume_checkpoint">Resume from checkpoint</string>
-    <string name="chat_restart_task">Start over</string>
-    <string name="chat_resume_request">Continue from the checkpoint: %1$s</string>
-    <string name="chat_restart_request">Restart from the beginning: %1$s</string>
     <string name="chat_open">Open</string>
     <string name="chat_stop">Stop</string>
     <string name="chat_send">Send</string>
@@ -83,8 +69,14 @@
     <string name="drawer_phone_not_ready">Phone control isn’t ready</string>
     <string name="all_ready">All set</string>
     <string name="drawer_plans">Scheduled tasks</string>
-    <string name="memory_and_skills">Memory &amp; skills</string>
     <string name="drawer_browser">Browser</string>
+    <string name="drawer_all_features">More</string>
+    <string name="drawer_nav_pinned_hint">Show in sidebar</string>
+    <string name="drawer_nav_more_hint">Kept in More</string>
+    <string name="drawer_nav_move_up">Move up</string>
+    <string name="drawer_nav_move_down">Move down</string>
+    <string name="drawer_nav_pin">Show in sidebar</string>
+    <string name="drawer_nav_unpin">Remove from sidebar</string>
     <string name="drawer_recent">Recent</string>
     <string name="drawer_delete_title">Delete this chat?</string>
     <string name="drawer_delete_body">“%1$s” and the files in it will be deleted.</string>
@@ -92,6 +84,10 @@
     <plurals name="drawer_delete_schedules">
         <item quantity="one">%1$d scheduled task in this chat will be kept.</item>
         <item quantity="other">%1$d scheduled tasks in this chat will be kept.</item>
+    </plurals>
+    <plurals name="drawer_delete_children">
+        <item quantity="one">%1$d chat it opened to work on tasks will be kept and will show up in the sidebar.</item>
+        <item quantity="other">%1$d chats it opened to work on tasks will be kept and will show up in the sidebar.</item>
     </plurals>
     <string name="drawer_select">Select</string>
     <string name="drawer_selected_count">%1$d selected</string>
@@ -109,6 +105,10 @@
     <plurals name="drawer_delete_many_schedules">
         <item quantity="one">%1$d scheduled task in them will be kept.</item>
         <item quantity="other">%1$d scheduled tasks in them will be kept.</item>
+    </plurals>
+    <plurals name="drawer_delete_many_children">
+        <item quantity="one">%1$d chat they opened to work on tasks will be kept and will show up in the sidebar.</item>
+        <item quantity="other">%1$d chats they opened to work on tasks will be kept and will show up in the sidebar.</item>
     </plurals>
     <plurals name="drawer_delete_progress">
         <item quantity="one">Deleting %1$d chat…</item>
@@ -171,10 +171,6 @@
     <string name="step_declined_not_requested">Not written: this message did not ask Mika to remember</string>
     <string name="step_number">Step %1$d</string>
     <string name="source_label">Source</string>
-    <plurals name="screenshots">
-        <item quantity="one">%1$d screenshot</item>
-        <item quantity="other">%1$d screenshots</item>
-    </plurals>
     <string name="attach_add">Add attachment</string>
     <string name="attach_blocked_running">Can’t add attachments while a task is running — switch to queue mode to attach first</string>
     <string name="attach_camera">Camera</string>
@@ -191,6 +187,7 @@
     <string name="attach_grant_hint">You can also tap “Photos” above to use the system photo picker</string>
     <string name="attach_full">Up to %1$d attachments at a time</string>
     <string name="attach_no_camera">No camera app available</string>
+    <string name="attach_camera_denied">Camera access was denied, so Mika can’t take a photo</string>
     <string name="attach_gone">This attachment is no longer there</string>
     <string name="attach_importing">Adding attachments…</string>
     <string name="attach_remove">Remove %1$s</string>
@@ -255,7 +252,6 @@
     <string name="chat_usage_view_details">View token usage</string>
     <string name="chat_task_cost_estimate">Est. %1$s</string>
     <string name="chat_task_cost_partial">%1$s (partial)</string>
-    <string name="chat_task_cost_unavailable">Cost unavailable</string>
     <string name="follow_up_steer">Steer</string>
     <string name="follow_up_queue">Queue</string>
     <string name="follow_up_queue_hint">Starts after the current task finishes</string>
@@ -283,9 +279,9 @@
     <string name="chat_example_schedule_title">Set a daily reminder</string>
     <string name="chat_example_pdf">Summarize the PDF you send into a short digest.</string>
     <string name="chat_example_schedule">Every morning at 8, remind me to check the weather.</string>
-    <string name="chat_empty_value">Say it once, and I\'ll handle it on your phone</string>
     <string name="saved_task_save">Save as task</string>
-    <string name="task_field_add">Add a fill-in field</string>
+    <string name="task_field_add">Blank to fill each time</string>
+    <string name="task_field_hint">For example "city": each time you use this task, you are asked what to fill in first.</string>
     <string name="task_field_name">Field name</string>
     <string name="task_field_name_invalid">Use 1–40 characters, without braces or line breaks.</string>
     <string name="task_field_insert">Insert</string>
@@ -299,9 +295,6 @@
     <string name="plus_skills_empty">No personal skills yet. Skills Mika learns from finished tasks appear here.</string>
     <string name="plus_clipboard_empty">Nothing to paste from the clipboard</string>
     <string name="plus_skill_directive">Use the “%1$s” skill: </string>
-    <string name="plus_reuse">Saved</string>
-    <string name="plus_reuse_hint">Phrases · lists · flows</string>
-    <string name="plus_reuse_phrases">Saved phrases</string>
     <string name="drawer_calls">AI calls</string>
     <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
     <string name="chat_idea_maps">Navigate to the nearest coffee shop</string>
@@ -314,12 +307,27 @@
     <string name="chat_idea_screenshot">Find my most recent screenshot</string>
     <string name="chat_idea_meeting">Add a meeting tomorrow at 3 pm</string>
     <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">Support the open-source Mika project</string>
-    <string name="chat_example_follow_blurb">Follow the author and join the chat</string>
-    <string name="chat_example_group_summary_blurb">Catch up on today\'s unread in one line</string>
     <string name="chat_example_share_title">Share Mika with a friend</string>
-    <string name="chat_example_share_blurb">Tell a friend who could use it</string>
     <string name="chat_example_share">Share the Mika project link https://github.com/wangzan101/mika with a friend, and tell them it can operate the phone for them.</string>
     <string name="chat_video">Video</string>
     <string name="chat_video_play">Play</string>
+    <string name="chat_editing_message">Editing message</string>
+    <string name="chat_edit_cancel">Cancel editing</string>
+    <string name="chat_edit_save_title">Save edited message</string>
+    <string name="chat_edit_resend_warning_later">Resending will remove this reply and all later messages in the conversation.</string>
+    <string name="chat_edit_resend_warning_reply">Resending will replace the current reply.</string>
+    <string name="chat_edit_save_and_resend">Save &amp; resend</string>
+    <string name="chat_edit_save_only">Save only</string>
+    <string name="chat_edited_badge">Edited</string>
+    <string name="chat_edited_resend">Resend</string>
+    <string name="chat_resend_edited_title">Resend edited message</string>
+    <string name="chat_hide_edits">Hide edits</string>
+    <string name="recommendations_edit_list">Edit</string>
+    <string name="drawer_nav_drag_hint">Long-press to reorder</string>
+    <string name="drawer_update">Update</string>
+    <string name="plus_no_attach">This phone can\'t send photos or files: the runtime Mika uses for files only supports 64-bit ARM phones.</string>
+    <string name="chat_source_mcp">From a computer</string>
+    <string name="chat_source_via">via %1$s</string>
+    <string name="chat_source_channel">From a channel</string>
+    <string name="chat_source_trigger">Scheduled task</string>
 </resources>

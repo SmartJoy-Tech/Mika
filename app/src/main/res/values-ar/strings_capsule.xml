@@ -28,7 +28,6 @@
     <string name="capsule_stopped">متوقفة</string>
     <string name="capsule_stop">إيقاف هذه المهمة</string>
     <string name="capsule_expand">توسيع هذه المهمة</string>
-    <string name="capsule_talk">التحدث إلى Mika</string>
     <string name="capsule_swap_side">النقل إلى الجانب الآخر</string>
     <string name="capsule_desc_needs">%1$s، انقر للمعالجة</string>
     <string name="capsule_desc_running">تعمل Mika: %1$s، انقر للتفاصيل</string>
@@ -58,4 +57,22 @@
     <string name="and_more">" والمزيد"</string>
     <string name="capsule_hide">إيقاف الكبسولة العائمة</string>
     <string name="capsule_hidden_hint">تم إيقاف الكبسولة العائمة. يمكنك إعادة تشغيلها من «%1$s › %2$s»</string>
+    <string name="capsule_hidden_hint_tile">تم إيقاف الكبسولة العائمة. يمكنك إعادة تشغيلها من «%1$s › %2$s» أو بالضغط على مربع «%3$s» في الإعدادات السريعة</string>
+    <string name="region_capture_action">التقاط منطقة</string>
+    <string name="region_capture_cancel">إلغاء</string>
+    <string name="region_capture_undo">تراجع</string>
+    <string name="region_capture_done">تم</string>
+    <string name="region_capture_redraw">إعادة</string>
+    <string name="region_capture_edit">تعديل</string>
+    <string name="region_capture_mosaic">تمويه</string>
+    <string name="region_capture_mark">علامة</string>
+    <string name="region_capture_box">مربع</string>
+    <string name="region_capture_circle">دائرة</string>
+    <string name="region_capture_arrow">سهم</string>
+    <string name="region_capture_text">نص</string>
+    <string name="region_capture_text_hint">اكتب نصًا</string>
+    <string name="region_capture_frozen">الشاشة مجمّدة</string>
+    <string name="region_capture_rotated">دارت الشاشة، فأُلغي التقاط المنطقة</string>
+    <string name="capsule_look_group">الشكل</string>
+    <string name="capsule_assistant_group">استدعاء Mika بدون الكبسولة</string>
 </resources>

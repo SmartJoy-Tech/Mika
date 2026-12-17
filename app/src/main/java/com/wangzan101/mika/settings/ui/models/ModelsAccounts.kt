@@ -8,6 +8,9 @@ import androidx.compose.ui.platform.testTag
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.wangzan101.mika.ui.components.DetailNote
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.ListRow
@@ -25,7 +28,7 @@ internal fun ChatGptConnection(ui: ModelSetupUi, state: ListState?, actions: Pro
     val c = MikaTheme.colors
     val account = ui.chatGptAccount
     val signedIn = account?.signedIn == true
-    GroupCard {
+    GroupCard(note = if (signedIn) ModelsCopy.CHATGPT_PLAN_NOTE else null) {
         ListRow(null, ModelsCopy.STATUS, first = true) {
             when {
                 !signedIn -> RowValue(ModelsCopy.CHATGPT_SIGNED_OUT, ValueTone.Warn)
@@ -35,17 +38,16 @@ internal fun ChatGptConnection(ui: ModelSetupUi, state: ListState?, actions: Pro
             }
         }
         account?.email?.takeIf { it.isNotEmpty() }?.let { email -> ListRow(null, ModelsCopy.CHATGPT_ACCOUNT) { RowValue(email) } }
-        ListRow(null, ModelsCopy.CHATGPT_MANAGE_USAGE, titleColor = c.accent, onClick = actions.manageUsage) { RowChevron() }
+        ListRow(null, ModelsCopy.CHATGPT_MANAGE_USAGE, titleColor = c.ink, onClick = actions.manageUsage) { RowChevron() }
         if (signedIn) {
             ListRow(null, ModelsCopy.CHATGPT_SIGN_OUT, titleColor = c.bad, onClick = actions.signOut)
         } else {
             ListRow(
                 null, if (ui.chatGptSignIn == ListState.Running) ModelsCopy.CHATGPT_WAITING else ModelsCopy.CHATGPT_CONTINUE,
-                titleColor = c.accent, onClick = actions.signIn,
+                titleColor = c.ink, onClick = actions.signIn,
             )
         }
     }
-    FooterNote(if (signedIn) ModelsCopy.CHATGPT_PLAN_NOTE else ModelsCopy.CHATGPT_SIGNED_OUT_NOTE)
     if (ui.chatGptRevokeUnconfirmed) FooterNote(ModelsCopy.CHATGPT_REVOKE_UNCONFIRMED, color = c.warn)
     (ui.chatGptSignIn as? ListState.Failed)?.let { FooterNote(it.message, color = c.bad) }
 }
@@ -72,7 +74,7 @@ internal fun AccountConnection(ui: ModelSetupUi, p: Provider, state: ListState?,
             }
         }
     }
-    GroupCard {
+    GroupCard(note = ModelsCopy.accountNote(kind, signedIn)) {
         // 主模型已经在这家就不放这一行
         val isMain = ui.configFor(ModelRole.Main)?.providerId == p.id
         if (signedIn && !isMain && ui.options(p).isNotEmpty()) {
@@ -83,15 +85,16 @@ internal fun AccountConnection(ui: ModelSetupUi, p: Provider, state: ListState?,
                 first = true, onClick = { if (pick != ListState.Running) actions.useAsMain() },
             ) { RowChevron() }
         }
-        ListRow(null, ModelsCopy.accountManage(kind), titleColor = c.accent, first = !(signedIn && !isMain && ui.options(p).isNotEmpty()), onClick = actions.manageUsage) { RowChevron() }
+        ListRow(null, ModelsCopy.accountManage(kind), titleColor = c.ink, first = !(signedIn && !isMain && ui.options(p).isNotEmpty()), onClick = actions.manageUsage) { RowChevron() }
         if (signedIn) {
             ListRow(null, ModelsCopy.CHATGPT_SIGN_OUT, note = ModelsCopy.SIGN_OUT_NOTE, titleColor = c.bad, onClick = actions.signOut)
         } else {
-            ListRow(null, if (waiting) ModelsCopy.SIGN_IN_RUNNING else ModelsCopy.signInStart(kind), titleColor = c.accent, onClick = actions.signIn)
+            ListRow(null, if (waiting) ModelsCopy.SIGN_IN_RUNNING else ModelsCopy.signInStart(kind), titleColor = c.ink, onClick = actions.signIn)
         }
     }
-    FooterNote(ModelsCopy.accountNote(kind, signedIn))
     (ui.manualPick[p.id] as? ListState.Failed)?.let { FooterNote(it.message, Modifier.testTag("set-main-failed"), color = c.bad) }
-    if (signedIn && kind == SignInKind.Xai) FooterNote(ModelsCopy.XAI_403_NOTE, Modifier.testTag("account-403-note"), color = c.warn)
+    if (signedIn && kind == SignInKind.Xai) {
+        DetailNote(ModelsCopy.XAI_403_LINK, ModelsCopy.XAI_403_NOTE, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp).testTag("account-403-note"))
+    }
     failure?.let { FooterNote(it, color = c.bad) }
 }

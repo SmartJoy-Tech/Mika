@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.diag.MikaLog
 import android.app.Service.STOP_FOREGROUND_REMOVE
 
 import com.wangzan101.mika.i18n.tr
@@ -11,7 +12,7 @@ import android.util.Log
 import com.wangzan101.mika.R
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.memory.MemoryRuntime
-import com.wangzan101.mika.chat.SharedFile
+import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.Conversation
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.Turn
@@ -40,13 +41,14 @@ import com.wangzan101.mika.task.TaskService.Companion.answer
 internal fun TaskService.summarizeStop(run: TaskRun, runId: String, draft: String?, store: ConversationStore) {
     MemoryRuntime.of(this).scope.launch(store.meter(run.conversationId)) {
         try {
-            val text = runCatching { run.stopSummary(draft) }.onFailure { Log.w(TAG, "stop summary failed", it) }.getOrNull()
+            val text = runCatching { run.stopSummary(draft) }.onFailure { MikaLog.w(TAG, "stop summary failed", it) }.getOrNull()
             if (text != null) withContext(Dispatchers.IO) {
                 runCatching { store.updateTurn(run.conversationId, runId) { it.copy(outcome = text, outcomeSystemType = null) } }
-                    .onFailure { Log.w(TAG, "could not save stop summary", it) }
+                    .onFailure { MikaLog.w(TAG, "could not save stop summary", it) }
             }
         } finally {
             taskState._summarizing.update { it - runId }
+            taskState._closing.update { it - run.conversationId }
         }
     }
 }
@@ -54,11 +56,15 @@ internal fun TaskService.summarizeStop(run: TaskRun, runId: String, draft: Strin
 /** 失败通知仍只给短原因;对话里补上已确认的进度,下一次「继续」不会把它当成没做过。 */
 internal fun TaskService.summarizeFailure(run: TaskRun, runId: String, reason: String, store: ConversationStore) {
     MemoryRuntime.of(this).scope.launch {
-        val text = runCatching { run.checkpointSummary() }
-            .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "failure summary failed", it) }.getOrNull()
-        if (text != null) withContext(Dispatchers.IO) {
-            runCatching { store.updateTurn(run.conversationId, runId) { it.copy(outcome = reason + "\n" + text) } }
-                .onFailure { Log.w(TAG, "could not save failure summary", it) }
+        try {
+            val text = runCatching { run.checkpointSummary() }
+                .onFailure { if (it is CancellationException) throw it; MikaLog.w(TAG, "failure summary failed", it) }.getOrNull()
+            if (text != null) withContext(Dispatchers.IO) {
+                runCatching { store.updateTurn(run.conversationId, runId) { it.copy(outcome = reason + "\n" + text) } }
+                    .onFailure { MikaLog.w(TAG, "could not save failure summary", it) }
+            }
+        } finally {
+            taskState._closing.update { it - run.conversationId }
         }
     }
 }
@@ -90,12 +96,6 @@ internal fun TaskService.onRunEnded(run: TaskRun, store: ConversationStore) {
             }
             foreground = null
             taskState._busy.value = false
-            return
-        }
-        if (workflowStarts.get() > 0) {
-            foreground = null
-            taskState._busy.value = false
-            keepForeground()
             return
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -134,7 +134,7 @@ internal fun TaskService.onKeptPage(page: com.wangzan101.mika.cap.web.KeptPage?)
             return
         }
         nm.cancel(ID_KEPT)
-        if (!idle || taskState._busy.value || workflowStarts.get() > 0) return
+        if (!idle || taskState._busy.value) return
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(lastStartId)
     }
@@ -173,7 +173,7 @@ internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end:
     videos: List<com.wangzan101.mika.core.agent.GeneratedVideo> = emptyList(),
     steers: List<String> = emptyList(), groups: List<String> = emptyList(), interrupted: List<String> = emptyList(),
     finished: List<String> = emptyList()) {
-    val goal = run.triggerCondition ?: run.goal
+    val goal = run.shownGoal
     val turn = when (end) {
         // 没核对过的(聊天、回答里没有可核对的值)和核实过的一样记成 succeeded;核对过却没能核实的才记 unverified
         is TaskState.Succeeded -> if (end.doubtful) Turn(goal, end.answer, "unverified", end.note, unconfirmed = end.unconfirmed, verified = false)
@@ -182,8 +182,10 @@ internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end:
         TaskState.Cancelled -> Turn(goal, Conversation.CANCELLED_OUTCOME, "cancelled", outcomeSystemType = "task_cancelled")
         else -> return
     }.copy(runId = runId, remoteTaskId = run.mcpExternalId, steers = steers, groups = groups, interruptedReplies = interrupted, finishedReplies = finished,
-        audios = audios, photos = photos, videos = videos)
+        audios = audios, photos = photos, videos = videos, miniapps = run.miniapps.value)
         // 这一轮留下了一页:记下站点(已经关了的连同原因),对话页那一轮下面据此显示
         .let { t -> keeper.recordFor(runId)?.let { (host, closed) -> t.copy(keptPage = host, keptPageClosed = closed) } ?: t }
-    runCatching { store.append(run.conversationId, turn, files) }.onFailure { Log.w(TAG, "could not save conversation turn", it) }
+    // 带上创建时的对话代次:对话在收尾前被删了的话,这一轮写不回去(不会把已删的对话写回来)
+    runCatching { store.append(run.conversationId, turn, files, runEpoch = run.conversationEpoch) }
+        .onFailure { MikaLog.w(TAG, "could not save conversation turn", it) }
 }

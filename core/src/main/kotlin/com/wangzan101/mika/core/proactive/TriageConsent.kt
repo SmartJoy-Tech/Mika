@@ -16,24 +16,19 @@ enum class ProactiveCall(val long: Boolean) {
 /** 建好的模型和它用的服务商、模型:两样出自同一次读配置,发请求前就对着这个 [target] 查同意。 */
 class TargetedModel(val target: TriageTarget, val model: ChatModel)
 
-/** 用户同意把通知文字发给哪一家的哪个模型。只记服务商 id 和模型名,不含任何通知内容。 */
+/**
+ * 这一次发给哪一家的哪个模型:读取通知开着时就是模型页里选好的那个(不另外问)。请求发出时记下,回来时对一下,
+ * 中途换了模型或关了开关,这次的结果不用。
+ */
 data class TriageConsent(val providerId: String, val model: String) {
-    /** 实际要用的 [target] 是不是同意过的那个;没有模型时不算。 */
-    fun covers(target: TriageTarget?): Boolean = target != null && target.providerId == providerId && target.model == model
+    /** 有模型可用就算数;没有模型时不算。 */
+    fun covers(target: TriageTarget?): Boolean = target != null
+
+    /** 记下的是不是正好这一家的这个模型(连不上时记下是谁连不上,换了就马上再试)。 */
+    fun isFor(target: TriageTarget?): Boolean = target != null && target.providerId == providerId && target.model == model
 
     companion object {
         fun of(target: TriageTarget) = TriageConsent(target.providerId, target.model)
-
-        /**
-         * 总开关一动,同意跟着怎么变。关掉(或这个版本上用不了)就清掉:再打开要重新确认,不沿用上一次的。
-         * 打开时用户在确认框里点了同意的([confirmed] 是确认框里写着的那一家、那个模型)记下它;
-         * 打开时没有可确认的(还没配模型)保持 [current]——之后配好了,在页面上确认。
-         */
-        fun afterSwitch(on: Boolean, confirmed: TriageTarget?, current: TriageConsent?): TriageConsent? = when {
-            !on -> null
-            confirmed != null -> of(confirmed)
-            else -> current
-        }
     }
 }
 
@@ -42,7 +37,7 @@ enum class TriageGate {
     Off,
     /** 开着,但没配模型。 */
     NoModel,
-    /** 开着,但实际要用的服务商或模型和同意过的不一样:停下,等用户重新确认。 */
+    /** 开着,但还没同意过(没配模型时打开的,配好之后在页面上确认)。 */
     NeedsConsent,
     Ready;
 

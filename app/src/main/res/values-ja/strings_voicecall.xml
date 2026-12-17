@@ -62,11 +62,11 @@
     <string name="voicecall_log_end_idle">通話終了 · %1$s · 無言が続いたため</string>
     <string name="voicecall_log_silent">音声通話 · %1$s · 発言なし</string>
     <string name="voicecall_log_live">通話中</string>
-    <string name="voicecall_records">通話履歴</string>
+    <string name="voicecall_records">音声チャットの履歴</string>
     <string name="voicecall_records_hint">タップするとチャットのその部分を表示します</string>
-    <string name="voicecall_records_empty">この会話の通話履歴はまだありません</string>
+    <string name="voicecall_records_empty">この会話の音声チャットはまだありません</string>
     <string name="voicecall_records_silent">発言なし</string>
-    <string name="voicecall_settings">通話設定</string>
+    <string name="voicecall_settings">音声チャットの設定</string>
     <string name="voicecall_bar">通話中 · 通話に戻る</string>
     <string name="voicecall_last_call">前回の通話 · %1$s</string>
 </resources>

@@ -206,8 +206,14 @@ class ToolDispatcherSandboxTest {
         val m = found["matches"]!!.jsonArray.single().jsonObject
         assertEquals("/workspace/out/notes.txt", m.s("file")); assertEquals("2", m.s("line"))
         val shared = d.execute(call("share_file", buildJsonObject { put("path", "out/notes.txt"); put("name", "笔记.txt") })).content
-        assertEquals("Download/Mika/笔记.txt", shared.s("savedAs"))
+        // 默认放进对话(回显示的名字),不进「下载」
+        assertEquals("笔记.txt", shared.s("shown"))
+        assertEquals(null, shared["savedAs"])
         assertEquals(File(ws, "out/notes.txt").canonicalFile, sb.shared.single().first.canonicalFile)
+        // 用户要存到手机时才存进「下载/Mika」
+        val saved = d.execute(call("share_file", buildJsonObject { put("path", "out/notes.txt"); put("download", true) })).content
+        assertEquals("Download/Mika/notes.txt", saved.s("savedAs"))
+        assertEquals(listOf(false, true), sb.downloaded)
     }
 
     @Test fun truncatedOutputSavedAndPathReturned() = runTest {
@@ -236,11 +242,30 @@ class ToolDispatcherSandboxTest {
         sb.used = 5L shl 30
         val w = dispatcher().execute(call("write_file", buildJsonObject { put("path", "a.txt"); put("content", "x") })).content
         assertEquals("storage_low", w.s("error"))
+        assertTrue(w.s("message").contains("4 GB"))
         assertFalse(File(ws, "a.txt").exists())
         sb.used = 3L shl 30
         val hinted = dispatcher().execute(call("run_command", buildJsonObject { put("command", "ls") })).content
         assertEquals("true", hinted.s("ok"))
         assertTrue(hinted.s("hint").contains("2 GB"))
+    }
+
+    /** 设成更大的工作区档位后,原来 4 GB 的写拒绝和 2 GB 提醒都跟着放宽。 */
+    @Test fun workspaceLimitsFollowTheConfiguredTier() = runTest {
+        sb.workspaceMax = 32L shl 30
+        sb.used = 5L shl 30
+        val w = dispatcher().execute(call("write_file", buildJsonObject { put("path", "a.txt"); put("content", "x") })).content
+        assertEquals("true", w.s("ok"))
+        sb.used = 17L shl 30
+        val hinted = dispatcher().execute(call("run_command", buildJsonObject { put("command", "ls") })).content
+        assertEquals("true", hinted.s("ok"))
+        assertTrue(hinted.s("hint").contains("16 GB"))
+        assertTrue(hinted.s("hint").contains("32 GB"))
+        sb.used = 33L shl 30
+        val refused = dispatcher().execute(call("write_file", buildJsonObject { put("path", "b.txt"); put("content", "x") })).content
+        assertEquals("storage_low", refused.s("error"))
+        assertTrue(refused.s("message").contains("32 GB"))
+        assertFalse(File(ws, "b.txt").exists())
     }
 
     @Test fun binaryReadIsNotText() = runTest {
@@ -356,10 +381,10 @@ class ToolDispatcherSandboxTest {
         val d = dispatcher()
         val apk = d.execute(call("share_file", buildJsonObject { put("path", "app.apk") })).content
         assertEquals(apk.toString(), "true", apk.s("ok"))
-        assertEquals("Download/Mika/app.apk", apk.s("savedAs"))
+        assertEquals("app.apk", apk.s("shown"))
         val renamed = d.execute(call("share_file", buildJsonObject { put("path", "notes.txt"); put("name", "x.APKS") })).content
         assertEquals(renamed.toString(), "true", renamed.s("ok"))
-        assertEquals("Download/Mika/x.APKS", renamed.s("savedAs"))
+        assertEquals("x.APKS", renamed.s("shown"))
         assertEquals(
             listOf(File(ws, "app.apk").canonicalFile, File(ws, "notes.txt").canonicalFile),
             sb.shared.map { it.first.canonicalFile },
@@ -391,7 +416,7 @@ class ToolDispatcherSandboxTest {
         // 写进去又读回来的是助手自己写的字:只记写入的路径,读回的内容不进证据
         assertTrue(e.read(ObsKind.Output).any { "/workspace/out/r.txt" in it })
         assertFalse(e.read(ObsKind.Output).toString(), e.read(ObsKind.Output).any { "报告正文" in it })
-        assertTrue(e.read(ObsKind.Output).any { "Download/Mika/r.txt" in it })
+        assertTrue(e.read(ObsKind.Output).toString(), e.read(ObsKind.Output).any { "share_file 已交给用户:r.txt" in it })
         assertTrue(e.actions.toString(), e.actions.any { it.contains("run_command(wc -l data.csv)") })
         assertTrue(e.actions.any { it.contains("share_file(out/r.txt)") })
         assertFalse(e.nothingRead)

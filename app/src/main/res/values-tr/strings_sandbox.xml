@@ -17,8 +17,7 @@
     <string name="sandbox_incomplete">Ortam dosyaları eksik; Ayarlar → Gelişmiş\'te sıfırlayabilirsiniz</string>
     <string name="sandbox_not_finished">Kurulum bitmedi; yeniden deneyebilirsiniz</string>
     <string name="sandbox_network">Betiklerin çevrimiçi olmasına izin ver</string>
-    <string name="sandbox_network_sub">Varsayılan olarak açık</string>
-    <string name="sandbox_network_explain">Varsayılan olarak Mika dosyalarla çalışır ve betikleri çevrimiçi çalıştırır. Bu açıkken betikler ağı kullanabilir (örneğin makalelere veya haritalara bakmak için) ve ayrıca sohbetteki dosyaları dışarı gönderebilir.</string>
+    <string name="sandbox_network_sub">Bilgi arayabilir, sohbet dosyalarını da dışarı gönderebilir</string>
     <string name="sandbox_isolation_unavailable">Bu cihaz betikleri çevrimdışı tutamıyor: Mika dosyalarla yalnızca \“Betiklerin çevrimiçi olmasına izin ver\” açıkken çalışabilir ve betik çalıştırabilir</string>
     <string name="sandbox_reset_title">Ortam sıfırlansın mı?</string>
     <string name="sandbox_reset_body">Mika\'nın dosyalar ve betikler için kullandığı ortamı, ayrıca her sohbette oluşturulan dosyaları (ekledikleriniz dahil) siler, sonra otomatik yeniden kurar. Sohbetler ve ayarlar etkilenmez.</string>

@@ -79,7 +79,7 @@ internal class HealthData(private val context: Context) {
         val cls = recordClass(type) ?: return failResult("bad_type", "type is one of steps, heart_rate, sleep, distance, calories, total_calories, weight, exercise.")
         val now = System.currentTimeMillis()
         val from = parseTime(args.s("from")) ?: java.time.LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val to = parseTime(args.s("to")) ?: now
+        val to = parseTimeEnd(args.s("to")) ?: now
         val records: List<Record> = readAll(hc, cls, from, to, args.limit(500))
         var total = 0.0
         val items = records.map { r -> buildJsonObject {

@@ -1,6 +1,7 @@
 package com.wangzan101.mika.task.ui
 
 import android.content.ClipData
+import com.wangzan101.mika.ui.components.MikaDialog
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -145,7 +145,7 @@ internal fun ReportExportMenu(runId: String, report: TaskReport?) {
             }
         }
     }
-    if (choosingShare) AlertDialog(
+    if (choosingShare) MikaDialog(
         onDismissRequest = { choosingShare = false },
         title = { Text(stringResource(R.string.report_share)) },
         text = {

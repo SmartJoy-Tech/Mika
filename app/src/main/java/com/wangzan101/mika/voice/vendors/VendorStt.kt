@@ -1,7 +1,7 @@
 package com.wangzan101.mika.voice.vendors
 
 import com.wangzan101.mika.core.model.ModelError
-import com.wangzan101.mika.voice.Pcm16
+import com.wangzan101.mika.core.model.Pcm16
 import com.wangzan101.mika.voice.Wav
 import com.wangzan101.mika.voice.vendors.VendorHttp.long
 import com.wangzan101.mika.voice.vendors.VendorHttp.path

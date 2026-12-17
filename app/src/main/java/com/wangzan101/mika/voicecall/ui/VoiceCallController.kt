@@ -1,10 +1,7 @@
 package com.wangzan101.mika.voicecall.ui
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.wangzan101.mika.ui.components.appDetailsIntent
 import com.wangzan101.mika.R
 import com.wangzan101.mika.calls.CallRealtimeSession
 import com.wangzan101.mika.calls.CallVoiceProfile
@@ -30,6 +28,7 @@ import com.wangzan101.mika.calls.VolcRealtimeConfig
 import com.wangzan101.mika.calls.VolcRealtimeCredentials
 import com.wangzan101.mika.calls.VolcRealtimeException
 import com.wangzan101.mika.core.agent.Turn as ChatTurn
+import com.wangzan101.mika.core.assembly.DeskToolIndex
 import com.wangzan101.mika.core.frontdesk.DeskPersona
 import com.wangzan101.mika.core.frontdesk.DeskPrompt
 import com.wangzan101.mika.core.frontdesk.DeskTaskPhase
@@ -159,9 +158,13 @@ class VoiceCallController(
     /** 入口(听筒按钮/胶囊菜单/直开 extra):活的通话只重新亮出,终态的换新一通。 */
     fun start() {
         val current = stage
-        if (current is VoiceCallStage.InCall && current.call.session.state.value !is VoiceCallState.Ended) {
-            showPage()
-            return
+        if (current is VoiceCallStage.InCall) {
+            if (current.call.session.state.value !is VoiceCallState.Ended) {
+                showPage()
+                return
+            }
+            // 终态的通话即将被新一通或门禁替换:先幂等释放它的音频路由
+            runCatching { current.call.audioRoute.end() }
         }
         if (standard()) {
             if (cascade.blocker(CallUse.InApp) != null) {
@@ -180,8 +183,8 @@ class VoiceCallController(
             stage = VoiceCallStage.Gate(VoiceCallGateStage.NeedCredentials)
             return
         }
-        // 应用内通话只用双向实时语音协议:别的协议进不去,也不静默失败,门禁页说明并引到配置
-        if (profile.protocol != CallVoiceProtocol.VOLC_DUPLEX) {
+        // 协议不支持应用内通话时不静默失败,门禁页说明并引到配置
+        if (!profile.protocol.supportsInAppCall) {
             stage = VoiceCallStage.Gate(VoiceCallGateStage.UnsupportedProtocol)
             return
         }
@@ -222,12 +225,15 @@ class VoiceCallController(
                 hidePage()
                 when (current.call.session.state.value) {
                     is VoiceCallState.Ended -> {
+                        // 终态通话被丢弃:释放音频路由(状态监听里可能已释放,end 幂等)
+                        runCatching { current.call.audioRoute.end() }
                         stage = null
                         cancelCallScope()
                     }
                     is VoiceCallState.Failed -> {
                         // 失败不重试直接收起:落终态收场后把页面一并拆掉(只 end 不收页,用户得再点一次)
                         current.call.session.end(EndReason.Hangup)
+                        runCatching { current.call.audioRoute.end() }
                         stage = null
                         cancelCallScope()
                     }
@@ -247,10 +253,18 @@ class VoiceCallController(
         if (run == null) deps.openConversation(taskId) else deps.openRun(run)
     }
 
-    /** 宿主要离开了:没终的通话挂断,转写在 close 里 NonCancellable 写完。 */
+    /**
+     * 宿主要离开了:没终的通话挂断并释放音频路由,转写在 close 里 NonCancellable 写完。
+     * 宿主销毁时 [VoiceCallHost] 里监听会话状态的 LaunchedEffect 已被取消,收不到 Ended,
+     * 音频路由只能在这里释放,否则热插拔回调与通信设备覆盖会一直留到进程结束。
+     */
     fun teardown() {
         val current = stage as? VoiceCallStage.InCall ?: return
-        if (current.call.session.state.value !is VoiceCallState.Ended) current.call.session.end(EndReason.Hangup)
+        // 每一步独立兜底:session.end 抛异常也不跳过路由释放与作用域/转写收尾
+        runCatching {
+            if (current.call.session.state.value !is VoiceCallState.Ended) current.call.session.end(EndReason.Hangup)
+        }
+        runCatching { current.call.audioRoute.end() }
         stage = null
         cancelCallScope()
         // 页面销毁后状态收集也随之没了:写回在这里兜底。先等会话收尾(最后一段转写先落进聚合),
@@ -266,10 +280,12 @@ class VoiceCallController(
     }
 
     private fun openCall() {
+        // 旧的一通要被新一通替换:先幂等释放它的音频路由(正常终态时状态监听已经释放过)
+        (stage as? VoiceCallStage.InCall)?.let { runCatching { it.call.audioRoute.end() } }
         cancelCallScope()
         val standard = standard()
         val profile = if (standard) null else activeProfile()
-        if (!standard && (profile == null || profile.protocol != CallVoiceProtocol.VOLC_DUPLEX)) {
+        if (!standard && (profile == null || !profile.protocol.supportsInAppCall)) {
             stage = VoiceCallStage.Gate(VoiceCallGateStage.UnsupportedProtocol)
             return
         }
@@ -303,7 +319,7 @@ class VoiceCallController(
                     return@connect try {
                         cascade.open(
                             CallUse.InApp,
-                            DeskPrompt.user(spoken = true, persona = deps.persona()),
+                            DeskPrompt.user(spoken = true, persona = deps.persona(), toolIndex = DeskToolIndex.text),
                             DeskTools.specs(DeskToolSet.User).map(LlmBrain::toolSpec),
                             language = null,
                             prior = deps.turns(conversation),
@@ -352,7 +368,7 @@ class VoiceCallController(
                     startedTask(result)?.let(transcript::onTask)
                     typedDeskResult(result).let {
                         transcript.onAssistant(it)
-                        feed.onAssistant(it, isFinal = true)
+                        feed.onAssistant(it)
                     }
                     session.onLocalReply()
                 }
@@ -362,7 +378,7 @@ class VoiceCallController(
                 if (isFinal) transcript.onUser(text)
             },
             onAssistantTranscript = { text, isFinal ->
-                feed.onAssistant(text, isFinal)
+                feed.onAssistant(text)
                 if (isFinal) transcript.onAssistant(text)
             },
             onAssistantDraft = feed::onAssistantDraft,
@@ -522,10 +538,7 @@ fun VoiceCallHost(
         gate.stage,
         onRequestPermission = { permission.launch(Manifest.permission.RECORD_AUDIO) },
         onOpenSettings = {
-            context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            context.startActivity(appDetailsIntent(context))
         },
         onGoConfigure = {
             controller.collapse()

@@ -3,9 +3,14 @@ package com.wangzan101.mika.settings
 import android.content.Context
 import android.content.SharedPreferences
 import com.wangzan101.mika.core.search.DeepSeekSearch
+import com.wangzan101.mika.core.search.DirectFetch
 import com.wangzan101.mika.core.search.ExaSearch
+import com.wangzan101.mika.core.search.FallbackFetch
 import com.wangzan101.mika.core.search.JinaSearch
+import com.wangzan101.mika.core.search.OllamaFetch
+import com.wangzan101.mika.core.search.OllamaSearch
 import com.wangzan101.mika.core.search.SearxngSearch
+import com.wangzan101.mika.core.search.WebFetch
 import com.wangzan101.mika.core.search.WebSearch
 import com.wangzan101.mika.core.search.WebSearchProvider
 import com.wangzan101.mika.core.search.YouSearch
@@ -107,7 +112,19 @@ class WebSearchSettings(
             WebSearchProvider.Exa -> ExaSearch(entry.apiKey)
             WebSearchProvider.DeepSeek -> DeepSeekSearch(entry.apiKey)
             WebSearchProvider.SearXNG -> SearxngSearch(checkNotNull(WebSearch.parseEndpoint(entry.endpoint)))
+            WebSearchProvider.Ollama -> OllamaSearch(entry.apiKey)
         }
+    }
+
+    /**
+     * web_fetch 用的读网页:一直能直接取;网页搜索开着且选的是 Ollama 时,先经 Ollama(同一个密钥)取,没取到再直接取。
+     * 每次任务重读设置。
+     */
+    fun fetch(): WebFetch {
+        val config = get()
+        val direct = DirectFetch()
+        if (!config.enabled || config.problem != null || config.provider != WebSearchProvider.Ollama) return direct
+        return FallbackFetch(OllamaFetch(config.current.apiKey), direct)
     }
 
     /** 升级前填的网址是不是 Exa、Jina 的官方接口。 */

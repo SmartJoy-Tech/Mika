@@ -83,7 +83,7 @@ class SandboxTaskDeviceTest {
         val end = awaitEnd()
         assertTrue("$end", end is TaskState.Succeeded && "55" in end.answer)
         // 任务卡片上显示过沙箱这一步
-        assertTrue(states.toString(), states.any { it is TaskState.Running && it.note.startsWith("正在处理文件:python3 sum.py") })
+        assertTrue(states.toString(), states.any { it is TaskState.Running && it.note.startsWith("正在处理文件：python3 sum.py") })
     }
 
     @Test fun scriptArgsWithSpacesReachScript() {

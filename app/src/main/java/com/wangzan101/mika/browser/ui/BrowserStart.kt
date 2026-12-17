@@ -141,7 +141,7 @@ fun BrowserStart(
             TopBar(tr(R.string.browser_edit_favorites), right = {
                 Text(
                     tr(R.string.done), Modifier.clip(MikaShapes.Pill).clickable(role = Role.Button) { editing = false }.padding(horizontal = 12.dp, vertical = 8.dp),
-                    style = MikaType.BodyStrong, color = c.accent,
+                    style = MikaType.BodyStrong, color = c.ink,
                 )
             })
         } else {
@@ -211,8 +211,8 @@ private fun BigSearchField(value: String, onChange: (String) -> Unit, onGo: () -
     val c = MikaTheme.colors
     var focused by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().height(52.dp).keepsKeyboard().cardSurface(c, MikaShapes.Pill)
-            .then(if (focused) Modifier.border(1.5.dp, c.accent, MikaShapes.Pill) else Modifier)
+        Modifier.fillMaxWidth().height(48.dp).keepsKeyboard().cardSurface(c, MikaShapes.Pill)
+            .then(if (focused) Modifier.border(1.5.dp, c.ink, MikaShapes.Pill) else Modifier)
             .padding(start = 18.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -350,7 +350,7 @@ private fun SectionHeader(title: String, action: String? = null, onAction: () ->
         if (action != null) {
             Text(
                 action, Modifier.clip(MikaShapes.Pill).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 6.dp, vertical = 2.dp),
-                style = MikaType.Label, color = c.accent,
+                style = MikaType.Label, color = c.ink,
             )
         }
     }

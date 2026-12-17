@@ -1,6 +1,8 @@
 package com.wangzan101.mika.core.screen.uistate
 
 import com.wangzan101.mika.core.assembly.toolDispatcher
+import com.wangzan101.mika.core.device.access.AppAccessPolicy
+import com.wangzan101.mika.core.device.access.AppAccessState
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.tool.FakeScreen
 import com.wangzan101.mika.core.tool.execute
@@ -137,6 +139,22 @@ class AppCopiesTest {
         assertFalse("user" in apps[2])
         // 另一份用户的条目也只写在 apps 里,不再额外复制一份 packages 数组。
         assertFalse("packages" in r.content)
+    }
+
+    @Test fun copyEntriesCarryTheAppAccessStateToo() = runTest {
+        // 权限按包名记:分身里的那份和本来那份一样标出已禁用、允许共享屏幕
+        val screen = object : ScreenPort by CopyScreen() {
+            override val appAccess = AppAccessPolicy {
+                AppAccessState(blocked = setOf("com.example.chat"), shareAllowed = setOf("com.example.chat"))
+            }
+        }
+        val apps = toolDispatcher(screen).executeRead(Part.ToolCall("a", "phone_list_apps", "{}"))
+            .content["apps"]!!.jsonArray.map { it.jsonObject }
+        val main = apps.single { it["package"]!!.jsonPrimitive.content == "com.example.chat" && "user" !in it }
+        val copy = apps.single { "user" in it }
+        assertEquals("true", main["blocked"]!!.jsonPrimitive.content)
+        assertEquals("true", copy["blocked"]!!.jsonPrimitive.content)
+        assertEquals("true", copy["screenShareAllowed"]!!.jsonPrimitive.content)
     }
 
     @Test fun singleCopyAppsListAndLaunchAsBefore() = runTest {

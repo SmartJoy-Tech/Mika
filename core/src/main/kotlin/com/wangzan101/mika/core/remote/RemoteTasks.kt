@@ -18,7 +18,7 @@ data class RemoteTask(
     val steers: List<RemoteSteer> = emptyList(),
     val runId: String? = null,
     val files: List<TaskFile> = emptyList(),
-    /** 访问令牌的不可逆摘要;只用于归属判断,从不出现在响应里。旧数据首次读取时归属给首个已授权客户端。 */
+    /** 归属:哪一个令牌位([RemoteOwnership.NETWORK] 或 [RemoteOwnership.USB]),不是令牌本身;从不出现在响应里。 */
     val owner: String? = null,
 )
 
@@ -32,11 +32,18 @@ sealed interface StartOutcome {
     data class Refused(val message: String) : StartOutcome
 }
 
-/** 访问令牌只以 SHA-256 摘要进入任务层;接口、日志和导出都不保存或暴露原令牌。 */
+/**
+ * 任务归属按「哪一个令牌位」认,不按令牌的值:局域网/私有组网和远程网关共用的那一个令牌是 [NETWORK],
+ * 经 USB 的回环令牌是 [USB]。换令牌只是撤销旧令牌的访问,不把这台手机已交给电脑的任务藏起来(换了以后 404),
+ * 两个令牌位各管各的任务。旧版按令牌摘要([of])记归属,各令牌位在启动时把当前令牌的摘要迁移过来。
+ */
 object RemoteOwnership {
     const val UNSCOPED = "unscoped"
-    /** USB 任务随本机连接方式保留，认证仍使用当前开机生成的令牌。 */
+    /** USB 令牌位:每次开机换新令牌,任务照样留着。 */
     const val USB = "usb"
+    /** 网络令牌位:局域网、私有组网与远程网关共用的访问令牌;换令牌任务照样留着。 */
+    const val NETWORK = "network"
+    /** 旧版的归属值(令牌的 SHA-256 摘要),只用于迁移。 */
     fun of(token: String): String = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }

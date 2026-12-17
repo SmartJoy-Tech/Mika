@@ -5,6 +5,8 @@ import com.wangzan101.mika.core.action.ActionExecutor
 import com.wangzan101.mika.core.action.ActionOutcome
 import com.wangzan101.mika.core.action.Origin
 import com.wangzan101.mika.core.model.Part
+import com.wangzan101.mika.core.run.ManualControl
+import com.wangzan101.mika.core.run.SKIPPED_FOR_NEW_MESSAGE
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.run.record.RunSink
@@ -38,6 +40,8 @@ sealed interface ReplayOutcome {
         override val done: Int, val expected: String, val seen: String, val executed: Boolean = false, val error: String? = null,
         /** 落在哪屏、从这屏能去哪（有屏图时给；交还文案用）。 */
         val screenMap: String? = null,
+        /** 这一步因为环境原因没执行或没能判断(用户正用着这个 App、别的任务占着、读不到屏、动作前的页面还在加载……):不说明路线本身对不上。 */
+        val blocked: Boolean = false,
     ) : ReplayOutcome
     /** 下一步是不可逆操作(或判不清),停在它之前交还模型走正常确认流程。 */
     data class StoppedForConfirmation(override val done: Int) : ReplayOutcome
@@ -66,28 +70,33 @@ class Replayer(
             emit(RunEvent.Replay(clock(), choice.route.id, i + 1, total, matched, Redactor.text(detail)))
 
         for ((i, step) in steps.withIndex()) {
-            fun diverged(why: String, seen: String, executed: Boolean = false, error: String? = null, screenMap: String? = null): ReplayOutcome {
+            fun diverged(why: String, seen: String, executed: Boolean = false, error: String? = null, screenMap: String? = null, blocked: Boolean = false): ReplayOutcome {
                 event(i, false, why)
-                return ReplayOutcome.Diverged(i, describe(step, choice.slots) + " ($why)", seen, executed, error, screenMap)
+                return ReplayOutcome.Diverged(i, describe(step, choice.slots) + " ($why)", seen, executed, error, screenMap, blocked)
             }
             val verb = tools.index[step.tool]?.takeIf { it.routable }?.verb ?: return diverged("not a replayable action", "")
             // 锁屏、被拿走时先等;等完再读屏,核对和执行都按等完之后的一屏(执行入口不再等第二次)
             try { gate() } catch (_: com.wangzan101.mika.core.safety.gate.ScreenRecoveryRequired) {
-                return diverged("screen changed during lock; read the current state before continuing", "")
+                return diverged("screen changed during lock; read the current state before continuing", "", blocked = true)
             } catch (e: TargetAppRestoreFailed) {
-                return diverged("could not restore the target app", e.message.orEmpty(), error = TargetAppRestoreFailed.CODE)
+                return diverged("could not restore the target app", e.message.orEmpty(), error = TargetAppRestoreFailed.CODE, blocked = true)
             }
-            val snap = read() ?: return diverged("the screen could not be read", "")
+            var snap = read() ?: return diverged("the screen could not be read", "", blocked = true)
+            // 读的时候页面还在变、核对又没对上:锚点、目标可能只是还没出来,等它稳定下来重读一次再核对
+            if (snap.changedDuringRead && !fits(snap, step, choice.slots)) {
+                tools.settle(SETTLE_MS)
+                snap = read() ?: return diverged("the screen could not be read", "", blocked = true)
+            }
             if (snap.protected) return diverged("the page is protected", PROTECTED_SEEN)
             val seen = summary(snap)
+            // 等过之后这一屏仍在变(动画、跑马灯、直播一类):核对不上说明不了路线对不上,按环境原因算(连续太多次也停用,见 RouteReplay)
+            val loading = snap.changedDuringRead
             step.before.packageName?.let { if (snap.packageName != it) return diverged("the foreground app is not $it", seen) }
-            val names = snap.elements.map { it.name.trim() }.toSet()
-            val need = minOf(2, step.before.texts.size)
-            if (step.before.texts.count { it in names } < need) return diverged("the page before the action does not match", seen)
+            if (!anchored(snap, step)) return diverged("the page before the action does not match", seen, blocked = loading)
 
             val args = build(step, choice.slots) ?: return diverged("the slots in the arguments cannot be filled", seen)
             val target = step.target?.let { sel ->
-                find(snap, sel, choice.slots) ?: return diverged("the target element is not unique or not found", seen)
+                find(snap, sel, choice.slots) ?: return diverged("the target element is not unique or not found", seen, blocked = loading)
             }
             if (verb == Verb.Tap && target == null) return diverged("the tap has no target to check", seen)
             // 链接只开参考资料里此刻还在的:资料改过,路线里记着的链接就不再放行
@@ -101,7 +110,7 @@ class Replayer(
             val out = when (val o = executor.run(Part.ToolCall(id, step.tool, call.toString()), Origin.Replay)) {
                 is ActionOutcome.Ran -> o
                 is ActionOutcome.Refused -> when (o.code) {
-                    "guard_stopped", "guard_warning" -> return diverged("the action guard raised a warning", seen)
+                    "guard_stopped" -> return diverged("the action guard stopped the task", seen)
                     "confirmation_required", "confirmation_mismatch" -> {
                         event(i, false, "irreversible action, handed back to the model for confirmation")
                         return ReplayOutcome.StoppedForConfirmation(i)
@@ -114,9 +123,12 @@ class Replayer(
                         "this run cannot get approval for a payment step", seen,
                         error = "approval_unavailable",
                     )
-                    else -> error("unexpected refusal ${o.code}")
+                    // 用户中途接管、动了屏幕:这一步没做,说明不了路线对不对
+                    ManualControl.CHANGED -> return diverged("the user took over the screen", seen, error = o.code, blocked = true)
+                    // 应用访问设置不让动这个 App(或认不出前台)、以及别的拒绝:这一步没做,把错误码交还模型
+                    else -> return diverged("the action was refused", seen, error = o.code)
                 }
-                is ActionOutcome.Cancelled -> return diverged("cancelled", seen)
+                is ActionOutcome.Cancelled -> return diverged("cancelled", seen, blocked = true)
             }
             val exec = out.exec
             // 动作后只读一屏:路线锚点和「有没有出现预期文字」都用它
@@ -125,7 +137,10 @@ class Replayer(
             val now = fresh?.let { if (it.protected) PROTECTED_SEEN else summary(it) } ?: seen
             if (exec.outcome != null || exec.content["ok"] != JsonPrimitive(true)) {
                 val error = (exec.content["error"] as? JsonPrimitive)?.contentOrNull
-                return diverged("the action failed" + error?.let { ": $it" }.orEmpty(), now, executed = exec.outcome != null || error !in NOT_EXECUTED, error = error)
+                // 执行前就被拒的(App 被占着一类):这一步没做,说明不了路线对不对
+                val executed = exec.outcome != null || error !in NOT_EXECUTED
+                return diverged("the action failed" + error?.let { ": $it" }.orEmpty(), now, executed = executed, error = error,
+                    blocked = !executed && error in BLOCKED_BEFORE)
             }
             val shown = fresh?.elements?.map { it.name.trim() }?.toSet().orEmpty()
             val landed = exec.content["changed"] == JsonPrimitive(true) || exec.content["verification"] == JsonPrimitive("match") ||
@@ -152,6 +167,17 @@ class Replayer(
         }
         return ReplayOutcome.Completed(total)
     }
+
+    /** 动作前锚点:记录时的文字至少有两段(不足两段就全部)还在。 */
+    private fun anchored(s: ScreenSnapshot, step: RouteStep): Boolean {
+        val names = s.elements.map { it.name.trim() }.toSet()
+        return step.before.texts.count { it in names } >= minOf(2, step.before.texts.size)
+    }
+
+    /** 这一屏对得上这一步:前台 App、动作前锚点、目标元素(有的话)都对上。 */
+    private fun fits(s: ScreenSnapshot, step: RouteStep, slots: List<String>): Boolean =
+        (step.before.packageName == null || s.packageName == step.before.packageName) && anchored(s, step) &&
+            (step.target == null || find(s, step.target, slots) != null)
 
     private suspend fun read(): ScreenSnapshot? = try {
         // 读路线此刻所在的那块屏(最近一步动作的那块)
@@ -210,7 +236,21 @@ class Replayer(
             "invalid_arguments", "unknown_tool", "invalid_link", "link_unresolved", "ref_expired", "app_in_use_by_other_task",
             "app_wait_would_deadlock", "app_wait_timed_out",
             "app_in_use_by_user", "app_not_found", "no_app_open", "confirmation_required", "batch_stopped",
+            SKIPPED_FOR_NEW_MESSAGE,
         )
+
+        /**
+         * 其中属于环境原因、说明不了路线本身对不上的:用户正在自己的屏幕上用这个 App、别的任务占着它(等了也没等到)、
+         * 动作前用户插了话。和「App 没装」「链接打不开」不同,过一会儿或换一次请求多半就好了。
+         * 用户中途接管(manual_control_changed)以拒绝返回,在执行那里单独认。
+         */
+        private val BLOCKED_BEFORE = setOf(
+            "app_in_use_by_user", "app_in_use_by_other_task", "app_wait_would_deadlock", "app_wait_timed_out",
+            SKIPPED_FOR_NEW_MESSAGE,
+        )
+
+        /** 读屏时页面还在变:最多等这么久让它稳定再重读。 */
+        private const val SETTLE_MS = 1_500L
 
         /** 屏宽 15%(0–999 坐标)。 */
         private const val NEAR = 150.0

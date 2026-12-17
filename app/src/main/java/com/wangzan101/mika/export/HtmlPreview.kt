@@ -20,7 +20,13 @@ import java.io.File
 internal const val HTML_PREVIEW_ORIGIN = "https://appassets.androidplatform.net"
 
 /** 一次 HTML 预览的 WebView 与暂存目录由同一个会话持有，释放顺序固定且可重复调用。 */
-internal class HtmlPreviewSession(context: Context, val preview: ExportPreview.Html) {
+internal class HtmlPreviewSession(
+    context: Context,
+    val preview: ExportPreview.Html,
+    /** 页面加载完时调一次(导出 PDF 要等排版好了再交给系统打印)。 */
+    private val onLoaded: ((WebView) -> Unit)? = null,
+) {
+    private var loaded = false
     private val loader = htmlPreviewAssetLoader(context, preview.directory)
 
     val webView: WebView = HtmlPreviewWebView(context).apply {
@@ -49,6 +55,12 @@ internal class HtmlPreviewSession(context: Context, val preview: ExportPreview.H
                 loader.shouldInterceptRequest(Uri.parse(url))
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (loaded || isReleased) return
+                loaded = true
+                onLoaded?.invoke(view)
+            }
 
             @Suppress("OVERRIDE_DEPRECATION")
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = true

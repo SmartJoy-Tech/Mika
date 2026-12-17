@@ -5,6 +5,8 @@ import com.wangzan101.mika.core.agent.Conversation
 import com.wangzan101.mika.core.agent.DeskTurn
 import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.core.agent.QuoteMessage
+import com.wangzan101.mika.core.miniapp.PageValues
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 import java.util.Locale
@@ -84,11 +86,11 @@ class ExportDocumentBuilder(
                 turn.runId?.let { source.run(it) }
             } else null
             if (content.includeToolSteps && turn.runId != null && run == null) {
-                warnings += ExportWarning("run_record_missing", "turn ${turn.index}")
+                warnings += ExportWarning(ExportWarning.Code.RunRecordMissing, "turn ${turn.index}")
             }
             val atMs = if (content.includeTimestamps) {
                 val t = turn.atMs ?: run?.startedAtMs
-                if (t == null) warnings += ExportWarning("timestamp_unknown", "turn ${turn.index}")
+                if (t == null) warnings += ExportWarning(ExportWarning.Code.TimestampUnknown, "turn ${turn.index}")
                 t
             } else null
             val steps = if (content.includeToolSteps) {
@@ -153,7 +155,7 @@ class ExportDocumentBuilder(
         assets[key]?.let { return it }
         val resolved = source.resolve(request)
         if (resolved == null) {
-            warnings += ExportWarning("asset_missing", redact(preferredName, content))
+            warnings += ExportWarning(ExportWarning.Code.AssetMissing, redact(preferredName, content))
             return null
         }
         val rawName = resolved.fileName.ifEmpty { preferredName }
@@ -179,7 +181,7 @@ class ExportDocumentBuilder(
     private fun clip(text: String?, content: ExportContent): String? {
         val redacted = text?.let { redact(it, content) } ?: return null
         if (redacted.length <= MAX_TOOL_TEXT) return redacted
-        return redacted.take(MAX_TOOL_TEXT) + " …(" + String.format(Locale.ROOT, labels.truncated, redacted.length) + ")"
+        return redacted.takeWhole(MAX_TOOL_TEXT) + " …(" + String.format(Locale.ROOT, labels.truncated, redacted.length) + ")"
     }
 
     private data class ParsedMessage(
@@ -192,7 +194,7 @@ class ExportDocumentBuilder(
 
     /** 组合消息按 网页来源 → 引用 → 屏幕 → 附件 → 正文 的顺序拆,后面的解析只看剩下的字。 */
     private fun parseMessage(raw: String): ParsedMessage {
-        var text = raw
+        var text = PageValues.plain(raw)
         val page = AttachedPage.parse(text).let { p -> p.page?.also { text = p.words } }
         val quote = QuoteMessage.parse(text).let { p ->
             p.quote?.also { text = p.words }?.let { q -> (if (q.from == QuoteMessage.From.Mika) QuoteSource.Mika else QuoteSource.User) to q.text }

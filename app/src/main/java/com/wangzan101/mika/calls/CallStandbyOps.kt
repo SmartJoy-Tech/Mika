@@ -1,10 +1,9 @@
 package com.wangzan101.mika.calls
 
 import android.app.KeyguardManager
-import android.os.PowerManager
 import android.os.UserManager
 import androidx.annotation.MainThread
-import com.wangzan101.mika.settings.FeatureFlags
+import com.wangzan101.mika.device.MainScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -18,16 +17,16 @@ import com.wangzan101.mika.calls.CallRuntime.Companion.STANDBY_START_MS
 /** Initial authorization comes only from this explicit action in the unlocked phone UI. */
 suspend fun CallRuntime.startBackgroundStandby(): CallActionResult = onMain {
     val config = settings.state.value
-    if (!interactiveForeground() || !userUnlocked()) return@onMain fail("请解锁手机并在电话页面启动后台待命")
-    if (!CallStandbyPolicy.optedIn(config, userUnlocked())) return@onMain fail("请先开启自动接听并完成通话配置")
+    if (!interactiveForeground() || !userUnlocked()) return@onMain fail(CallMsg.STANDBY_UNLOCK_TO_START())
+    if (!CallStandbyPolicy.optedIn(config, userUnlocked())) return@onMain fail(CallMsg.STANDBY_ENABLE_AUTO_FIRST())
     autoAnswerBlocker(config)?.let { return@onMain fail(it) }
-    if (!CallStandbyService.notificationsAvailable(app, create = true)) return@onMain fail("请允许后台待命通知")
-    if (isIncomingStandbyRunning()) return@onMain ok("后台待命已启动")
-    if (standbyStarting) return@onMain fail("Android 正在启动后台待命")
-    if (!settings.authorizeBackgroundStandby()) return@onMain fail("无法保存后台接听授权，请重试")
-    if (!requestCallForegroundService(incoming = true)) return@onMain fail(standbyStartError ?: "后台待命未启动")
+    if (!CallStandbyService.notificationsAvailable(app, create = true)) return@onMain fail(CallMsg.STANDBY_ALLOW_NOTIFICATIONS())
+    if (isIncomingStandbyRunning()) return@onMain ok(CallMsg.STANDBY_STARTED())
+    if (standbyStarting) return@onMain fail(CallMsg.STANDBY_STARTING_ANDROID())
+    if (!settings.authorizeBackgroundStandby()) return@onMain fail(CallMsg.STANDBY_AUTH_SAVE_FAILED())
+    if (!requestCallForegroundService(incoming = true)) return@onMain fail(standbyStartError ?: CallMsg.STANDBY_NOT_STARTED())
     state.first { !it.backgroundStandbyStarting }
-    if (isIncomingStandbyRunning()) ok("后台待命已启动") else fail(standbyStartError ?: "后台待命未启动")
+    if (isIncomingStandbyRunning()) ok(CallMsg.STANDBY_STARTED()) else fail(standbyStartError ?: CallMsg.STANDBY_NOT_STARTED())
 }
 
 internal fun CallRuntime.requestCallForegroundService(incoming: Boolean): Boolean {
@@ -42,7 +41,7 @@ internal fun CallRuntime.requestCallForegroundService(incoming: Boolean): Boolea
         val intent = CallStandbyService.startIntent(app, startId)
         if (standbyService != null) app.startService(intent) else app.startForegroundService(intent)
     }.getOrNull() == null) {
-        onStandbyStartFailed("Android 未允许启动后台待命，请在应用中重试")
+        onStandbyStartFailed(CallMsg.STANDBY_ANDROID_DENIED())
         return false
     }
     // This deadline belongs to the runtime, even if the initiating screen is dismissed.
@@ -50,7 +49,7 @@ internal fun CallRuntime.requestCallForegroundService(incoming: Boolean): Boolea
         delay(STANDBY_START_MS)
         if (standbyStarting) {
             standbyStartTimeout = null
-            onStandbyStartFailed("Android 尚未确认后台待命启动，请重试")
+            onStandbyStartFailed(CallMsg.STANDBY_ANDROID_UNCONFIRMED())
         }
     }
     return true
@@ -58,9 +57,8 @@ internal fun CallRuntime.requestCallForegroundService(incoming: Boolean): Boolea
 
 internal fun CallRuntime.isStandbyOptedIn(): Boolean = CallStandbyPolicy.optedIn(settings.state.value, userUnlocked())
 
-/** A full exit withdraws the grant until the owner opens Mika again, so nothing revives standby meanwhile. */
 internal fun CallRuntime.hasAuthorizedIncomingStandby(): Boolean = isStandbyOptedIn() &&
-    settings.state.value.backgroundStandbyAuthorized && !FeatureFlags.get(app).quitRequested()
+    settings.state.value.backgroundStandbyAuthorized
 
 /** Schedules or cancels the periodic recovery check to match the current grant. */
 @MainThread
@@ -119,14 +117,14 @@ internal fun CallRuntime.onStandbyStarted(service: CallStandbyService) {
     publish()
 }
 
-internal fun CallRuntime.onStandbyStartFailed(reason: String) {
+internal fun CallRuntime.onStandbyStartFailed(reason: CallText) {
     standbyStartTimeout?.cancel()
     standbyStartTimeout = null
     standbyStarting = false
     standbyIncomingRequested = false
     standbyStartId = null
     standbyStartError = reason
-    lockedDial?.let { finishLockedDial(it, "后台电话服务未启动，未执行锁屏拨出") }
+    lockedDial?.let { finishLockedDial(it, CallMsg.LOCKED_SERVICE_NOT_STARTED()) }
     publish()
 }
 
@@ -134,9 +132,9 @@ internal fun CallRuntime.onStandbyStopped(service: CallStandbyService) {
     if (standbyService !== service) return
     standbyService = null
     standbyRunning.value = false
-    lockedDial?.let { finishLockedDial(it, "后台电话服务停止，未执行锁屏拨出") }
+    lockedDial?.let { finishLockedDial(it, CallMsg.LOCKED_SERVICE_STOPPED()) }
     if (work?.let { (it.direction == CallDirection.OUTGOING) || (it.automatic && it.answerSent && !interactiveForeground()) } == true) {
-        cancelWork("后台电话服务已停止，通话由系统处理")
+        cancelWork(CallMsg.SERVICE_STOPPED())
     }
     cancelPendingIfStandbyLost()
     publish()
@@ -166,7 +164,7 @@ internal fun CallRuntime.stopBackgroundStandbyIfUnneeded() {
 
 internal fun CallRuntime.cancelPendingIfStandbyLost() {
     if (!canAutomaticallyAnswerHere() && work?.let { it.automatic && !it.answerSent && it.stopReason.value == null } == true) {
-        cancelWork("后台待命不可用，本次来电由系统电话处理")
+        cancelWork(CallMsg.STANDBY_UNAVAILABLE_SYSTEM_HANDLES())
     }
 }
 
@@ -176,7 +174,7 @@ internal fun CallRuntime.userUnlocked(): Boolean =
 internal fun CallRuntime.interactiveForeground(): Boolean = runCatching {
     CallStandbyPolicy.interactiveForeground(
         visible = app.foreground.visible.value,
-        interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true,
+        interactive = MainScreen(app).on,
         keyguardShowing = app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false,
     )
 }.getOrDefault(false)
@@ -192,12 +190,12 @@ internal fun CallRuntime.canAutomaticallyAnswerHere(): Boolean = CallStandbyPoli
 suspend fun CallRuntime.resumeAutoAnswer(): CallActionResult = onMain { saveAutoPause(null) }
 
 internal suspend fun CallRuntime.saveAutoPause(until: Long?): CallActionResult {
-    if (autoPauseWriting) return fail("自动接听设置正在保存")
+    if (autoPauseWriting) return fail(CallMsg.AUTO_ANSWER_SAVING())
     autoPauseWriting = true
     if (until != null) {
         // Existing calls handled by AI stay connected; a pending auto-answer is left alone.
         if (work?.let { it.automatic && !it.answerSent } == true) {
-            cancelWork("自动接听已暂停，本次来电由系统电话处理")
+            cancelWork(CallMsg.AUTO_PAUSED_SYSTEM_HANDLES())
         }
         liveCalls().filter { it.phase == CallPhase.RINGING }.forEach { it.autoTried = true }
     }
@@ -213,6 +211,6 @@ internal suspend fun CallRuntime.saveAutoPause(until: Long?): CallActionResult {
         autoPauseWriting = false
         publish()
     }
-    return if (!saved) fail("无法保存自动接听暂停设置")
-    else ok(if (until == null) "已恢复自动接听设置" else "已暂停自动接听")
+    return if (!saved) fail(CallMsg.AUTO_PAUSE_SAVE_FAILED())
+    else ok(if (until == null) CallMsg.AUTO_ANSWER_RESUMED() else CallMsg.AUTO_ANSWER_PAUSED_DONE())
 }

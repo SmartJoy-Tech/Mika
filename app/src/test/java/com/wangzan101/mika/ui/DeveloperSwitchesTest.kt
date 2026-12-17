@@ -12,40 +12,19 @@ import com.wangzan101.mika.settings.ui.DeveloperSwitches
 class DeveloperSwitchesTest {
     @get:Rule val texts = ChineseTexts()
 
-    private val speed by lazy { DeveloperSwitches.speed(SpeedFlags.OFF) }
-    private val experimental by lazy { DeveloperSwitches.experimental(SpeedFlags.OFF) }
-
-    /** 原「速度」下的开关,每个只在一组里出现一次,id 不重复。 */
+    /** 已转正的提速不再有开关,实验组只剩还没定下来的直接打开页面。 */
     @Test
-    fun switchesInTwoGroups() {
-        assertEquals(
-            listOf("adaptive-vision", "inline-screen", "batch-steps", "deep-links", "light-steps"),
-            speed.map { it.id },
-        )
-        assertEquals(listOf("replay", "structured-compaction", "tables-at-birth"), experimental.map { it.id })
-        assertEquals(8, (speed + experimental).map { it.id }.toSet().size)
+    fun onlyUnsettledSwitchesRemain() {
+        assertEquals(listOf("deep-links"), DeveloperSwitches.experimental(SpeedFlags.OFF).map { it.id })
     }
 
-    /** 拨动一个开关只改它自己那一项,其余保持原值。 */
+    /** 拨动开关只改它自己那一项,转正的几项保持原值。 */
     @Test
     fun toggleChangesOnlyItsOwnFlag() {
-        val base = SpeedFlags(replay = true, deepLinks = true)
-        (DeveloperSwitches.speed(base) + DeveloperSwitches.experimental(base)).forEach { sw ->
-            val after = sw.change(!sw.checked)
-            val changed = listOf(
-                base.adaptiveVision != after.adaptiveVision, base.inlineScreen != after.inlineScreen,
-                base.batchSteps != after.batchSteps, base.deepLinks != after.deepLinks, base.lightSteps != after.lightSteps,
-                base.replay != after.replay,
-                base.structuredCompaction != after.structuredCompaction, base.tablesAtBirth != after.tablesAtBirth,
-            )
-            assertEquals("${sw.id} should change exactly one flag", 1, changed.count { it })
-        }
-    }
-
-    @Test
-    fun checkedFollowsFlags() {
-        assertTrue(DeveloperSwitches.experimental(SpeedFlags(replay = true)).first { it.id == "replay" }.checked)
-        assertFalse(DeveloperSwitches.experimental(SpeedFlags.OFF).any { it.checked })
-        assertFalse(DeveloperSwitches.speed(SpeedFlags.OFF).any { it.checked })
+        val base = SpeedFlags(inlineScreen = true, batchSteps = true, replay = true, lightSteps = true, adaptiveVision = true, tablesAtBirth = true)
+        val sw = DeveloperSwitches.experimental(base).single()
+        assertFalse(sw.checked)
+        assertEquals(base.copy(deepLinks = true), sw.change(true))
+        assertTrue(DeveloperSwitches.experimental(base.copy(deepLinks = true)).single().checked)
     }
 }

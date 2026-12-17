@@ -55,10 +55,9 @@ class TriagePlanner(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val windowMs: Long = WINDOW_MS,
     private val batchMax: Int = NoticeTriage.MAX_BATCH,
-    surfaceCap: Int = SURFACE_CAP_PER_APP,
+    /** 每个 App 每天最多提醒几个不同的会话;默认 [SURFACE_CAP_PER_APP]。 */
+    private val surfaceCap: Int = SURFACE_CAP_PER_APP,
 ) {
-    /** 每个 App 每天最多提醒几个不同的会话;跟着激进程度变([LearnLevel.surfaceCap]),由调度在用上结果之前设好。 */
-    var surfaceCap: Int = surfaceCap
 
     private val marks = HashMap<String, TriageMark>()
     /** 判过或判失败的键的冷却(失败的停一段),和 [marks] 分开记;收件箱里没了的键一并丢掉。 */
@@ -295,7 +294,7 @@ class TriagePlanner(
         /** 一个 App 有了第一条待判定后最多等多久凑一批。 */
         const val WINDOW_MS = 20_000L
         /** 每个 App 每天最多几个会话(不同的通知键)判成「值得提醒」。 */
-        const val SURFACE_CAP_PER_APP = 10
+        const val SURFACE_CAP_PER_APP = 20
 
         private const val MINUTE_MS = 60_000L
         /** 判成「值得提醒」后的冷却:已经标出来了,最新的文字用户自己就看得到。 */

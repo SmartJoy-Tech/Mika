@@ -126,6 +126,17 @@ class HtmlPreviewTest {
         assertFalse(directory.exists())
     }
 
+    @Test fun previewLabelFollowsTheChosenFormatNotThePreviewKind() {
+        val directory = temp.newFolder("pdf")
+        File(directory, "document.html").writeText("<!doctype html><title>pdf</title>")
+        val preview = ExportPreview.Html(directory, "document.html", emptyList())
+        compose.setContent { ExportPreviewDialog(preview, "pdf") {} }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(context.getString(R.string.export_format_pdf)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.export_format_html)).assertDoesNotExist()
+    }
+
     private fun newSession(): HtmlPreviewSession {
         val directory = temp.newFolder("session-${System.nanoTime()}")
         File(directory, "document.html").writeText("<!doctype html><title>preview</title>")

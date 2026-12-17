@@ -54,7 +54,14 @@ internal object ListApps : PhoneTool {
                     if (p in access.blocked) put("blocked", true)
                     if (p in access.shareAllowed) put("screenShareAllowed", true)
                 }) +
-                    copies[p].orEmpty().map { c -> buildJsonObject { put("package", p); put("label", c.label(l)); put("user", c.userId) } }
+                    copies[p].orEmpty().map { c ->
+                        buildJsonObject {
+                            put("package", p); put("label", c.label(l)); put("user", c.userId)
+                            // 权限按包名记:副本和本来那份的状态相同,也一样只在 true 时写
+                            if (p in access.blocked) put("blocked", true)
+                            if (p in access.shareAllowed) put("screenShareAllowed", true)
+                        }
+                    }
             }))
         }
     }

@@ -22,8 +22,6 @@ import kotlinx.serialization.json.putJsonArray
  *
  * 能改什么由 App 定:**模型与 Key、删除数据一律不给**——前者等于让模型换掉自己的脑子、花用户的钱,
  * 后者不可逆。给的都是可逆的偏好项。
- *
- * 用户没开「允许 Mika 改自己的设置」时这个工具根本不提供,所以模型碰不到它。
  */
 interface SelfConfig {
     /** 现在能改哪些项、各自是什么值。 */
@@ -40,7 +38,7 @@ const val SETTINGS_LIST = "settings_list"
 const val SETTINGS_SET = "settings_set"
 
 private fun port(ctx: ToolContext): SelfConfig =
-    ctx.config.selfConfig ?: error("settings tools are only offered when the user allows it")
+    ctx.config.selfConfig ?: error("settings tools are not offered in this run")
 
 /** 列出 Mika 自己能改的设置:键、给人看的名字、现在的值、可选值。只读。 */
 internal object SettingsList : AgentTool {
@@ -88,6 +86,6 @@ internal object SettingsSet : AgentTool {
         return ok {
             put("key", key)
             put("value", port(ctx).options().firstOrNull { it.key == key }?.value ?: value)
-        }
+        }.committing()
     }
 }

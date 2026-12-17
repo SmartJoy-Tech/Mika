@@ -47,16 +47,16 @@ internal fun CallRuntime.publish() {
     val standbyNotify = enabled && config.autoAnswer && CallStandbyService.notificationsAvailable(app)
     val baseBlocker = if (enabled && config.autoAnswer) autoAnswerBlocker(config, notificationReady) else null
     val standbyBlocked = if (enabled && config.autoAnswer) when {
-        !userUnlocked() -> "手机重启后须先由机主解锁"
-        !standbyNotify -> "请允许后台待命通知"
+        !userUnlocked() -> CallMsg.STANDBY_UNLOCK_AFTER_REBOOT()
+        !standbyNotify -> CallMsg.STANDBY_ALLOW_NOTIFICATIONS()
         baseBlocker != null -> baseBlocker
-        pauseSeconds != null -> "自动接听已暂停"
+        pauseSeconds != null -> CallMsg.AUTO_ANSWER_PAUSED()
         standbyStarting && standbyIncomingRequested -> null
-        !isIncomingStandbyRunning() -> standbyStartError ?: "请在电话页面启动后台待命"
+        !isIncomingStandbyRunning() -> standbyStartError ?: CallMsg.STANDBY_START_ON_CALLS_PAGE()
         else -> null
     } else null
     val blocker = if (enabled && config.autoAnswer) baseBlocker ?: if (!canAutomaticallyAnswerHere()) {
-        standbyBlocked ?: "后台待命正在启动"
+        standbyBlocked ?: CallMsg.STANDBY_STARTING()
     } else null else null
     val autoStage = when {
         countdown != null -> CallAutoAnswerStage.COUNTDOWN
@@ -70,11 +70,11 @@ internal fun CallRuntime.publish() {
         else -> CallAutoAnswerStage.STANDBY
     }
     val profile = activeVoiceProfile()
-    val serviceReady = profile.credentialsConfigured && profile.connectionTested
+    val serviceReady = profile.credentialsConfigured
     val deviceReady = enabled && armed && shell != null && audioReady
     val manualReady = deviceReady && serviceReady && prerequisite(ignoreWork = true, notificationReady = notificationReady) == null
     val dialReady = manualReady && sims.isNotEmpty()
-    val autoAnswerReady = manualReady && config.audioVerified && CallStandbyService.notificationsAvailable(app) &&
+    val autoAnswerReady = manualReady && CallStandbyService.notificationsAvailable(app) &&
         config.hasIncomingSelection && (config.incomingScope != IncomingScope.STRANGERS || hasContactsAccess()) &&
         (config.incomingScope != IncomingScope.TYPES || ScreenAccessibility.instance.value != null)
     mutable.value = CallRuntimeState(
@@ -89,7 +89,7 @@ internal fun CallRuntime.publish() {
         number = current?.number ?: active?.requestedNumber,
         aiActive = active?.aiActive == true,
         voiceStage = active?.takeIf { it.aiActive }?.voiceStage,
-        detail = if (enabled && unobservedManagedCall && current == null) "Android 正在通话，但 Mika 尚未收到该通话的回调" else detail,
+        detail = if (enabled && unobservedManagedCall && current == null) CallMsg.UNOBSERVED_CALL() else detail,
         pendingAutoAnswer = pending,
         autoAnswerStage = autoStage,
         autoAnswerRemainingSeconds = countdown,
@@ -129,37 +129,35 @@ internal fun CallRuntime.publish() {
     changes.value++
 }
 
-internal fun CallRuntime.report(message: String): CallActionResult {
+internal fun CallRuntime.report(message: CallText): CallActionResult {
     detail = message
     publish()
     return fail(message)
 }
 
-internal fun CallRuntime.autoAnswerBlocker(config: CallConfig, notificationReady: Boolean? = null): String? = when {
-    !config.audioVerified -> "请先确认当前模式的双向通话音频"
-    config.incomingScope == IncomingScope.STRANGERS && !hasContactsAccess() -> app.getString(R.string.calls_strangers_note)
+internal fun CallRuntime.autoAnswerBlocker(config: CallConfig, notificationReady: Boolean? = null): CallText? = when {
+    config.incomingScope == IncomingScope.STRANGERS && !hasContactsAccess() -> CallText.raw(app.getString(R.string.calls_strangers_note))
     !config.hasIncomingSelection -> if (config.incomingScope == IncomingScope.TYPES)
-        app.getString(R.string.calls_pick_types) else "自动接听名单为空"
+        CallText.raw(app.getString(R.string.calls_pick_types)) else CallMsg.AUTO_LIST_EMPTY()
     config.incomingScope == IncomingScope.TYPES && ScreenAccessibility.instance.value == null ->
-        app.getString(R.string.calls_type_accessibility)
+        CallText.raw(app.getString(R.string.calls_type_accessibility))
     else -> prerequisite(ignoreWork = true, notificationReady = notificationReady)
-        ?: if (!audioReady) audioDetail ?: "设备通话音频尚未准备好" else null
+        ?: if (!audioReady) audioDetail ?: CallMsg.DEVICE_AUDIO_NOT_READY() else null
 }
 
 internal fun CallRuntime.prerequisite(
     ignoreWork: Boolean = false,
     notificationReady: Boolean? = null,
-): String? = when {
-    !settings.state.value.enabled -> "AI 电话已关闭"
-    configuring -> "AI 电话正在配置"
-    !armed || !access.hasPhonePermissions() -> "请先准备 AI 电话"
+): CallText? = when {
+    !settings.state.value.enabled -> CallMsg.TURNED_OFF()
+    configuring -> CallMsg.CONFIGURING()
+    !armed || !access.hasPhonePermissions() -> CallMsg.PREPARE_FIRST()
     // Also shown on the standby checklist the blocked-standby notification opens (FlashPhone v1.1.15).
-    shell == null -> app.getString(R.string.calls_setup_shell)
-    standardCalls && cascade.blocker(CallUse.Phone) != null -> "请先在语音设置里选好通话的听写、朗读和思考模型"
-    !activeVoiceProfile().credentialsConfigured -> "请先配置实时语音凭据"
-    !activeVoiceProfile().connectionTested -> "请先测试实时语音连接"
-    !(notificationReady ?: notifications.ready()) -> "请允许 AI 电话通知，以便取消或接管"
-    !ignoreWork && work?.direction == CallDirection.OUTGOING -> "已在处理另一通电话"
+    shell == null -> CallText.raw(app.getString(R.string.calls_setup_shell))
+    standardCalls && cascade.blocker(CallUse.Phone) != null -> CallMsg.PICK_CALL_MODELS()
+    !activeVoiceProfile().credentialsConfigured -> CallMsg.CONFIGURE_CREDENTIALS_FIRST()
+    !(notificationReady ?: notifications.ready()) -> CallMsg.ALLOW_CALL_NOTIFICATIONS()
+    !ignoreWork && work?.direction == CallDirection.OUTGOING -> CallMsg.ANOTHER_CALL()
     else -> null
 }
 
@@ -255,9 +253,9 @@ internal fun CallRuntime.subscription(handle: PhoneAccountHandle): Int? =
         telephony?.createForPhoneAccountHandle(handle)?.subscriptionId?.takeIf { it >= 0 }
     }.getOrNull()
 
-internal fun CallRuntime.callEndMessage(call: Tracked): String = when (call.call.details?.disconnectCause?.code) {
-    android.telecom.DisconnectCause.BUSY -> CallEndText.BUSY
-    android.telecom.DisconnectCause.ERROR, android.telecom.DisconnectCause.RESTRICTED -> CallEndText.FAILED
-    android.telecom.DisconnectCause.MISSED -> CallEndText.MISSED
-    else -> CallEndText.ENDED
+internal fun CallRuntime.callEndMessage(call: Tracked): CallText = when (call.call.details?.disconnectCause?.code) {
+    android.telecom.DisconnectCause.BUSY -> CallMsg.BUSY()
+    android.telecom.DisconnectCause.ERROR, android.telecom.DisconnectCause.RESTRICTED -> CallMsg.FAILED()
+    android.telecom.DisconnectCause.MISSED -> CallMsg.MISSED()
+    else -> CallMsg.ENDED()
 }

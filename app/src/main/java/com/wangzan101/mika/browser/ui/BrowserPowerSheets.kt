@@ -1,6 +1,8 @@
 package com.wangzan101.mika.browser.ui
 
 import androidx.compose.foundation.background
+import com.wangzan101.mika.ui.components.MikaSheet
+import com.wangzan101.mika.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +22,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,11 +64,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun BrowserMenuSheet(tabsCount: Int, onDismiss: () -> Unit, onTabs: () -> Unit, onHistory: () -> Unit, onClearData: () -> Unit) {
     val c = MikaTheme.colors
-    ModalBottomSheet(
+    MikaSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = MikaShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("browser-menu")) {
             fun act(f: () -> Unit): () -> Unit = { onDismiss(); f() }
@@ -93,11 +90,8 @@ fun TabsSheet(
     onNew: () -> Unit,
 ) {
     val c = MikaTheme.colors
-    ModalBottomSheet(
+    MikaSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = MikaShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("browser-tabs")) {
             Row(
@@ -112,10 +106,7 @@ fun TabsSheet(
                 )
             }
             if (tabs.isEmpty()) {
-                Text(
-                    tr(R.string.browser_no_tabs), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                    style = MikaType.Body, color = c.ink3,
-                )
+                EmptyNote(tr(R.string.browser_no_tabs))
             }
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 tabs.forEachIndexed { i, t ->
@@ -155,11 +146,8 @@ fun HistorySheet(
     val c = MikaTheme.colors
     var editing by rememberSaveable { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
-    ModalBottomSheet(
+    MikaSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = MikaShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("browser-history")) {
             Row(
@@ -228,11 +216,8 @@ fun ClearDataSheet(onDismiss: () -> Unit, onClear: (history: Boolean, siteData: 
     var history by rememberSaveable { mutableStateOf(true) }
     var siteData by rememberSaveable { mutableStateOf(true) }
     var cache by rememberSaveable { mutableStateOf(true) }
-    ModalBottomSheet(
+    MikaSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = MikaShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("browser-clear-data")) {
             Text(

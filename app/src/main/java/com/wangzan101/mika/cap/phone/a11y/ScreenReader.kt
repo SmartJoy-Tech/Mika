@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.wangzan101.mika.core.cap.phone.WheelMath
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.screen.uistate.ElementLocator
 import com.wangzan101.mika.core.screen.uistate.UiElement
 import com.wangzan101.mika.core.screen.uistate.UiStates
@@ -77,7 +78,9 @@ internal object ScreenReader {
                 clippedBounds = listOf(normalize(rect.left, width), normalize(rect.top, height),
                     normalize(rect.right, width), normalize(rect.bottom, height))
                 val usable = rect.width() >= MIN_SIZE && rect.height() >= MIN_SIZE
-                val interactive = n.isClickable || editable || n.isScrollable
+                // 只能长按的(列表里按住才出菜单的一行)也给编号,不然自己没字的行拿不到编号、长按无处下手;
+                // 它没名字也不可点,元素表靠 longClickable 留下它(ScreenJson),窗口树的节点上也标出来
+                val interactive = n.isClickable || n.isLongClickable || editable || n.isScrollable
                 if (usable && (own != null || interactive)) {
                     val label = labelOf(n, own)
                     val role = roleOf(n)
@@ -95,6 +98,7 @@ internal object ScreenReader {
                             // 输入框总带上资源 ID:回车前要靠它认出搜索框(名字常常只是推荐词)
                             resourceId = if (label.isEmpty() || editable) readableResourceId(rid) else null,
                             clickable = n.isClickable, editable = editable, scrollable = n.isScrollable,
+                            longClickable = n.isLongClickable,
                             hint = own != null && showingHint(n),
                             focused = n.isFocused,
                             secret = n.isPassword,
@@ -121,6 +125,7 @@ internal object ScreenReader {
                 hintText = n.hintText?.toString()?.takeUnless { it.isBlank() },
                 resourceId = n.viewIdResourceName,
                 clickable = n.isClickable, editable = editable, scrollable = n.isScrollable,
+                longClickable = n.isLongClickable,
                 checkable = n.isCheckable, checked = n.isChecked, selected = n.isSelected,
                 enabled = n.isEnabled, focused = n.isFocused, secret = n.isPassword,
                 wheel = isWheel(n),
@@ -305,12 +310,16 @@ internal object ScreenReader {
                 val child = c.getChild(i) ?: continue
                 if (!child.isVisibleToUser) continue
                 ownLabel(child)?.let { if (it !in parts) parts += it }
-                walk(child, depth + 1)
+                // 可交互的子孙会自己成为一个元素(带自己的名字),不往下递归:否则外层可点容器会把它整段文字再抢一遍,
+                // 同一行变成 FrameLayout/ViewGroup/TextView 三个同名元素
+                if (!child.isClickable && !child.isLongClickable && !child.isEditable && !child.isScrollable) {
+                    walk(child, depth + 1)
+                }
             }
         }
         walk(n, 0)
         val joined = parts.joinToString(" ")
-        return if (joined.length > AGGREGATE_MAX) joined.take(AGGREGATE_MAX) + "…" else joined
+        return if (joined.length > AGGREGATE_MAX) joined.takeWhole(AGGREGATE_MAX) + "…" else joined
     }
 
     // 每个节点都要判一次,正则只编译一回

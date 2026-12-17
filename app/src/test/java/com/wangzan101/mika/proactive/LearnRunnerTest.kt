@@ -16,8 +16,6 @@ import com.wangzan101.mika.core.proactive.DigestData
 import com.wangzan101.mika.core.proactive.DayDigest
 import com.wangzan101.mika.core.proactive.DigestLine
 import com.wangzan101.mika.core.proactive.DigestNote
-import com.wangzan101.mika.core.proactive.LearnLevel
-import com.wangzan101.mika.core.proactive.SourceTier
 import com.wangzan101.mika.core.proactive.SpanKind
 import com.wangzan101.mika.core.proactive.TopicPool
 import com.wangzan101.mika.core.proactive.LearnDrop
@@ -255,9 +253,8 @@ class LearnRunnerTest {
         var digest = false
         val journal = MemJournal()
         val digestStore = MemDigest()
+        /** 没选(不归纳)的 App。 */
         val optOut = HashSet<String>()
-        /** 「应用访问」读不出来。 */
-        var suspended = false
         val runner = LearnRunner(
             TriageHooks(
                 target = { if (targetFails) throw IllegalStateException("temporary configuration read failure"); effective },
@@ -273,7 +270,6 @@ class LearnRunnerTest {
             on = { on }, consent = { consent }, budgetLimit = { ProactiveBudget.DEFAULT_DAILY_LIMIT },
             language = { "English" },
             eligible = { it !in optOut },
-            suspended = { suspended },
             sensitive = { sensitive },
             store = store,
             contactStore = contacts, purges = purges,
@@ -584,41 +580,12 @@ class LearnRunnerTest {
         assertEquals(LearnStatus.BudgetUsedUp, f.runner.state.value.status)
     }
 
-    @Test fun consentMismatchStops() = runTest {
+    // 同意过一次就算数:换了模型照常归纳
+    @Test fun modelChangeKeepsLearning() = runTest {
         val e = Env(this)
         e.effective = TriageTarget("p2", "Other", "m2")
-        e.post(count = 12)
-        assertEquals(LearnStatus.NeedsConsent, e.runner.state.value.status)
-        assertTrue(e.model.calls.isEmpty())
-        // 发的途中换了模型:结果不用,事件留着
-        e.effective = target
-        e.model.gate = CompletableDeferred()
-        e.runner.poke(); runCurrent()
-        assertEquals(1, e.model.calls.size)
-        e.effective = TriageTarget("p2", "Other", "m2")
-        e.model.reply = { newTopic("n1") }
-        e.model.gate!!.complete(Unit)
-        runCurrent()
-        assertTrue(e.store.data.topics.isEmpty())
-        assertEquals(12, e.runner.state.value.pending)
-        assertEquals(LearnStatus.NeedsConsent, e.runner.state.value.status)
-    }
-
-    // 门口查同意时是同意过的模型,建模型时配置已被改成别的:不发,事件留着待归纳
-    @Test fun targetChangedBetweenTheGateAndTheBuildSendsNothing() = runTest {
-        val e = Env(this)
-        e.built = target.copy(providerId = "p2")
         e.post(count = LearnTuning.DUE_COUNT)
-        assertTrue("文字没发出去", e.model.calls.isEmpty())
-        assertFalse(e.runner.requestActive)
-        val s = e.runner.state.value
-        assertEquals(LearnStatus.NeedsConsent, s.status)
-        assertEquals(LearnTuning.DUE_COUNT, s.pending)
-        assertEquals(0, s.feed.getValue("com.shop").batches)
-        e.built = null
-        e.runner.poke()
-        runCurrent()
-        assertEquals(1, e.model.calls.size)
+        assertTrue(e.model.calls.isNotEmpty())
     }
 
     @Test fun optedOutAppIsNeverSent() = runTest {
@@ -782,19 +749,6 @@ class LearnRunnerTest {
         e.post(pkg = "com.chat")
         assertTrue(e.model.calls.isEmpty())
         assertEquals(0, e.contacts.saves)
-    }
-
-    @Test fun consentMismatchDiscardsContactsToo() = runTest {
-        val e = Env(this)
-        e.model.gate = CompletableDeferred()
-        e.model.reply = { aliceReply }
-        e.chat("a", "Alice", count = 12)
-        e.effective = TriageTarget("p2", "Other", "m2")
-        e.model.gate!!.complete(Unit)
-        runCurrent()
-        assertTrue(e.contacts.data.contacts.isEmpty())
-        assertTrue(e.store.data.topics.isEmpty())
-        assertEquals(12, e.runner.state.value.pending)
     }
 
     @Test fun pageActionsOnContacts() = runTest {
@@ -1400,7 +1354,7 @@ class LearnRunnerTest {
         // 之后读得出来了,这个 App 也重新被允许
         e.journal.failLoad = false
         e.optOut -= "com.a"
-        val view = e.runner.notices(e.now() - 10_000, e.now() + 1, LearnLevel.Balanced) { SourceTier.High }!!
+        val view = e.runner.notices(e.now() - 10_000, e.now() + 1)!!
         assertEquals(listOf("com.b"), view.entries.map { it.packageName })
         assertEquals(listOf("com.b"), rawApps(e))
         assertTrue("存上了就不再记着", e.purges.journalPurges.isEmpty())
@@ -1408,7 +1362,7 @@ class LearnRunnerTest {
         e.runner.capture(NoticeRecord("n1", "com.a", e.now(), "新会话", "重新允许之后的"))
         lockAndUnlock(e)
         val again = newProcess(e)
-        assertEquals(listOf("com.b", "com.a"), again.notices(e.now() - 10_000, e.now() + 1, LearnLevel.Balanced) { SourceTier.High }!!.entries.map { it.packageName })
+        assertEquals(listOf("com.b", "com.a"), again.notices(e.now() - 10_000, e.now() + 1)!!.entries.map { it.packageName })
     }
 
     // 删了却没存上、进程又没了:文件里还是旧的。记着的待删在下次读出来时补做
@@ -1427,7 +1381,7 @@ class LearnRunnerTest {
         e.journal.failSave = false
         e.optOut -= "com.a"
         val again = newProcess(e)
-        assertEquals(listOf("com.b"), again.notices(e.now() - 10_000, e.now() + 1, LearnLevel.Balanced) { SourceTier.High }!!.entries.map { it.packageName })
+        assertEquals(listOf("com.b"), again.notices(e.now() - 10_000, e.now() + 1)!!.entries.map { it.packageName })
         assertEquals(listOf("com.b"), rawApps(e))
         assertTrue(e.purges.journalPurges.isEmpty())
     }
@@ -1447,7 +1401,7 @@ class LearnRunnerTest {
         assertEquals(setOf(":all"), e.purges.journalPurges)
         e.journal.failLoad = false
         e.journal.failWipe = false
-        assertTrue(newProcess(e).notices(e.now() - 10_000, e.now() + 1, LearnLevel.Balanced) { SourceTier.High }!!.entries.isEmpty())
+        assertTrue(newProcess(e).notices(e.now() - 10_000, e.now() + 1)!!.entries.isEmpty())
         assertTrue(e.journal.data!!.entries.isEmpty())
         assertTrue(e.purges.journalPurges.isEmpty())
         // 删得掉的时候整份删了,就没有要补做的
@@ -2040,10 +1994,8 @@ class LearnRunnerTest {
         runCurrent()
         assertEquals("概述只给页面看", e.digestStore.data.days.single().brief)
         assertEquals("概述只给页面看", e.runner.digestDays.value.single().brief)
-        val tier = { _: String -> SourceTier.High }
-        val given = e.runner.digests(DigestLevel.Day, LearnLevel.Aggressive, tier)!!
+        val given = e.runner.digests(DigestLevel.Day)!!
         assertEquals(listOf("买的东西发货了"), given.digests.single().lines.map { it.text })
-        assertFalse("概述" in e.runner.observed(LearnLevel.Aggressive, tier).orEmpty())
         // 重做时模型没给:不留着上一份的
         e.model.dayReply = { """{"lines":[{"ids":["s1"],"text":"买的东西发货了"}]}""" }
         e.runner.digestToday()
@@ -2248,175 +2200,35 @@ class LearnRunnerTest {
         assertTrue(e.digestStore.data.days.single().lines.isEmpty())
     }
 
-    // ---- 带进任务的那一段:按激进程度和来源档位挑 ----
+    // ---- 带进任务的那一段:选了的 App 的 ----
 
     private fun ObservedTopic.on(vararg apps: Pair<String, List<Long>>) = copy(evidence = apps.toMap())
 
-    // 早该淡忘的话题、联系人(很久没有新归纳、也没开过内容页,还没被整理掉)不带进任务;用户自己定过关系的联系人照带
-    @Test fun observedLeavesOutWhatShouldAlreadyBeForgotten() = runTest {
-        val e = Env(this)
-        val long = start - 70L * LearnTuning.DAY_MS
-        val oldDays = listOf(19_928L, 19_929L, 19_930L)
-        e.store.data = TopicPoolData(topics = listOf(
-            ObservedTopic("old", TopicKind.Interest, "很久以前的话题", long, long).on("com.high" to oldDays),
-            ObservedTopic("new", TopicKind.Interest, "最近的话题", 1L, start).on("com.high" to listOf(20_000L, 19_999L)),
-        ))
-        e.contacts.data = ContactPoolData(contacts = listOf(
-            ObservedContact("c1", "com.high", "很久没联系的人", long, long, days = oldDays),
-            ObservedContact("c2", "com.high", "用户定过的人", long, long, days = oldDays, userRelation = ContactRelation.Friend),
-            ObservedContact("c3", "com.high", "最近的人", 1L, start, days = listOf(19_998L, 19_999L, 20_000L)),
-        ))
-        assertTrue(e.store.data.topics.first().retention(e.now()) < LearnTuning.FORGET_BELOW)
-        assertTrue(e.contacts.data.contacts.first().retention(e.now()) < LearnTuning.FORGET_BELOW)
-        val text = e.runner.observed(LearnLevel.Balanced) { SourceTier.High }!!
-        for (yes in listOf("最近的话题", "最近的人", "用户定过的人")) assertTrue(yes, yes in text)
-        for (no in listOf("很久以前的话题", "很久没联系的人")) assertFalse(no, no in text)
-        // 只是不带:池里的没动,也没有为此存盘(整理照旧在收下新归纳、打开内容页时做)
-        assertEquals(2, e.store.data.topics.size)
-        assertEquals(0, e.store.saves)
-        // 只剩该淡忘的:整段没有
-        e.store.data = TopicPoolData(topics = e.store.data.topics.take(1))
-        e.contacts.data = ContactPoolData(contacts = e.contacts.data.contacts.take(1))
-        val alone = Env(this).also { it.store.data = e.store.data; it.contacts.data = e.contacts.data }
-        assertEquals(null, alone.runner.observed(LearnLevel.Balanced) { SourceTier.High })
-    }
-
-    @Test fun observedFollowsTheLevelAndTheSourceTier() = runTest {
-        val e = Env(this)
-        e.digest = true
-        e.store.data = TopicPoolData(topics = listOf(
-            ObservedTopic("k1", TopicKind.Interest, "徒步", 1L, start).on("com.high" to listOf(20_000L, 19_999L)),
-            ObservedTopic("k2", TopicKind.Shopping, "跑鞋", 1L, start).on("com.mid" to listOf(20_000L, 19_999L)),
-            ObservedTopic("k3", TopicKind.Follow, "只有一天", 1L, start).on("com.high" to listOf(20_000L)),
-            ObservedTopic("k4", TopicKind.Interest, "体检", 1L, start, sensitive = true).on("com.high" to listOf(20_000L, 19_999L)),
-            ObservedTopic("k5", TopicKind.Service, "不归纳的", 1L, start).on("com.low" to listOf(20_000L, 19_999L)),
-        ))
-        e.contacts.data = ContactPoolData(contacts = listOf(
-            ObservedContact("c1", "com.high", "张三", 1L, start, days = listOf(19_998L, 19_999L, 20_000L), userRelation = ContactRelation.Friend),
-            ObservedContact("c2", "com.mid", "李四", 1L, start, days = listOf(19_998L, 19_999L, 20_000L)),
-            ObservedContact("c3", "com.high", "还没确立", 1L, start, days = listOf(20_000L)),
-        ))
-        e.digestStore.data = DigestData(days = listOf(
-            DayDigest(20_000, start, listOf(DigestLine("高档的一句", apps = listOf("com.high")), DigestLine("中档的一句", apps = listOf("com.mid")),
-                DigestLine("两档合在一起的", apps = listOf("com.high", "com.mid")))),
-            DayDigest(19_999, start, listOf(DigestLine("昨天高档的", apps = listOf("com.high"))), leftOut = 9),
-        ))
-        e.optOut += "com.low"
-        val tier: (String) -> SourceTier = { when (it) { "com.high" -> SourceTier.High; "com.low" -> SourceTier.Low; else -> SourceTier.Mid } }
-
-        // 最保守的一档:什么都不带
-        assertEquals(null, e.runner.observed(LearnLevel.Conservative, tier))
-
-        // 平衡:只有来源是「高」的;话题要够天数;敏感的在开关关着时不带
-        val balanced = e.runner.observed(LearnLevel.Balanced, tier)!!
-        for (yes in listOf("高档的一句", "昨天高档的", "徒步", "张三 (friend, set by the user)")) assertTrue(yes, yes in balanced)
-        // 昨天那一份做的时候有 9 句放不下:标题里说出来;今天那一份没有漏的,不说
-        assertTrue("Yesterday (9 notes did not fit when this was written, so it is not everything):" in balanced)
-        assertFalse("Today so far (" in balanced && "did not fit" in balanced.substringBefore("Yesterday"))
-        for (no in listOf("中档的一句", "两档合在一起的", "跑鞋", "只有一天", "体检", "不归纳的", "李四", "还没确立")) assertFalse(no, no in balanced)
-
-        // 激进:「中」也带,话题一天就算;「低」的(不归纳)仍然不带
-        val aggressive = e.runner.observed(LearnLevel.Aggressive, tier)!!
-        for (yes in listOf("中档的一句", "两档合在一起的", "跑鞋", "只有一天", "李四")) assertTrue(yes, yes in aggressive)
-        for (no in listOf("体检", "不归纳的", "还没确立")) assertFalse(no, no in aggressive)
-
-        // 「敏感类推断」开着才带敏感的
-        e.sensitive = true
-        assertTrue("体检" in e.runner.observed(LearnLevel.Balanced, tier)!!)
-
-        // 「当日消息归纳」关着:不带归纳的句子,话题和联系人照带;归纳关着:什么都不带
-        e.digest = false
-        val noDigest = e.runner.observed(LearnLevel.Balanced, tier)!!
-        assertFalse("高档的一句" in noDigest)
-        assertTrue("徒步" in noDigest)
-        e.on = false
-        assertEquals(null, e.runner.observed(LearnLevel.Aggressive, tier))
-    }
-
-    // 「应用访问」读不出来:原文、句子、话题都还在,但不收新的、不发、不往任务里带;读得出来了照旧
-    @Test fun suspendedKeepsEverythingButCollectsSendsAndCarriesNothing() = runTest {
-        val e = Env(this)
-        e.digest = true
-        e.model.notesReply = { oneNote }
-        e.store.data = TopicPoolData(topics = listOf(
-            ObservedTopic("k1", TopicKind.Interest, "徒步", 1L, start).on("com.high" to listOf(20_000L, 19_999L)),
-        ))
-        e.digestStore.data = DigestData(days = listOf(
-            DayDigest(19_999, start, listOf(DigestLine("昨天的一句", apps = listOf("com.high")))),
-        ))
-        e.post(pkg = "com.high", count = 20)
-        val tier: (String) -> SourceTier = { SourceTier.High }
-        val from = start
-        val to = start + LearnTuning.DAY_MS
-        assertTrue("昨天的一句" in e.runner.observed(LearnLevel.Aggressive, tier)!!)
-        assertEquals(20, e.runner.notices(from, to, LearnLevel.Aggressive, tier)!!.entries.size)
-        assertTrue(e.runner.digests(DigestLevel.Day, LearnLevel.Aggressive, tier)!!.digests.isNotEmpty())
-        val journal = e.journal.texts
-        val notes = e.digestStore.texts
-        val calls = e.model.calls.size
-
-        e.suspended = true
-        e.runner.poke()
-        runCurrent()
-        assertEquals(LearnStatus.Suspended, e.runner.state.value.status)
-        assertEquals(null, e.runner.observed(LearnLevel.Aggressive, tier))
-        assertEquals(null, e.runner.notices(from, to, LearnLevel.Aggressive, tier))
-        assertEquals(null, e.runner.digests(DigestLevel.Day, LearnLevel.Aggressive, tier))
-        // 这期间来的不收(原文也不记),手动要一份归纳也不发
-        e.post(pkg = "com.high", count = 20)
-        e.runner.digestToday()
-        wait(LearnTuning.DAY_MS / 2)
-        assertEquals(calls, e.model.calls.size)
-        assertEquals(journal, e.journal.texts)
-        assertEquals(notes, e.digestStore.texts)
-        assertEquals(0, e.journal.wipes)
-        assertEquals(0, e.digestStore.wipes)
-        assertEquals(0, e.store.wipes)
-        assertEquals(1, e.store.data.topics.size)
-
-        e.suspended = false
-        e.runner.poke()
-        runCurrent()
-        // 接着做的只有本来就排着的(没凑够一批、这时到期了的那几条去归纳话题);
-        // 停着的时候点的「归纳今天到现在的」不作数,读得出来了也不补发
-        assertEquals(listOf("learn"), e.model.kinds.drop(calls))
-        assertTrue("昨天的一句" in e.runner.observed(LearnLevel.Aggressive, tier)!!)
-        assertEquals(journal.size, e.runner.notices(from - LearnTuning.DAY_MS, to + LearnTuning.DAY_MS, LearnLevel.Aggressive, tier)!!.entries.size)
-    }
-
-    // 任务读通知:只给档位够格的 App 的原文和句子;「当日消息归纳」关着、最保守的一档时没有
-    @Test fun noticesForTasksFollowTheLevelAndTier() = runTest {
+    // 任务读通知:选了的 App 都给;「当日消息归纳」关着时没有
+    @Test fun noticesForTasksGiveEverySelectedApp() = runTest {
         val e = Env(this)
         e.digest = true
         e.model.notesReply = { oneNote }
         e.post(pkg = "com.high", count = 20)
         e.post(pkg = "com.mid", count = 20)
-        val tier: (String) -> SourceTier = { if (it == "com.high") SourceTier.High else SourceTier.Mid }
         val from = start
         val to = start + LearnTuning.DAY_MS
-        assertEquals(null, e.runner.notices(from, to, LearnLevel.Conservative, tier))
-        val balanced = e.runner.notices(from, to, LearnLevel.Balanced, tier)!!
-        assertEquals(setOf("com.high"), balanced.entries.map { it.packageName }.toSet())
-        assertEquals(20, balanced.entries.size)
-        assertEquals(listOf("com.high"), balanced.notes.map { it.packageName })
-        // 另一个 App 也有通知,只是档位不够:给个数,好让读的人说「还有一个 App 的没看」
-        assertEquals(1, balanced.withheldApps)
-        val aggressive = e.runner.notices(from, to, LearnLevel.Aggressive, tier)!!
+        val aggressive = e.runner.notices(from, to)!!
         assertEquals(40, aggressive.entries.size)
         assertEquals(2, aggressive.notes.size)
         assertEquals(0, aggressive.withheldApps)
         assertFalse(aggressive.notesUnavailable)
         // 时间范围之外的不给
-        assertTrue(e.runner.notices(to, to + LearnTuning.DAY_MS, LearnLevel.Aggressive, tier)!!.entries.isEmpty())
+        assertTrue(e.runner.notices(to, to + LearnTuning.DAY_MS)!!.entries.isEmpty())
         // 归纳那份这会儿读不出来(换一个进程):原文照给,句子是空的,并且说得出「读不出来」
         e.digestStore.failLoad = true
-        val unreadable = restarted(e).notices(from, to, LearnLevel.Aggressive, tier)!!
+        val unreadable = restarted(e).notices(from, to)!!
         assertEquals(40, unreadable.entries.size)
         assertTrue(unreadable.notes.isEmpty())
         assertTrue(unreadable.notesUnavailable)
         e.digestStore.failLoad = false
         e.digest = false
-        assertEquals(null, e.runner.notices(from, to, LearnLevel.Aggressive, tier))
+        assertEquals(null, e.runner.notices(from, to))
     }
 
     // ---- 当日消息归纳的第 3 级(周)、第 4 级(月) ----
@@ -2702,35 +2514,8 @@ class LearnRunnerTest {
         assertFalse("week" in e.model.kinds || "month" in e.model.kinds)
     }
 
-    // 带进任务的那一段:刚过完的那一周、那个月的归纳(完整的那份)也带,同样只带依据的 App 都够格的句子;「到现在为止」的不当成上周
-    @Test fun observedCarriesLastWeekAndLastMonth() = runTest {
-        val e = Env(this)
-        e.digest = true
-        // 今天是 20000(2024-10-04 周五):上周从 19989(9-23)起,上个月是九月(管 8-26 到 9-29)
-        val lastWeek = 19_989L
-        val sept = java.time.LocalDate.of(2024, 9, 1).toEpochDay()
-        e.digestStore.data = DigestData(
-            weeks = listOf(
-                SpanDigest(lastWeek, start, listOf(DigestLine("上周高档的一句", apps = listOf("com.high")), DigestLine("上周中档的一句", apps = listOf("com.mid")))),
-                SpanDigest(19_996L, start, listOf(DigestLine("本周到现在的", apps = listOf("com.high"))), partial = true),
-            ),
-            months = listOf(SpanDigest(sept, start, listOf(DigestLine("九月高档的一句", apps = listOf("com.high"))))),
-        )
-        val tier: (String) -> SourceTier = { if (it == "com.high") SourceTier.High else SourceTier.Mid }
-        val balanced = e.runner.observed(LearnLevel.Balanced, tier)!!
-        assertTrue(balanced, "Last week (2024-09-23 to 2024-09-29):" in balanced && "上周高档的一句" in balanced)
-        assertTrue(balanced, "Last month (2024-08-26 to 2024-09-29):" in balanced && "九月高档的一句" in balanced)
-        for (no in listOf("上周中档的一句", "本周到现在的")) assertFalse(no, no in balanced)
-        assertTrue("上周中档的一句" in e.runner.observed(LearnLevel.Aggressive, tier)!!)
-        // 上周那份还只是「到现在为止」的(过完之后还没重做):不带
-        e.runner.clearAll()
-        e.digestStore.data = DigestData(weeks = listOf(SpanDigest(lastWeek, start, listOf(DigestLine("半截的", apps = listOf("com.high"))), partial = true)))
-        val f = Env(this).also { it.digest = true; it.digestStore.data = e.digestStore.data }
-        assertEquals(null, f.runner.observed(LearnLevel.Balanced, tier))
-    }
-
-    // 任务读存着的归纳:各级新的在前,只给依据的 App 都够格的句子,给不出句子的那份不列,没给的句子有个数;条件和读通知原文一样
-    @Test fun digestsForTasksFollowTheLevelAndTier() = runTest {
+    // 任务读存着的归纳:各级新的在前,选了的 App 的句子都给;条件和读通知原文一样
+    @Test fun digestsForTasksGiveEverySelectedApp() = runTest {
         val e = Env(this)
         e.digest = true
         val oct = java.time.LocalDate.of(2024, 10, 1).toEpochDay()
@@ -2742,26 +2527,20 @@ class LearnRunnerTest {
             weeks = listOf(SpanDigest(19_989, start, listOf(DigestLine("上周高档的", apps = listOf("com.high"))))),
             months = listOf(SpanDigest(oct, start, listOf(DigestLine("十月高档的", apps = listOf("com.high"))), partial = true)),
         )
-        val tier: (String) -> SourceTier = { if (it == "com.high") SourceTier.High else SourceTier.Mid }
-        assertEquals(null, e.runner.digests(DigestLevel.Day, LearnLevel.Conservative, tier))
-        val days = e.runner.digests(DigestLevel.Day, LearnLevel.Balanced, tier)!!
-        assertEquals(listOf(19_999L), days.digests.map { it.start })
-        assertEquals(listOf("昨天高档的"), days.digests.single().lines.map { it.text })
+        val all = e.runner.digests(DigestLevel.Day)!!
         // 做的时候漏了几句也带给读的人
-        assertEquals(4, days.digests.single().leftOut)
-        assertEquals(2, days.withheldLines)
-        val all = e.runner.digests(DigestLevel.Day, LearnLevel.Aggressive, tier)!!
+        assertEquals(4, all.digests.single { it.start == 19_999L }.leftOut)
         assertEquals(listOf(20_000L, 19_999L), all.digests.map { it.start })
         assertEquals(listOf(true, false), all.digests.map { it.partial })
         assertEquals(0, all.withheldLines)
-        val week = e.runner.digests(DigestLevel.Week, LearnLevel.Balanced, tier)!!.digests.single()
+        val week = e.runner.digests(DigestLevel.Week)!!.digests.single()
         assertEquals(19_989L to 19_995L, week.start to week.end)
         // 月归纳:给的是它实际管到的日子(2024 年 10 月管 9-30 到 10-27)
-        val month = e.runner.digests(DigestLevel.Month, LearnLevel.Balanced, tier)!!.digests.single()
+        val month = e.runner.digests(DigestLevel.Month)!!.digests.single()
         assertEquals(java.time.LocalDate.of(2024, 9, 30).toEpochDay() to java.time.LocalDate.of(2024, 10, 27).toEpochDay(), month.start to month.end)
         assertTrue(month.partial)
         e.digest = false
-        assertEquals(null, e.runner.digests(DigestLevel.Week, LearnLevel.Aggressive, tier))
+        assertEquals(null, e.runner.digests(DigestLevel.Week))
     }
 
     // ---- 删了就不再自动做 ----
@@ -2940,10 +2719,8 @@ class LearnRunnerTest {
         e.post(pkg = "com.shop", count = 20)
         nudge(e)
         assertEquals(calls, e.model.calls.size)
-        // 关着的时候也带不进任务、工具也读不到
-        val high: (String) -> SourceTier = { SourceTier.High }
-        assertEquals(null, e.runner.observed(LearnLevel.Aggressive, high))
-        assertEquals(null, e.runner.digests(DigestLevel.Day, LearnLevel.Aggressive, high))
+        // 关着的时候工具也读不到
+        assertEquals(null, e.runner.digests(DigestLevel.Day))
     }
 
     // 关着的时候(总开关关着,或「当日消息归纳」关着):清掉某个 App、把它调成不再归纳、单删、清空全部,都照样去掉各级里的句子
@@ -2999,7 +2776,7 @@ class LearnRunnerTest {
     }
 
     // 总开关开着、但用户还没同意过把通知发给模型(没配模型时打开的):归纳这边什么都不攒,原文也不落盘;
-    // 同意之后才开始收。同意过、只是模型变了在等重新确认的,照收不发
+    // 同意之后才开始收
     @Test fun nothingIsGatheredForLearningBeforeConsent() = runTest {
         val e = Env(this)
         e.digest = true
@@ -3013,14 +2790,6 @@ class LearnRunnerTest {
         e.model.notesReply = { oneNote }
         e.post(pkg = "com.shop", count = 20)
         assertEquals(listOf("learn", "notes"), e.model.kinds)
-        // 模型变了:同意的记录还在,对不上现在的模型。不发,但接着收
-        val f = Env(this)
-        f.digest = true
-        f.effective = TriageTarget("other", "Other", "m2")
-        f.post(pkg = "com.shop", count = 20)
-        assertTrue(f.model.calls.isEmpty())
-        assertEquals(20, f.runner.state.value.pending)
-        assertEquals(LearnStatus.NeedsConsent, f.runner.state.value.status)
     }
 
     // ---- 清除要彻底,读不出来的时候不能误删 ----
@@ -3427,7 +3196,7 @@ class LearnRunnerTest {
         assertEquals(saves + 1, e.journal.saves)
         // 没有过期的就不为这个多存一次(换一个进程,让它把原文读进来)
         val again = restarted(e)
-        val view = again.notices(e.now() - LearnTuning.DAY_MS, e.now() + 1, LearnLevel.Aggressive) { SourceTier.High }!!
+        val view = again.notices(e.now() - LearnTuning.DAY_MS, e.now() + 1)!!
         assertEquals(listOf("还新的原文"), view.entries.map { it.text })
         assertEquals(saves + 1, e.journal.saves)
     }
@@ -3452,14 +3221,13 @@ class LearnRunnerTest {
                 SpanDigest(DigestPool.monthOf(DigestPool.monthOf(today) - 1), 1, line("上个月")),
             ),
         )
-        val tier: (String) -> SourceTier = { SourceTier.High }
-        // 三条读的路,各自从一份没清过的文件开始
+        // 两条读的路,各自从一份没清过的文件开始
         run {
             val e = Env(this); e.digest = true; e.digestStore.data = data
-            val days = e.runner.digests(DigestLevel.Day, LearnLevel.Balanced, tier)!!
+            val days = e.runner.digests(DigestLevel.Day)!!
             assertEquals(listOf("昨天"), days.digests.flatMap { d -> d.lines.map { it.text } })
-            assertEquals(listOf("上周"), e.runner.digests(DigestLevel.Week, LearnLevel.Balanced, tier)!!.digests.flatMap { d -> d.lines.map { it.text } })
-            assertEquals(listOf("上个月"), e.runner.digests(DigestLevel.Month, LearnLevel.Balanced, tier)!!.digests.flatMap { d -> d.lines.map { it.text } })
+            assertEquals(listOf("上周"), e.runner.digests(DigestLevel.Week)!!.digests.flatMap { d -> d.lines.map { it.text } })
+            assertEquals(listOf("上个月"), e.runner.digests(DigestLevel.Month)!!.digests.flatMap { d -> d.lines.map { it.text } })
             // 文件里也去掉了
             assertEquals(listOf("kept"), e.digestStore.data.notes.map { it.id })
             assertEquals(listOf(today - 1), e.digestStore.data.days.map { it.day })
@@ -3469,16 +3237,9 @@ class LearnRunnerTest {
         run {
             val e = Env(this); e.digest = true; e.digestStore.data = data
             e.journal.data = NoticeJournalData(sinceMs = start, entries = emptyList())
-            val view = e.runner.notices(start - 30 * LearnTuning.DAY_MS, start + LearnTuning.DAY_MS, LearnLevel.Balanced, tier)!!
+            val view = e.runner.notices(start - 30 * LearnTuning.DAY_MS, start + LearnTuning.DAY_MS)!!
             assertEquals(listOf("今天的一句"), view.notes.map { it.text })
             assertEquals(listOf("kept"), e.digestStore.data.notes.map { it.id })
-        }
-        run {
-            val e = Env(this); e.digest = true; e.digestStore.data = data
-            val carried = e.runner.observed(LearnLevel.Balanced, tier)!!
-            assertTrue("昨天" in carried)
-            for (no in listOf("过期的一天", "过期的一周", "过期的一个月")) assertFalse(no, no in carried)
-            assertEquals(listOf(today - 1), e.digestStore.data.days.map { it.day })
         }
         // 没人读也一样:平常有事看一遍时就清
         run {

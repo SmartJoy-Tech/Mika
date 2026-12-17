@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">پیش‌نویس پیگیری در WeChat</string>
+    <string name="calls_draft_title">پیش‌نویس پیام پیگیری</string>
     <string name="calls_draft_edit">ویرایش</string>
     <string name="calls_draft_copy">کپی</string>
     <string name="calls_draft_copied">کپی شد</string>

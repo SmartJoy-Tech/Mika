@@ -1,5 +1,6 @@
 package com.wangzan101.mika.voicecall
 
+import com.wangzan101.mika.core.model.Pcm16
 import android.media.MediaRecorder
 import com.wangzan101.mika.calls.CallInputPacer
 import com.wangzan101.mika.calls.CallPlaybackQueue
@@ -7,7 +8,6 @@ import com.wangzan101.mika.calls.CallRealtimeSession
 import com.wangzan101.mika.calls.VolcRealtimeEvent
 import com.wangzan101.mika.calls.VolcRealtimeException
 import com.wangzan101.mika.calls.VolcRealtimeProtocol
-import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -166,7 +166,7 @@ class VoiceCallSession(
         markActivity(fromMika = false)
         onUserTranscript(clean, true)
         _turn.value = VoiceCallTurn.Thinking
-        requestGate.onUserTranscript(clean)
+        requestGate.onUserTranscript(clean, fromProvider = false)
         if (live?.sendUserText(clean) == true) return
         requestGate.acceptTyped(clean)
         onTypedText(clean)
@@ -334,7 +334,7 @@ class VoiceCallSession(
     }
 
     private suspend fun runActive(realtime: CallRealtimeSession) {
-        val queue = CallPlaybackQueue()
+        val queue = CallPlaybackQueue(realtime.playbackBufferBytes)
         try {
             coroutineScope {
                 launch { writeLoop(queue) }
@@ -378,7 +378,27 @@ class VoiceCallSession(
         }
     }
 
-    private suspend fun readEvents(realtime: CallRealtimeSession, queue: CallPlaybackQueue) {
+    private suspend fun readEvents(realtime: CallRealtimeSession, queue: CallPlaybackQueue): Unit = coroutineScope {
+        // OpenAI 的当轮转写和回复并行生成,function_call 可能先到:先扣住,等转写登记(最多 HELD_CALL_MS)再过闸
+        val held = mutableListOf<VolcRealtimeEvent.FunctionCall>()
+        var awaitingTranscript = false
+        var holdTimer: Job? = null
+        fun releaseHeld() = synchronized(held) {
+            awaitingTranscript = false
+            holdTimer?.cancel()
+            holdTimer = null
+            val calls = held.toList()
+            held.clear()
+            calls.forEach { handleFunctionCall(realtime, it) }
+        }
+        fun onFunctionCall(event: VolcRealtimeEvent.FunctionCall) = synchronized(held) {
+            if (!awaitingTranscript) return@synchronized handleFunctionCall(realtime, event)
+            held += event
+            if (holdTimer == null) holdTimer = launch {
+                delay(HELD_CALL_MS)
+                releaseHeld()
+            }
+        }
         val assistantText = StringBuilder()
         fun flushAssistantText(final: Boolean) {
             if (assistantText.isEmpty()) return
@@ -399,7 +419,11 @@ class VoiceCallSession(
                 VolcRealtimeEvent.UserSpeaking, VolcRealtimeEvent.AssistantInterrupted -> {
                     if (event == VolcRealtimeEvent.UserSpeaking) markActivity(fromMika = false)
                     // 用户又开口:上一句话授权的调用到此为止
-                    if (event == VolcRealtimeEvent.UserSpeaking) requestGate.onUserTurnStart()
+                    if (event == VolcRealtimeEvent.UserSpeaking) {
+                        releaseHeld()
+                        requestGate.onUserTurnStart()
+                        synchronized(held) { awaitingTranscript = true }
+                    }
                     queue.invalidate()
                     audio.interruptPlayback()
                     _speakerLevel.value = 0f
@@ -410,10 +434,12 @@ class VoiceCallSession(
                     markActivity(fromMika = false)
                     onUserTranscript(event.text, event.isFinal)
                     if (event.isFinal && event.isCurrentTurn) _turn.value = VoiceCallTurn.Thinking
+                    if (event.isFinal) requestGate.onTranscriptionObserved()
                     // 先登记当轮 final+complete 转写,之后的 function_call 才有资格过闸
                     if (event.isFinal && event.isCompleteFinal && event.isCurrentTurn && !event.hasUnresolvedPriorTurn) {
                         requestGate.onUserTranscript(event.text)
                     }
+                    if (event.isFinal && event.isCurrentTurn) releaseHeld()
                 }
                 is VolcRealtimeEvent.AssistantTranscript -> {
                     markActivity(fromMika = true)
@@ -424,8 +450,12 @@ class VoiceCallSession(
                     }
                 }
                 VolcRealtimeEvent.AssistantTextEnded -> flushAssistantText(final = true)
-                VolcRealtimeEvent.UserTranscriptionEmpty, VolcRealtimeEvent.UserTranscriptionFailed -> listen()
-                is VolcRealtimeEvent.FunctionCall -> handleFunctionCall(realtime, event)
+                VolcRealtimeEvent.UserTranscriptionEmpty, VolcRealtimeEvent.UserTranscriptionFailed -> {
+                    requestGate.onTranscriptionObserved()
+                    releaseHeld()
+                    listen()
+                }
+                is VolcRealtimeEvent.FunctionCall -> onFunctionCall(event)
                 is VolcRealtimeEvent.Failed -> throw event.error
                 VolcRealtimeEvent.Closed -> throw VolcRealtimeException(VolcRealtimeException.Kind.NETWORK)
                 else -> Unit
@@ -435,7 +465,7 @@ class VoiceCallSession(
     }
 
     /**
-     * 带原话(words)的前台工具先过安全闸,放行的原话核对过落在当轮转写里,换成整句交出去;
+     * 带原话(words)的前台工具先过安全闸,放行的原话核对过是在复述当轮转写,换成整句交出去;
      * 不带原话的照样交出去,由前台执行器拒掉(四个工具都要原话)。
      */
     private fun handleFunctionCall(realtime: CallRealtimeSession, event: VolcRealtimeEvent.FunctionCall) {
@@ -518,23 +548,9 @@ class VoiceCallSession(
         }
     }
 
-    private fun levelOf(chunk: ShortArray): Float {
-        if (chunk.isEmpty()) return 0f
-        var sum = 0.0
-        for (sample in chunk) sum += sample.toDouble() * sample
-        return (sqrt(sum / chunk.size) / LEVEL_FULL_SCALE).coerceIn(0.0, 1.0).toFloat()
-    }
+    private fun levelOf(chunk: ShortArray): Float = Pcm16.level(chunk, fullScale = LEVEL_FULL_SCALE)
 
-    private fun levelOf(pcm: ByteArray, byteCount: Int): Float {
-        val samples = byteCount / 2
-        if (samples <= 0) return 0f
-        var sum = 0.0
-        for (i in 0 until samples) {
-            val sample = ((pcm[2 * i].toInt() and 0xFF) or (pcm[2 * i + 1].toInt() shl 8)).toShort()
-            sum += sample.toDouble() * sample
-        }
-        return (sqrt(sum / samples) / LEVEL_FULL_SCALE).coerceIn(0.0, 1.0).toFloat()
-    }
+    private fun levelOf(pcm: ByteArray, byteCount: Int): Float = Pcm16.level(pcm, byteCount, LEVEL_FULL_SCALE)
 
     private fun endedFor(reason: EndReason) = VoiceCallState.Ended(
         reason,
@@ -556,6 +572,8 @@ class VoiceCallSession(
         /** 播放停了多久算这轮说完。 */
         const val SPEAKING_IDLE_MS = 700L
         const val TURN_POLL_MS = 100L
+        /** 当轮转写还没到时,工具调用最多扣这么久再过闸。 */
+        const val HELD_CALL_MS = 3_000L
         private const val MAX_ASSISTANT_TURN_CHARS = 1_024
         private const val LEVEL_FULL_SCALE = 8_000.0
     }

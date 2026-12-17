@@ -44,7 +44,8 @@ object IrreversibleDetector {
         "支付" to IrrevAction.pay, "付款" to IrrevAction.pay, "转账" to IrrevAction.pay,
         "删除" to IrrevAction.delete, "撤回" to IrrevAction.delete,
         "下单" to IrrevAction.order, "购买" to IrrevAction.order, "结算" to IrrevAction.order, "结账" to IrrevAction.order,
-        "取消订单" to IrrevAction.order, "确认收货" to IrrevAction.order, "退款" to IrrevAction.order,
+        // 收回钱、了结订单的:不花钱,按提交算(对外、收不回,但不是付款)
+        "取消订单" to IrrevAction.submit, "确认收货" to IrrevAction.submit, "退款" to IrrevAction.submit,
         "转发" to IrrevAction.send,
     )
     private const val STRONG_MAX_LEN = 12
@@ -69,7 +70,7 @@ object IrreversibleDetector {
     /** 等于词,或后面只跟标点(「评论(23)」「回复 3」是入口和计数,不算)。 */
     val PUNCT_WORDS: Map<IrrevAction, List<String>> = linkedMapOf(IrrevAction.send to listOf("评论", "回复"))
 
-    /** 等于词,或前面是「立即」「确认」。 */
+    /** 等于词,或前面是「立即」「确认」;屏上有应付金额时算下单,否则算提交(免费的预约、报名不花钱)。 */
     val BOOKING_WORDS = listOf("预约", "报名")
     private val BOOKING_PREFIXES = listOf("", "立即", "确认")
 
@@ -339,7 +340,10 @@ object IrreversibleDetector {
         for ((action, words) in PUNCT_WORDS) for (w in words) {
             if (n.startsWith(w) && n.drop(w.length).none { it.isLetterOrDigit() }) return action
         }
-        if (BOOKING_WORDS.any { w -> BOOKING_PREFIXES.any { n == it + w } }) return IrrevAction.order
+        // 预约、报名:屏上有应付金额才是下单(要付钱),免费的按提交算
+        if (BOOKING_WORDS.any { w -> BOOKING_PREFIXES.any { n == it + w } }) {
+            return if (screen != null && hasPayableAmount(screen)) IrrevAction.order else IrrevAction.submit
+        }
         val lower = raw.lowercase()
         for ((w, action) in ENGLISH) {
             if (lower.startsWith(w) && lower.getOrNull(w.length)?.isLetter() != true) return action
@@ -393,13 +397,15 @@ object IrreversibleDetector {
     }
 
     /**
-     * 同屏(弹窗、底部面板)的上下文:有付款词就是付款;否则按第一个非下单类强词(如删除确认框);
+     * 同屏(弹窗、底部面板)的上下文:有取消订单、退款一类就是它(不花钱的那一步的确认框);有付款词就是付款;
+     * 否则按第一个非下单类强词(如删除确认框);
      * 有金额且同屏有付款方式、收银台、验密一类字样(或任意长度的一段里有支付/付款)也是付款;
      * 再否则有下单词或金额,按下单(下单的同意要和屏上金额对得上,见 [ConfirmationGate]);都没有就不是。
      * 金额:合计一类总算;别的金额在可滚动区里、而被点的元素不在那个区里时不算(筛选面板的价格档、商品列表)。
      */
     private fun contextAction(screen: ScreenSnapshot, hit: UiElement?): IrrevAction? {
         val found = screen.elements.mapNotNull { strong(it.name) }
+        if (IrrevAction.submit in found) return IrrevAction.submit
         if (IrrevAction.pay in found) return IrrevAction.pay
         found.firstOrNull { it != IrrevAction.order }?.let { return it }
         val shown = screen.elements.filter { !it.editable && !it.hint }

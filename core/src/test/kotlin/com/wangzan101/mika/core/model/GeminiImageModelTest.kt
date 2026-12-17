@@ -67,6 +67,12 @@ class GeminiImageModelTest {
         assertEquals("a cat", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
     }
 
+    @Test fun baseUrlEndingInV1betaIsNotDoubled() = runTest {
+        server.enqueue(ok(imageResponse()))
+        GeminiImageModel(server.url("/v1beta/").toString(), "gk", "image-x", caps(), OkHttpClient()).generate(ImageRequest("a cat", ImageAspect.Landscape, 1))
+        assertEquals("/v1beta/models/image-x:generateContent", server.takeRequest().path)
+    }
+
     @Test fun sendsReferenceImagesInline() = runTest {
         server.enqueue(ok(imageResponse()))
         val ref = ImageReference(png, "image/png")

@@ -81,7 +81,7 @@ import kotlin.math.roundToInt
 /**
  * 网页端口:在当前标签上实现和手机同一套读屏与动作。
  * 点击、滑动、打字、按键都走真实输入,事后诚实核实。标签有 DevTools 会话时点击、按键、插入文字走它的鼠标键盘(桌面版网页要真实鼠标语义),
- * 没有或调用失败时走 [WebInput] 的原生触摸和按键;滚动始终走原生滑动(DevTools 滚轮在后台标签会卡死页面输入)。核实:
+ * 没有或调用失败时走 [WebInput] 的原生触摸和按键;滚动([scroll])在桌面版且标签正在显示时用滚轮,否则用原生滑动。核实:
  * 「变了没有」比较地址、页面变动计数和元素树指纹,等页面安静(连续 500 毫秒无变动且主文档不在加载)、至多 3 秒;
  * 标签有 DevTools 会话时,本次动作发出的请求还在途就再等它们、合计至多 5 秒([settle]),等不到在结果里记 settled=false;
  * 换了主机名记在 appSwitched;打字后回读,折叠空白后整段比较,密码框不读值(UNKNOWN)。
@@ -181,6 +181,7 @@ class WebScreen(
 
     override suspend fun snapshot(): ScreenSnapshot {
         val tab = currentTab()?.takeIf { !it.crashed } ?: return emptySnapshot(currentTab())
+        attachFirst(tab)
         if (borrowed(tab)) unzoom(tab)
         val id = "w${tab.id}-${nextId()}"
         val snap = read(tab, id, id, fuse = true)
@@ -318,6 +319,27 @@ class WebScreen(
                 mouseDoubleClick(CdpGeometry.toCss(x, k), CdpGeometry.toCss(y, k))
             }
             if (!clicked) nativeDoubleTap(tab, x, y)
+            true
+        }
+    }
+
+    override suspend fun longPressRef(ref: String, snapshotId: String, holdMs: Long): ActionResult {
+        val tab = when (val r = ready()) { is Ready.Fail -> return r.result; is Ready.Tab -> r.tab }
+        val t = resolve(tab, ref, snapshotId) ?: return STALE
+        val p = when (val hit = reachable(tab, t)) {
+            is Reach.Point -> hit
+            is Reach.Blocked -> return hit.result
+        }
+        return verified(tab, t.relocatedTo) {
+            input(tab).hold(p.x, p.y, holdMs)
+            true
+        }
+    }
+
+    override suspend fun longPressXY(x: Int, y: Int, holdMs: Long): ActionResult {
+        val tab = when (val r = ready()) { is Ready.Fail -> return r.result; is Ready.Tab -> r.tab }
+        return verified(tab) {
+            input(tab).hold(x, y, holdMs)
             true
         }
     }
@@ -659,6 +681,23 @@ class WebScreen(
         )
     }
 
+    /**
+     * 这个标签还没连过 DevTools(页面弹出的窗口、内存回收后重新加载的、从浏览器页借来或收下的):先连上、等页面安静,再读、再操作。
+     * 页面在连上之前已按退路加载过时,第一次连上会为换成桌面版(或选定的语言)重新加载一次;不先等完,
+     * 读到的编号、发出的点击就落在正在重新加载的页面上(点击落空)。连不上(这台手机没有 DevTools)立刻返回。
+     */
+    internal suspend fun attachFirst(tab: WebTab) {
+        if (tab.devtools.targetId(tab) != null) return
+        if (tab.devtools.awaitSession(tab) != null && !tab.crashed && !tab.destroyed) settle(tab)
+    }
+
+    /** 本任务此刻的标签;不是任务的网页端口(没有标签池)为 null。 */
+    internal suspend fun tabsNow(): List<TabInfo>? {
+        val p = pool ?: return null
+        val t = taskId ?: return null
+        return withContext(Dispatchers.Main) { p.list(t) }
+    }
+
     override suspend fun tabs(): List<TabInfo> {
         val pool = pool ?: throw UnsupportedOperationException(NO_POOL)
         return withContext(Dispatchers.Main) { pool.list(taskId!!) }
@@ -669,10 +708,9 @@ class WebScreen(
         val pool = pool ?: throw UnsupportedOperationException(NO_POOL)
         // 当前页面在用户手上:不切走(切走会把它从接管界面里换下来)
         pool.current(taskId!!)?.takeIf { pool.isLocked(it.id) }?.let { throw WebTabHandedOver(it.id) }
-        return withContext(Dispatchers.Main) {
-            pool.switchTo(taskId!!, tabId) ?: return@withContext null
-            pool.list(taskId).firstOrNull { it.tabId == tabId }
-        }
+        val tab = withContext(Dispatchers.Main) { pool.switchTo(taskId!!, tabId) } ?: return null
+        attachFirst(tab)
+        return withContext(Dispatchers.Main) { pool.list(taskId!!).firstOrNull { it.tabId == tabId } }
     }
 
     /** 只能关本任务的标签。 */
@@ -744,7 +782,6 @@ class WebScreen(
             val met = n.awaitIdle(timeoutMs - (clock() - start))
             return WaitOutcome(met, clock() - start, url(tab))
         }
-        val want = collapse(value.orEmpty())
         val deadline = start + timeoutMs
         while (true) {
             if (tab.crashed) throw WebTabCrashed(tab.id)
@@ -752,9 +789,7 @@ class WebScreen(
                 WaitKind.URL_CONTAINS -> url(tab).orEmpty().contains(value.orEmpty(), ignoreCase = true)
                 else -> {
                     dialogGuard(tab)
-                    val raw = script(tab).readPage(WAIT_TEXT_CHARS, 0, scroll = false)
-                    val text = (runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()?.get("text") as? JsonPrimitive)?.content.orEmpty()
-                    collapse(text).contains(want, ignoreCase = true) == (kind == WaitKind.TEXT_PRESENT)
+                    script(tab).containsText(value.orEmpty()) == (kind == WaitKind.TEXT_PRESENT)
                 }
             }
             if (met || clock() >= deadline) return WaitOutcome(met, clock() - start, url(tab))
@@ -881,7 +916,6 @@ class WebScreen(
         const val BACKGROUND_CRASHED = "the page crashed while loading"
         const val BACKGROUND_DOWNLOAD = "the address is a file download, not a page"
         const val BACKGROUND_DIALOG = "the page opened a JavaScript dialog while loading"
-        const val WAIT_TEXT_CHARS = 200_000
         /** 问页面要下载名是一次脚本往返,通常几十毫秒;页面卡住时不为它拖住动作结果。 */
         const val DOWNLOAD_NAMING_CAP_MS = 1_500L
         const val POLL_MS = 100L

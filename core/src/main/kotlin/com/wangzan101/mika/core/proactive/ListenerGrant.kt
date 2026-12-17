@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.proactive
 
+import com.wangzan101.mika.core.model.takeWhole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -92,6 +93,6 @@ object ListenerGrant {
     /** 命令输出只留一行、截短,给日志用。 */
     fun shorten(output: String): String {
         val one = output.trim().replace(Regex("\\s+"), " ")
-        return if (one.length <= OUTPUT_LOG_LIMIT) one else one.take(OUTPUT_LOG_LIMIT) + "…"
+        return if (one.length <= OUTPUT_LOG_LIMIT) one else one.takeWhole(OUTPUT_LOG_LIMIT) + "…"
     }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_title">AI 接打電話</string>
+    <string name="calls_title">AI 電話</string>
     <string name="calls_action_failed">操作未完成，請檢查是否就緒後再試一次。</string>
     <string name="calls_ai_active">AI 正在通話</string>
     <string name="calls_answer_pending">即將自動接聽</string>
@@ -12,12 +12,11 @@
     <string name="calls_sim">撥出使用的 SIM 卡</string>
     <string name="calls_default">預設</string>
     <string name="calls_key_missing">尚未設定</string>
-    <string name="calls_profile">通話配置</string>
     <string name="calls_auto_answer">自動接聽來電</string>
     <string name="calls_all_incoming">接聽所有來電</string>
     <string name="calls_all_note">包含名單外號碼及隱藏號碼的來電</string>
     <string name="calls_allowlist">允許自動接聽的來電號碼</string>
-    <string name="calls_privacy_note">僅在 AI 處理通話期間將音訊傳送至所選語音服務，不儲存錄音。通話逐字稿會加密儲存在這支手機上，隨時可親自接手。</string>
+    <string name="calls_privacy_note">通話音訊只在 AI 接聽時傳給語音服務，預設不錄音。</string>
     <string name="calls_history_empty">目前沒有 AI 通話紀錄</string>
     <string name="calls_collapse">收合</string>
     <string name="calls_transcript">顯示通話逐字稿</string>
@@ -33,12 +32,9 @@
     <string name="calls_save">儲存</string>
     <string name="calls_cancel">取消</string>
     <string name="calls_greeting">開場白</string>
-    <string name="calls_instructions">通話目的與指示</string>
-    <string name="calls_duration">AI 最長通話時間（0 為不限，15–600 秒）</string>
+    <string name="calls_greeting_empty">不說開場白，等對方先開口</string>
     <string name="calls_speaker">音色 ID</string>
     <string name="calls_audio_route">通話音訊路徑</string>
-    <string name="calls_audio_verified">已實測本機通話雙方均能聽到聲音</string>
-    <string name="calls_verify_note">先手動撥打或接聽一通測試電話，確認雙方聲音正常後，再啟用自動接聽。</string>
     <string name="calls_tool_state">通話狀態</string>
     <string name="calls_tool_dial">撥打電話</string>
     <string name="calls_tool_hangup">掛斷電話</string>
@@ -63,7 +59,6 @@
     <string name="calls_no_transcript">這通電話沒有儲存文字記錄。</string>
     <string name="calls_only_list">僅接聽名單內號碼</string>
     <string name="calls_original_transcript">通話文字原文</string>
-    <string name="calls_rules">自動接聽規則</string>
     <string name="calls_setup_shell">請先連線 Mika 內建助理。</string>
     <string name="calls_sim_preferred">預設撥號 SIM：%1$s</string>
     <string name="calls_sim_unavailable">預設 SIM 無法使用，請重新選擇。</string>
@@ -91,6 +86,9 @@
     <string name="calls_history_search">搜尋號碼、結果或原文</string>
     <string name="calls_history_write_failed">本機通話記錄儲存失敗，最近的變動可能無法保留。</string>
     <string name="calls_instructions_entry">給 AI 交代</string>
+    <string name="calls_notes_moved_situation">所有電話</string>
+    <string name="calls_notes_moved_title">通話說明</string>
+    <string name="calls_instructions_count">%1$d 條</string>
     <string name="calls_live_transcript">即時文字</string>
     <string name="calls_live_waiting">正在等待對話…</string>
     <string name="calls_cancel_ai_answer">取消 AI 接聽</string>
@@ -136,8 +134,9 @@
     <string name="calls_default_greeting">您好，我是 Mika AI 電話助手。請問有什麼需要我轉告？</string>
     <string name="calls_task_greeting">您好，我是 Mika AI 電話助手。請問現在方便通話嗎？</string>
     <string name="calls_closing_line">時間差不多了，那我們先這樣吧</string>
-    <string name="calls_audio_probe_ready">音訊路徑具備運作條件，仍需雙向實機驗證</string>
+    <string name="calls_audio_probe_ready">音訊路徑具備運作條件</string>
     <string name="calls_audio_probe_unavailable">內建助手無法偵測電話音訊</string>
+    <string name="calls_audio_needs_shell">通話音訊必須以 shell 身分執行，但內建助手正以 root 執行。請在 Shizuku 裡改用無線偵錯啟動（不要用 root 啟動）；或者在 Mika 裡把「Shell 傳輸」改成「無線偵錯」。</string>
     <string name="calls_history_summary_updated">摘要已更新</string>
     <string name="calls_voice_briefing_left_foreground">已離開前景，未撥號</string>
     <string name="calls_voice_briefing_greeting">請交代這通電話要辦的事，我在聽。</string>
@@ -152,4 +151,15 @@
     <string name="calls_result_handed_off_to_dialer">已停止 AI，通話交給系統撥號器</string>
     <string name="calls_result_answer_canceled">已取消本次 AI 接聽</string>
     <string name="calls_label_value">%1$s：%2$s</string>
+    <string name="calls_prepare_done">電話伴侶已設定</string>
+    <string name="calls_turned_off_dialer_works">AI 電話已關閉，系統撥號器照常運作</string>
+    <string name="calls_audio_conflict_hint">通話時如果只有一方聽得到，可能是手機上別的功能佔用了通話音訊，例如通話自動錄音、AI 通話助理。關掉後再試。</string>
+    <string name="calls_audio_conflict_hint_xiaomi">小米、紅米、POCO 手機：在系統「電話」的設定裡關掉「通話錄音」中的自動錄音，以及「小愛通話」（AI 通話助理）。</string>
+    <string name="calls_voice_openai_key">OpenAI API 金鑰</string>
+    <string name="calls_audio_check_title">雙方聲音正常嗎？</string>
+    <string name="calls_audio_check_text">剛才那通 AI 電話，Mika 和對方都能聽到彼此嗎？不確定可以看看這通電話的記錄。</string>
+    <string name="calls_audio_check_ok">正常</string>
+    <string name="calls_audio_check_bad">不正常</string>
+    <string name="calls_audio_check_off">已關閉自動接聽。可以在「%1$s」裡換一種方式後再開啟。</string>
+    <string name="calls_audio_check_note">第一次 AI 接完電話，會問你一句雙方聲音是否正常；不正常就自動關閉。</string>
 </resources>

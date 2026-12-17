@@ -5,7 +5,7 @@
     <string name="calls_nav_receive">接聽</string>
     <string name="calls_nav_task">撥打</string>
     <string name="calls_rule_delay_summary">接聽等待：%1$d 秒</string>
-    <string name="calls_rule_scope">接聽範圍</string>
+    <string name="calls_rule_scope">接哪些來電</string>
     <string name="calls_sim_ask_each_time">不指定預設 SIM</string>
     <string name="calls_task_back_to_edit">返回修改</string>
     <string name="calls_task_confirm_dial">確認並撥打</string>

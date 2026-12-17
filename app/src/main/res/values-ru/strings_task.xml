@@ -7,12 +7,15 @@
     <string name="parallel_low_ram">У этого телефона мало памяти, поэтому приложения управляются по одному</string>
     <string name="skill_suspended">Этот навык в последнее время не срабатывал, поэтому он приостановлен: %1$s</string>
     <string name="skill_verified">Навык сработал и теперь используется постоянно: %1$s</string>
-    <string name="skill_learned">Mika выучила навык: %1$s</string>
-    <string name="skill_app_draft">Mika записала несколько фактов о приложении «%1$s», чтобы вы их просмотрели</string>
-    <string name="skill_app_revised">Mika переработала свои заметки о приложении «%1$s», чтобы вы их просмотрели</string>
     <string name="recovered_result">Восстановленный результат задачи</string>
     <string name="recover_delivery_failed">Последняя задача завершена, но уведомление с результатом не отправилось. Проверьте чат.</string>
     <string name="recover_maybe_delivered">Последний результат, возможно, уже был доставлен. Сначала проверьте чат, чтобы не сделать всё дважды.</string>
+    <plurals name="recover_images_failed">
+        <item quantity="one">Текстовый результат последней задачи доставлен, но %1$d изображение отправить не удалось. Проверьте чат.</item>
+        <item quantity="few">Текстовый результат последней задачи доставлен, но %1$d изображения отправить не удалось. Проверьте чат.</item>
+        <item quantity="many">Текстовый результат последней задачи доставлен, но %1$d изображений отправить не удалось. Проверьте чат.</item>
+        <item quantity="other">Текстовый результат последней задачи доставлен, но %1$d изображения отправить не удалось. Проверьте чат.</item>
+    </plurals>
     <string name="recover_interrupted_turn">Задача была прервана. Её можно запустить снова.</string>
     <string name="recover_interrupted">%1$s: прервано, можно перезапустить в чате</string>
     <string name="gate_pick_app">«%1$s» спрашивает, что использовать. Выберите на экране</string>
@@ -20,6 +23,7 @@
     <string name="gate_finish_app">«%1$s» ждёт вас на экране. Нажмите «Продолжить», когда закончите</string>
     <string name="gate_finish_unknown">Только что открытое приложение ждёт вас на экране. Нажмите «Продолжить», когда закончите</string>
     <string name="gate_moved_away">Вы открыли это приложение. Нажмите «Продолжить», когда закончите</string>
+    <string name="gate_moved_away_gave_up">Вы открыли это приложение. Никто не нажал «Продолжить» за %1$d мин., поэтому задача остановлена.</string>
     <string name="gate_move_back_failed">Не удалось вернуть приложение на экран Mika. Нажмите «Продолжить», чтобы повторить</string>
     <string name="gate_shell_down">Управление телефоном отключилось. Нажмите «Продолжить», когда оно подключится снова (или исправьте это в настройках)</string>
     <plurals name="queue_ahead">
@@ -38,9 +42,8 @@
     <string name="task_no_a11y">Служба специальных возможностей Mika выключена. Включите Mika в разделе «Специальные возможности» системных настроек.</string>
     <string name="task_a11y_not_running">Служба специальных возможностей Mika включена, но Android ещё не подключил её. Выключите Mika и включите снова в разделе «Специальные возможности» системных настроек. Если Android блокирует включение, сначала разрешите ограниченные настройки в сведениях о Mika.</string>
     <string name="task_error">Ошибка задачи: %1$s</string>
-    <string name="task_app_blocked">Приложение «%1$s» отключено, поэтому Mika не может его читать и использовать. Разрешите его в разделе «Настройки» › «Доступ к приложениям» и повторите попытку.</string>
+    <string name="task_app_blocked">Приложение «%1$s» отключено, поэтому Mika не может его читать и использовать. Разрешите его в разделе «Настройки» › «Управление телефоном › Доступ к приложениям» и повторите попытку.</string>
     <string name="task_app_this_app">Это приложение</string>
-    <string name="task_app_access_unavailable">Не удаётся прочитать настройки доступа к приложениям. Сбросьте их в разделе «Настройки» › «Доступ к приложениям» и повторите попытку.</string>
     <string name="task_app_protected">Этот экран нужно обработать самостоятельно; Mika не может автоматизировать его.</string>
     <string name="task_app_unverified">Не удалось подтвердить, какое приложение сейчас на переднем плане, поэтому больше ничего не сделано. Повторите попытку или сначала откройте нужное приложение.</string>
     <string name="task_condition_interrupted">Проверка условия прервана</string>
@@ -66,7 +69,7 @@
     <string name="task_running">Выполняется</string>
     <string name="chip_thinking">Думаю</string>
     <string name="chip_take_over">Ваш ход</string>
-    <string name="channel_task_accepted">Принято — задача зарегистрирована.</string>
+    <string name="channel_task_accepted">Mika думает…</string>
     <string name="task_step_note">Шаг %1$d: %2$s</string>
     <string name="task_wait_unlock">Ждём разблокировки</string>
     <string name="task_wait_unlock_body">Продолжим, как только вы разблокируете телефон</string>
@@ -77,24 +80,15 @@
     <string name="task_stopped_body">Вы остановили эту задачу</string>
     <string name="gate_user_on_page">Вы работаете со страницей, поэтому Mika приостановилась</string>
     <string name="task_no_phone_helper_usb">Помощник управления телефоном остановился (обычно после перезагрузки телефона). Откройте Mika и снова выполните команду запуска по USB; её можно скопировать в разделе «Настройка управления телефоном». Задачи с сайтами и файлами это не затрагивает.</string>
-    <string name="drawer_screens">Фоновые экраны</string>
-    <string name="screens_title">Фоновые экраны</string>
-    <string name="screens_empty">Сейчас нет выполняемых задач.</string>
-    <string name="screens_note">Каждая выполняемая задача работает на своём фоновом экране, так что ваш остаётся свободным. Нажмите на задачу, чтобы вернуться в её чат.</string>
-    <string name="screens_using_app">Работает с приложением «%1$s»</string>
-    <string name="screens_using_browser">Работает в браузере</string>
-    <string name="screens_no_app">Пока не открыла ни одного приложения</string>
-    <string name="screens_app_unknown">Сейчас не видно, какое приложение открыто</string>
     <string name="screens_preview">Показать экран в реальном времени</string>
     <string name="screens_hide_preview">Скрыть экран в реальном времени</string>
     <string name="screens_waiting">Ожидание</string>
     <string name="screens_needs_you">Нужны вы</string>
-    <string name="screens_zoom">Увеличить этот экран</string>
-    <string name="task_trigger_time_limit">Задача по расписанию работала дольше %1$d мин., поэтому остановлена.</string>
     <string name="trigger_failed_streak">Задача по расписанию: неудачных запусков подряд — %1$d</string>
     <string name="trigger_failed_streak_hint">Можно приостановить или изменить этот план на странице задач по расписанию.</string>
     <string name="task_no_phone_helper_shizuku">Управление телефоном не готово. Запустите Shizuku и предоставьте Mika разрешение (или проверьте «Управление телефоном» в настройках). Задачи в интернете и с файлами не затрагиваются.</string>
     <string name="task_video_submitted">Задача видео отправлена</string>
     <string name="task_video_queued">Задача видео в очереди</string>
     <string name="task_video_running">Создаётся видео…</string>
+    <string name="skill_learned_trial">Mika выучила навык, пока на пробе: %1$s</string>
 </resources>

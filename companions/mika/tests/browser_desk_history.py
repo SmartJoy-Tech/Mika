@@ -123,7 +123,7 @@ class DeskHistoryTest(unittest.TestCase):
             fixture.row_name = "later request"
             expect(page.locator(".trace-entry")).to_contain_text("later request", timeout=12000)
             fixture.enabled = False
-            expect(page.locator("#threads")).to_contain_text("允许电脑查看历史记录", timeout=12000)
+            expect(page.locator("#threads")).to_contain_text("查看历史记录", timeout=12000)
             expect(page.locator(".trace-entry")).to_have_count(0)
             expect(page.get_by_role("button", name="手机采集", exact=True)).to_have_count(0)
             self.assertEqual([], mutations(phone))

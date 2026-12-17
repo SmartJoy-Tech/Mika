@@ -118,3 +118,14 @@ object AppsAfterTask {
     private const val PLAYBACK_SECTION = "PlaybackActivityMonitor"
     private val PLAYER = Regex("""u/pid:(-?\d+)/-?\d+\s+state:(\w+)""")
 }
+
+/**
+ * 任务结束时留在主屏后面的一个任务([ShellService.kept]):键和留下时刻([android.os.SystemClock.elapsedRealtime])。
+ */
+internal data class KeptTask(val key: String, val keptAt: Long) {
+    /**
+     * 留下之后用户自己把它拉到过前台(系统记的最后活跃时刻 [lastActiveTime] 晚于留下时刻)就是用户的了:
+     * Mika 再开这个 App 不挪它、重开不关它。读不到最后活跃时刻(null)照旧算 Mika 留下的。
+     */
+    fun userTookOver(lastActiveTime: Long?): Boolean = lastActiveTime != null && lastActiveTime > keptAt
+}

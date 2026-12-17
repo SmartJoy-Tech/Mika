@@ -18,6 +18,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 
 private fun JsonObject.s(k: String) = this[k]!!.jsonPrimitive.content
 private fun args(def: ToolDef, b: JsonObjectBuilder.() -> Unit) = Args(def, buildJsonObject(b))
@@ -81,6 +83,19 @@ class SandboxEditAndJobsTest {
         assertEquals("new", f.readText())
     }
 
+    @Test fun writeFileAndEditFileKeepTheFileMode() = runTest {
+        val f = File(ws, "run.sh").apply { writeText("#!/bin/sh\n") }
+        Files.setPosixFilePermissions(f.toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
+        val w = tools.run { w, _ -> writeFile(args(WriteFile.def) { put("path", "run.sh"); put("content", "#!/bin/sh\necho one\n") }, w) }.content
+        assertEquals("true", w.s("ok"))
+        assertEquals("#!/bin/sh\necho one\n", f.readText())
+        assertEquals("rwxr-xr-x", PosixFilePermissions.toString(Files.getPosixFilePermissions(f.toPath())))
+        val e = tools.run { w, _ -> editFile(args(EditFile.def) { put("path", "run.sh"); put("old", "one"); put("new", "two") }, w) }.content
+        assertEquals("true", e.s("ok"))
+        assertEquals("#!/bin/sh\necho two\n", f.readText())
+        assertEquals("rwxr-xr-x", PosixFilePermissions.toString(Files.getPosixFilePermissions(f.toPath())))
+    }
+
     @Test fun listFilesShowsEntries() = runTest {
         File(ws, "d/e").mkdirs()
         File(ws, "d/e/x.csv").writeText("1,2")
@@ -91,6 +106,42 @@ class SandboxEditAndJobsTest {
         assertEquals("2", flat[1].s("size"))
         val deep = tools.run { w, _ -> listFiles(args(ListFiles.def) { put("recursive", true); put("glob", "*.csv") }, w) }.content
         assertEquals(listOf("/workspace/d/e/x.csv"), deep["entries"]!!.jsonArray.map { it.jsonObject.s("path") })
+    }
+
+    @Test fun listFilesGlobDoubleStarMatchesZeroDirectories() = runTest {
+        File(ws, "d/e").mkdirs()
+        File(ws, "d/e/x.csv").writeText("1,2")
+        File(ws, "top.csv").writeText("3,4")
+        File(ws, "a/x").mkdirs()
+        File(ws, "a/b.txt").writeText("b")
+        File(ws, "a/x/b.txt").writeText("b")
+        suspend fun list(glob: String, recursive: Boolean = true) =
+            tools.run { w, _ -> listFiles(args(ListFiles.def) { put("recursive", recursive); put("glob", glob) }, w) }
+                .content["entries"]!!.jsonArray.map { it.jsonObject.s("path") }
+        // 不带「/」的照旧按文件名比;带目录前缀的不会匹配到上一层
+        assertEquals(listOf("/workspace/d/e/x.csv", "/workspace/top.csv"), list("*.csv"))
+        assertEquals(listOf("/workspace/top.csv"), list("*.csv", recursive = false))
+        assertEquals(listOf("/workspace/d/e/x.csv"), list("d/**/*.csv"))
+        // 「**/」写在 {} 里的照旧
+        assertEquals(listOf("/workspace/a/b.txt", "/workspace/d/e/x.csv"), list("{d/**/*.csv,a/*.txt}"))
+        assertEquals(listOf("/workspace/d/e/x.csv", "/workspace/top.csv"), list("**/*.csv"))
+        assertEquals(listOf("/workspace/a/b.txt", "/workspace/a/x/b.txt"), list("a/**/b.txt"))
+        assertEquals(listOf("/workspace/a/b.txt", "/workspace/a/x/b.txt"), list("**/a/**/b.txt"))
+        assertEquals(listOf("/workspace/d/e/x.csv", "/workspace/top.csv"), list("**/**/*.{csv,md}"))
+        // 走多深仍由 recursive 决定
+        assertEquals(listOf("/workspace/top.csv"), list("**/*.csv", recursive = false))
+    }
+
+    @Test fun searchFilesGlobDoubleStarMatchesZeroDirectories() = runTest {
+        File(ws, "d/e").mkdirs()
+        File(ws, "d/e/x.csv").writeText("hit")
+        File(ws, "top.csv").writeText("hit")
+        File(ws, "top.txt").writeText("hit")
+        suspend fun search(glob: String) =
+            tools.run { w, _ -> searchFiles(args(SearchFiles.def) { put("pattern", "hit"); put("glob", glob) }, w) }
+                .content["matches"]!!.jsonArray.map { it.jsonObject.s("file") }.sorted()
+        assertEquals(listOf("/workspace/d/e/x.csv", "/workspace/top.csv"), search("*.csv"))
+        assertEquals(listOf("/workspace/d/e/x.csv", "/workspace/top.csv"), search("**/*.csv"))
     }
 
     @Test fun backgroundJobLifecycle() = runTest {
@@ -114,7 +165,9 @@ class SandboxEditAndJobsTest {
         val o2 = t.jobOutput(args(JobOutput.def) { put("jobId", id); put("offset", o1.s("nextOffset").toInt()); put("waitSec", 5) }).content
         assertEquals("bye", o2.s("output"))
         var status = t.jobStatus(args(JobStatus.def) { put("jobId", id) }).content
-        for (i in 0 until 50) { if (status.s("status") != "running") break; Thread.sleep(20); status = t.jobStatus(args(JobStatus.def) { put("jobId", id) }).content }
+        // 读线程见到 EOF 才记成退出;等的是这件事发生,不给它定 1 秒的墙钟预算(忙的机器上会超)
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (status.s("status") == "running" && System.nanoTime() < deadline) { Thread.sleep(20); status = t.jobStatus(args(JobStatus.def) { put("jobId", id) }).content }
         assertEquals("exited", status.s("status"))
         assertEquals("3", status.s("exitCode"))
 

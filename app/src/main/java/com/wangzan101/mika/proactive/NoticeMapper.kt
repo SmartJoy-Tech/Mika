@@ -63,6 +63,12 @@ data class RawNotice(
 object NoticeMapper {
     fun read(sbn: StatusBarNotification): RawNotice? = runCatching { readUnsafe(sbn) }.getOrNull()
 
+    /** 这条通知是不是消息(见 [AppAutoPick.isMessage]):只看类别和样式,不读文字。 */
+    fun isMessage(sbn: StatusBarNotification): Boolean = runCatching {
+        val n = sbn.notification
+        AppAutoPick.isMessage(n.category, n.extras?.getString(Notification.EXTRA_TEMPLATE))
+    }.getOrDefault(false)
+
     private fun readUnsafe(sbn: StatusBarNotification): RawNotice {
         val n = sbn.notification
         val extras = n.extras ?: Bundle.EMPTY

@@ -62,11 +62,11 @@
     <string name="voicecall_log_end_idle">Cuộc gọi đã kết thúc · %1$s · im lặng</string>
     <string name="voicecall_log_silent">Cuộc gọi thoại · %1$s · không nói gì</string>
     <string name="voicecall_log_live">Đang trong cuộc gọi</string>
-    <string name="voicecall_records">Lịch sử cuộc gọi</string>
+    <string name="voicecall_records">Lịch sử trò chuyện thoại</string>
     <string name="voicecall_records_hint">Nhấn vào một cuộc gọi để xem trong cuộc trò chuyện</string>
-    <string name="voicecall_records_empty">Chưa có cuộc gọi nào trong cuộc trò chuyện này</string>
+    <string name="voicecall_records_empty">Chưa có trò chuyện thoại nào trong cuộc trò chuyện này</string>
     <string name="voicecall_records_silent">Không nói gì</string>
-    <string name="voicecall_settings">Cài đặt cuộc gọi</string>
+    <string name="voicecall_settings">Cài đặt trò chuyện thoại</string>
     <string name="voicecall_bar">Đang trong cuộc gọi · quay lại cuộc gọi</string>
     <string name="voicecall_last_call">Cuộc gọi gần nhất · %1$s</string>
 </resources>

@@ -15,12 +15,9 @@
     <string name="payment_address">العنوان: %1$s</string>
     <string name="state_on">مفعّل</string>
     <string name="state_off">متوقف</string>
-    <string name="state_not_running">لا يعمل</string>
     <string name="stop_summarizing">جارٍ إنهاء تلخيص ما تم…</string>
-    <string name="notifications_title">الإشعارات</string>
     <string name="channel_progress">تقدّم المهمة</string>
     <string name="channel_computer">الاتصال بالكمبيوتر</string>
-    <string name="notif_normal">عادي</string>
     <plurals name="notif_lowered">
         <item quantity="zero">لن يظهر %1$d في نافذة منبثقة</item>
         <item quantity="one">لن يظهر %1$d في نافذة منبثقة</item>
@@ -30,14 +27,6 @@
         <item quantity="other">لن يظهر %1$d في نافذة منبثقة</item>
     </plurals>
     <string name="state_turned_off">متوقف</string>
-    <string name="notif_heads_up">يظهر في نافذة منبثقة</string>
-    <string name="notif_quiet">في لوحة الإشعارات فقط</string>
-    <string name="notif_app_on">يمكن لـ Mika إرسال الإشعارات</string>
-    <string name="notif_app_off">لا يمكن لـ Mika إرسال الإشعارات، لذا لن ترى التقدّم أو التنبيهات</string>
-    <string name="notif_attention_when">عندما يلزم أن تتولى المهمة أو توافق أو تجيب</string>
-    <string name="notif_result_when">عند انتهاء المهمة</string>
-    <string name="notif_progress_when">أثناء تنفيذ المهمة، في لوحة الإشعارات دائمًا</string>
-    <string name="notif_footer">في Android، أنت وحدك من يستطيع تغيير ظهور كل نوع من الإشعارات في نافذة منبثقة أو إصدار صوت، وذلك من إعدادات النظام. انقر على أي عنصر أعلاه لفتح صفحة إعداداته. المسار: الإعدادات › التطبيقات › Mika › الإشعارات</string>
     <string name="channel_result">نتائج المهام</string>
     <string name="heads_up_action">تفعيل</string>
     <string name="heads_up_title">لن تظهر إشعارات «%1$s» في نافذة منبثقة</string>

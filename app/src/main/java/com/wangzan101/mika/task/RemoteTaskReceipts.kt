@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import com.wangzan101.mika.chat.SharedFile
+import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.FailKind
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.remote.RemoteSteer
@@ -75,8 +75,9 @@ internal class RemoteTaskReceipts(
             "owner IS NULL", null)
     }
 
-    fun migrateUsbOwner(previousOwner: String) {
-        writableDatabase.update("receipts", ContentValues().apply { put("owner", RemoteOwnership.USB) },
+    /** 旧版按令牌摘要记的归属改成令牌位([RemoteOwnership.USB] / [RemoteOwnership.NETWORK])。 */
+    fun migrateOwner(previousOwner: String, slot: String) {
+        writableDatabase.update("receipts", ContentValues().apply { put("owner", slot) },
             "owner=?", arrayOf(previousOwner))
     }
 

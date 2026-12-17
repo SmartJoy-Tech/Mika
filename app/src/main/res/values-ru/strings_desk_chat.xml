@@ -24,7 +24,11 @@
     <string name="desk_need_takeover_foot">Когда закончите на экране, я продолжу.</string>
     <string name="desk_need_stop">Остановить задачу</string>
     <string name="desk_tray_stop">Остановить</string>
-    <string name="desk_tray_detail">Подробный ход ›</string>
     <string name="chat_menu_tasks">Задачи этого чата</string>
     <string name="desk_tasks_empty">В этом чате пока не было задач.</string>
+    <string name="desk_card_earlier">Ранее шагов: %1$d</string>
+    <string name="desk_card_detail">Ход работы ›</string>
+    <string name="desk_pill_many">В работе: %1$d</string>
+    <string name="desk_pill_waiting">· ждут вас: %1$d</string>
+    <string name="desk_card_preparing">Подготовка</string>
 </resources>

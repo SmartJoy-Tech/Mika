@@ -15,7 +15,7 @@ class CallSettingsStandbyTest {
         assertFalse(prefs.getBoolean(CallSettings.BACKGROUND_AUTHORIZED, true))
 
         val reenabled = settings.save(settings.state.value.copy(
-            audioVerified = true, autoAnswer = true, backgroundStandbyAuthorized = true,
+            autoAnswer = true, backgroundStandbyAuthorized = true,
         ))
         assertTrue(reenabled.autoAnswer)
         assertFalse(reenabled.backgroundStandbyAuthorized)
@@ -35,5 +35,20 @@ class CallSettingsStandbyTest {
         val settings = CallSettings(prefs)
         settings.save(settings.state.value.copy(enabled = true, autoAnswer = false))
         assertFalse(CallSettings.hasStoredStandbyAuthorization(prefs))
+    }
+
+    @Test fun autoAnswerTurnsOnWithoutAnAudioConfirmationAndSurvivesReload() {
+        val prefs = MemoryPrefs()
+        val settings = CallSettings(prefs)
+        val saved = settings.save(settings.state.value.copy(enabled = true, autoAnswer = true))
+        assertTrue(saved.autoAnswer)
+        assertTrue(CallSettings(prefs).state.value.autoAnswer)
+    }
+
+    @Test fun theAudioQuestionIsAskedOnlyOncePerInstall() {
+        val prefs = MemoryPrefs()
+        assertTrue(CallSettings(prefs).claimAudioCheck())
+        assertFalse(CallSettings(prefs).claimAudioCheck())
+        assertTrue(CallSettings(MemoryPrefs()).claimAudioCheck())
     }
 }

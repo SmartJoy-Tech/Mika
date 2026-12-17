@@ -1,11 +1,10 @@
 package com.wangzan101.mika.proactive
 
 import android.content.SharedPreferences
-import com.wangzan101.mika.core.proactive.TriageConsent
 
 /**
  * 主动能力的几项小状态:打开功能的时间、上次锁屏的时间、去重表(只有通知键的哈希和时间,不含通知内容,也没有原始的键)、
- * 用户同意过的服务商 id 与模型名;几个子开关和各个 App 的来源档位;归纳里还没落盘的删除([LearnPurges]:
+ * 用户同意过的服务商 id 与模型名;几个子开关和 App 名单是不是自动选的;归纳里还没落盘的删除([LearnPurges]:
  * 包名、「敏感类」这个记号,和单删的那些——话题、句子的随机编号,某天某周某月的日子,联系人的身份 id。
  * 联系人的身份 id 是从 App 和会话名算出来的哈希,和去重表里通知键的哈希是一类东西:没有名字本身,但不是随机的);
  * 今天的提醒对话是哪一个(对话 id 和日子)。收件箱、判定结果都不落盘;
@@ -26,50 +25,18 @@ class ProactivePrefs(private val prefs: SharedPreferences) : LearnPurges, AllowR
 
     fun clearDedup() { prefs.edit().remove(DEDUP).apply() }
 
-    /**
-     * 用户同意把通知文字发给哪一家的哪个模型(判定、归纳都用它);没同意过、或关掉总开关之后为 null。
-     * 没有它,什么都不发。
-     */
-    var consent: TriageConsent?
-        get() {
-            val provider = prefs.getString(CONSENT_PROVIDER, null) ?: return null
-            val model = prefs.getString(CONSENT_MODEL, null) ?: return null
-            return TriageConsent(provider, model)
-        }
-        set(v) {
-            val e = prefs.edit()
-            if (v == null) e.remove(CONSENT_PROVIDER).remove(CONSENT_MODEL)
-            else e.putString(CONSENT_PROVIDER, v.providerId).putString(CONSENT_MODEL, v.model)
-            e.commit()
-        }
+    /** 以前打开时要确认发给哪个模型,记在这两项里;现在开着就用选好的模型,旧记录动开关时删掉。 */
+    fun clearOldConsent() { prefs.edit().remove(CONSENT_PROVIDER).remove(CONSENT_MODEL).apply() }
 
-    /** 「敏感类推断」(健康、财务、宗教、政治、性取向);默认关。 */
-    var learnSensitive: Boolean
-        get() = prefs.getBoolean(LEARN_SENSITIVE, false)
-        set(v) { prefs.edit().putBoolean(LEARN_SENSITIVE, v).commit() }
+    /** 用户自己改过「读取这些 App」没有;改过就不再自动选。 */
+    var appsEdited: Boolean
+        get() = prefs.getBoolean(APPS_EDITED, false)
+        set(v) { prefs.edit().putBoolean(APPS_EDITED, v).apply() }
 
-    /**
-     * 「当日消息归纳」:默认关。开着时归纳的 App 的通知原文会加密存在本机(最多两天,见 [NoticeJournalFile]);
-     * 关掉时存着的原文一并删掉(已经归纳出的句子和各级归纳留着)。有自己的说明,不跟着总开关的同意自动打开。
-     */
-    var learnDigest: Boolean
-        get() = prefs.getBoolean(LEARN_DIGEST, false)
-        set(v) { prefs.edit().putBoolean(LEARN_DIGEST, v).commit() }
-
-    /** 激进程度(见 [com.wangzan101.mika.core.proactive.LearnLevel]);存的是它的名字,默认最保守的一档。 */
-    var learnLevel: String?
-        get() = prefs.getString(LEARN_LEVEL, null)
-        set(v) { prefs.edit().putString(LEARN_LEVEL, v).commit() }
-
-    /** 来源档位调成「高」的 App(只有包名);「低」的在 [learnOptOut] 里,读而两边都不在的是「中」。 */
-    var learnHigh: Set<String>
-        get() = prefs.getStringSet(LEARN_HIGH, null)?.toSet().orEmpty()
-        set(v) { prefs.edit().putStringSet(LEARN_HIGH, HashSet(v)).commit() }
-
-    /** 来源档位是「低」的 App(只有包名):读它的通知、判定和提醒,但不从它归纳。默认空。 */
-    var learnOptOut: Set<String>
-        get() = prefs.getStringSet(LEARN_OPT_OUT, null)?.toSet().orEmpty()
-        set(v) { prefs.edit().putStringSet(LEARN_OPT_OUT, HashSet(v)).commit() }
+    /** 名单是打开时自动选的、用户还没改过:这时收到消息类通知的 App 自动加进名单。 */
+    var appsAuto: Boolean
+        get() = prefs.getBoolean(APPS_AUTO, false)
+        set(v) { prefs.edit().putBoolean(APPS_AUTO, v).apply() }
 
     /** 今天的提醒对话(见 [NoticeTalks]):对话 id,和它是哪一天开的(本地日期的纪元日)。没开过为 null。 */
     var hintTalk: Pair<String, Long>?
@@ -137,11 +104,8 @@ class ProactivePrefs(private val prefs: SharedPreferences) : LearnPurges, AllowR
         // 键名里只写着判定,存的是判定和归纳共用的那一份同意
         private const val CONSENT_PROVIDER = "triage_consent_provider"
         private const val CONSENT_MODEL = "triage_consent_model"
-        private const val LEARN_OPT_OUT = "learn_opt_out"
-        private const val LEARN_SENSITIVE = "learn_sensitive"
-        private const val LEARN_DIGEST = "learn_digest"
-        private const val LEARN_LEVEL = "learn_level"
-        private const val LEARN_HIGH = "learn_high"
+        private const val APPS_EDITED = "apps_edited"
+        private const val APPS_AUTO = "apps_auto"
         private const val LEARN_PURGE_TOPICS = "learn_purge_topics"
         /** 记着的那些的先后(见 [ordered]):键名是集合的键加上它。 */
         private const val ORDER = "_order"

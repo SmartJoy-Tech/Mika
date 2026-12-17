@@ -25,7 +25,6 @@
     <string name="capsule_stopped">Parado</string>
     <string name="capsule_stop">Parar esta tarefa</string>
     <string name="capsule_expand">Expandir esta tarefa</string>
-    <string name="capsule_talk">Falar com o Mika</string>
     <string name="capsule_swap_side">Mover para o outro lado</string>
     <string name="capsule_desc_needs">%1$s, toque para resolver</string>
     <string name="capsule_desc_running">O Mika está trabalhando: %1$s, toque para ver detalhes</string>
@@ -52,4 +51,22 @@
     <string name="and_more">" e mais"</string>
     <string name="capsule_hide">Desativar cápsula</string>
     <string name="capsule_hidden_hint">Cápsula flutuante desativada. Você pode reativá-la em %1$s › %2$s.</string>
+    <string name="capsule_hidden_hint_tile">Cápsula flutuante desativada. Você pode reativá-la em %1$s › %2$s ou tocando no bloco “%3$s” das Configurações rápidas.</string>
+    <string name="region_capture_action">Capturar uma região</string>
+    <string name="region_capture_cancel">Cancelar</string>
+    <string name="region_capture_undo">Desfazer</string>
+    <string name="region_capture_done">Concluir</string>
+    <string name="region_capture_redraw">Refazer</string>
+    <string name="region_capture_edit">Editar</string>
+    <string name="region_capture_mosaic">Mosaico</string>
+    <string name="region_capture_mark">Marca</string>
+    <string name="region_capture_box">Retângulo</string>
+    <string name="region_capture_circle">Círculo</string>
+    <string name="region_capture_arrow">Seta</string>
+    <string name="region_capture_text">Texto</string>
+    <string name="region_capture_text_hint">Digite o texto</string>
+    <string name="region_capture_frozen">Tela congelada</string>
+    <string name="region_capture_rotated">A tela girou, então esta captura de região foi cancelada</string>
+    <string name="capsule_look_group">Aparência</string>
+    <string name="capsule_assistant_group">Chamar a Mika sem a cápsula</string>
 </resources>

@@ -35,12 +35,21 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.commons.compress)
+    // 导入别家技能时解析 SKILL.md 头部的 YAML(块文本、嵌套 metadata、多行列表)
+    implementation(libs.snakeyaml.engine)
+    // web_fetch 直接取页面时把 HTML 转成可读文字(标题、正文、链接)
+    implementation(libs.jsoup)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.kotlinx.coroutines.test)
     // 测试里的 TLS 1.3 与导出密钥:用和 Android 平台同源的 TLS 实现,只进测试类路径
     testImplementation(libs.conscrypt.openjdk.uber)
     testFixturesImplementation(libs.junit)
+    // 小应用的库在 JVM 上用 sqlite-jdbc 代替安卓的 SQLite;JdbcSqlDb 在 testFixtures 里,app 的测试也能用
+    testImplementation(libs.sqlite.jdbc)
+    testFixturesImplementation(libs.sqlite.jdbc)
+    // 样板小应用（MiniAppSamples）从内置技能的例子 JSON 里取清单和界面；和 core 用的是同一个库
+    testFixturesImplementation(libs.kotlinx.serialization.json)
 }
 
 // 运行时列不了资源目录:构建时扫 knowledge/apps、knowledge/sites、skills 的头部,校验后生成索引资源;校验不过构建失败
@@ -94,6 +103,7 @@ val chatgptSignInCheck by tasks.registering(JavaExec::class) {
 // 只改 app 或文档时 core 的其余测试保持 UP-TO-DATE,不必整套重跑。test 依赖它,./gradlew :core:test 照样全跑。
 val repoTestClasses = listOf(
     "**/core/DocsConsistencyTest*",
+    "**/core/RepoRulesTest*",
     "**/docs/ReadmeSectionsTest*",
     "**/docs/ReadmeTranslationsTest*",
     "**/capability/PackageDependencyTest*",
@@ -117,6 +127,13 @@ val repoTest by tasks.registering(Test::class) {
     inputs.files(rootProject.file("README.md"), rootProject.file("tools/sandbox/README.md")).withPropertyName("docsFiles")
     inputs.dir(rootProject.file("docs")).withPropertyName("docsDir")
     inputs.dir(rootProject.file("app/src")).withPropertyName("appSources")
+    // RepoRulesTest 还读 core 源码、app 的命名空间、第三方署名、配套程序与工具目录,以及受 git 管的文件清单
+    inputs.dir(file("src/main/kotlin")).withPropertyName("coreSources")
+    inputs.file(rootProject.file("app/build.gradle.kts")).withPropertyName("appBuildScript")
+    inputs.dir(rootProject.file("licenses")).withPropertyName("licenses")
+    inputs.files(fileTree(rootProject.projectDir) { include("companions/**", "tools/**", "plugins/**"); exclude("**/build/**", "**/node_modules/**", "**/__pycache__/**") })
+        .withPropertyName("otherSources")
+    rootProject.file(".git/index").takeIf { it.isFile }?.let { inputs.file(it).withPropertyName("gitIndex") }
     // updateReadme 先改写 README,同一次构建里测试要读改写后的
     mustRunAfter(updateReadme)
 }
@@ -175,6 +192,7 @@ val cliContractTest by tasks.registering(Test::class) {
     classpath = sourceSets.main.get().output + sourceSets.test.get().runtimeClasspath
     include("**/RemoteCliContractTest*")
     inputs.dir(rootProject.file("companions/mika/scripts"))
+    inputs.dir(rootProject.file("companions/mika-feishu/src"))
     systemProperty("mika.python", providers.gradleProperty("mikaPython").getOrElse("python3"))
 }
 

@@ -5,6 +5,7 @@ import com.wangzan101.mika.cap.sandbox.Attachments
 import com.wangzan101.mika.cap.sandbox.JVM_GATE
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.cap.sandbox.WorkspaceKey
+import com.wangzan101.mika.core.cap.sandbox.SANDBOX_WORKSPACE_MAX_BYTES
 import com.wangzan101.mika.core.workspace.SandboxError
 import com.wangzan101.mika.core.workspace.SandboxTree
 import com.wangzan101.mika.settings.FeatureFlagsCapsuleTest
@@ -84,7 +85,7 @@ class DeviceWorkspaceImportsTest {
         var maxFileBytes = 2L
         val imports = DeviceWorkspaceImports(dirs, { Attachments.MIN_FREE }, store,
             resolveWorkspace = WorkspaceKey::parse, conversationIdFor = { "chat" },
-            limits = { com.wangzan101.mika.cap.sandbox.AttachmentLimits(maxFileBytes, Attachments.WORKSPACE_MAX) })
+            limits = { com.wangzan101.mika.cap.sandbox.AttachmentLimits(maxFileBytes, SANDBOX_WORKSPACE_MAX_BYTES) })
         val denied = runCatching {
             imports.fromFolder(path, workspace.wire) { byteArrayOf(1, 2, 3).inputStream() }
         }.exceptionOrNull()

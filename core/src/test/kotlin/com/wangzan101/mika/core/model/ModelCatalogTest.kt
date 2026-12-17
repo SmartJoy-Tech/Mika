@@ -63,6 +63,22 @@ class ModelCatalogTest {
         assertEquals("/v1/models?limit=1000&after_id=claude-a", server.takeRequest().path)
     }
 
+    /** 中转网关不认 `limit` 回 400:去掉参数再要一次就能列出来。 */
+    @Test fun anthropicRetriesWithoutLimitOn400() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"unknown parameter limit"}}"""))
+        server.enqueue(ok("""{"data":[{"type":"model","id":"claude-a"}],"has_more":false}"""))
+        assertEquals(listOf(ListedModel("claude-a")), models(catalog.anthropic("$base/anthropic", "ak")))
+        assertEquals("/anthropic/v1/models?limit=1000", server.takeRequest().path)
+        assertEquals("/anthropic/v1/models", server.takeRequest().path)
+    }
+
+    /** 去掉参数还是 400:当不支持列模型,让用户手填,不再整个失败。 */
+    @Test fun anthropicTreatsRepeated400AsNotSupported() = runTest {
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"bad request"}""")) }
+        assertEquals(ListFailure.NotSupported, failure(catalog.anthropic(base, "ak")))
+        assertEquals(2, server.requestCount)
+    }
+
     /** Anthropic 列表的 `capabilities.effort` / `thinking.types`:档位逐项照填,不接受自适应思考的没有档位。 */
     @Test fun anthropicReadsEffortLevelsAndThinkingTypes() = runTest {
         fun sup(b: Boolean) = """{"supported":$b}"""
@@ -240,6 +256,12 @@ class ModelCatalogTest {
         assertEquals("/v1beta/models?pageSize=1000&pageToken=p2", server.takeRequest().path)
     }
 
+    @Test fun geminiBaseUrlEndingInV1betaIsNotDoubled() = runTest {
+        server.enqueue(ok("""{"models":[{"name":"models/gemini-x","supportedGenerationMethods":["generateContent"]}]}"""))
+        assertEquals(listOf(ListedModel("gemini-x")), models(catalog.gemini("$base/v1beta/", "gk")))
+        assertEquals("/v1beta/models?pageSize=1000", server.takeRequest().path)
+    }
+
     @Test fun cloudflareWorkersAiSearchesModelsAndParsesCapabilities() = runTest {
         val json = """{
             "result": [
@@ -314,6 +336,33 @@ class ModelCatalogTest {
     @Test fun geminiInvalidKeyIsAuth() = runTest {
         server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}"""))
         assertEquals(ListFailure.Auth, failure(catalog.gemini(base, "bad")))
+    }
+
+    /** 归不进别的原因的状态码:细节里除了状态码,还带上服务端 JSON 里的原话。 */
+    @Test fun unclassifiedStatusCarriesServerMessageInDetail() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody(
+            """{"type":"error","error":{"type":"invalid_request_error","message":"model listing is not enabled for this key"}}""",
+        ))
+        val r = catalog.openAiCompat(server.url("/v1").toString(), "sk") as ModelListResult.Failed
+        assertEquals(ListFailure.BadResponse, r.reason)
+        assertEquals("/v1/models", server.takeRequest().path)
+        assertEquals("HTTP 400: model listing is not enabled for this key", r.detail)
+    }
+
+    /** 不是 JSON 的内容(纯文字、反向代理的 HTML 页)和没写原话的 JSON 不进细节,只留状态码。 */
+    @Test fun unclassifiedStatusWithoutJsonMessageKeepsBareStatus() = runTest {
+        val bodies = listOf(
+            "Bad Request",
+            "<html><head><title>400 Bad Request</title></head><body><center><h1>400 Bad Request</h1></center></body></html>",
+            """{"error":{"message":"  "}}""",
+            "",
+        )
+        for (body in bodies) {
+            server.enqueue(MockResponse().setResponseCode(400).setBody(body))
+            val r = catalog.openAiCompat(base, "sk") as ModelListResult.Failed
+            assertEquals(body, ListFailure.BadResponse, r.reason)
+            assertEquals(body, "HTTP 400", r.detail)
+        }
     }
 
     @Test fun nonJsonBodyIsBadResponse() = runTest {

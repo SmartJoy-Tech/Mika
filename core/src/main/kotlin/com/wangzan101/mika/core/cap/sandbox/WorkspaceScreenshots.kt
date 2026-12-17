@@ -17,7 +17,7 @@ internal class WorkspaceScreenshots(private val sandbox: SandboxPort, private va
         if (png.isEmpty() || png.size > MAX_BYTES)
             throw SandboxError("file_too_large", "The screenshot must be nonempty and at most 20 MB.", recoverable = true)
         val ws = workspace()
-        if (sandbox.freeBytes() - png.size < MIN_FREE || sandbox.workspaceBytes(ws) + png.size > WORKSPACE_MAX)
+        if (sandbox.freeBytes() - png.size < MIN_FREE || sandbox.workspaceBytes(ws) + png.size > sandbox.workspaceMaxBytes())
             throw SandboxError("storage_low", "Not enough space to save this screenshot.", recoverable = true)
         val (root, rel) = sandbox.hostRoot(ws, path, forWrite = true)
             ?: throw SandboxError("path_outside_workspace", "savePath must be under /workspace.", recoverable = true)
@@ -38,6 +38,5 @@ internal class WorkspaceScreenshots(private val sandbox: SandboxPort, private va
     private companion object {
         const val MAX_BYTES = 20 * 1024 * 1024
         const val MIN_FREE = 500L * 1024 * 1024
-        const val WORKSPACE_MAX = 4L * 1024 * 1024 * 1024
     }
 }

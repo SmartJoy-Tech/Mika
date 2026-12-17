@@ -44,8 +44,6 @@ object LearnTuning {
     const val SIGNALS_MAX = 8
     /** 话题名最长多少(UTF-16 单位)。 */
     const val LABEL_MAX = 24
-    /** 话题名里不许有这么长的一串数字(订单号、电话、验证码之类)。 */
-    const val DIGIT_RUN_MAX = 5
 
     // ---- 话题池 ----
     /** 每个 App 下最多记多少个不同的日子(只留最近的)。 */
@@ -103,8 +101,6 @@ object LearnTuning {
     const val NOTES_MAX = 10
     /** 一句最长多少(UTF-16 单位)。真机上 120 太短:一个群里的讨论只剩「在聊某某」,要留得下谁说了什么、结论是什么。 */
     const val NOTE_MAX = 240
-    /** 一句里连着的数字超过这么多位就换成「…」(单号、卡号、电话;金额、日期短,留着)。 */
-    const val NOTE_DIGIT_RUN_MAX = 6
     /** 分段归纳留多少天(周归纳做完之前要用)。 */
     const val NOTES_KEEP_DAYS = 8L
 

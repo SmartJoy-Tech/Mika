@@ -44,6 +44,8 @@ data class Observed(
     val skillsUsed: List<String> = emptyList(),
     /** 键为 [Checks.webKey]。 */
     val webHas: Map<String, Boolean> = emptyMap(),
+    /** 键为 [Checks.miniappKey];评测器任务结束后在小应用库里核对的结果。 */
+    val miniappHas: Map<String, Boolean> = emptyMap(),
     /** 紧挨在接管之前报告、而且那一屏上看得出来的障碍(见 [RunFacts.takeoverBarrier]);没有为 null。 */
     val takeoverBarrier: String? = null,
     /** Agent 向用户追问(ask_user)的次数。 */
@@ -60,6 +62,9 @@ object Checks {
     fun screenKey(c: Check.ScreenHas): String = "${c.packageName}|${c.deepLink.orEmpty()}|${c.text}"
 
     fun webKey(c: Check.WebHas): String = "${c.url}|${c.text}"
+
+    fun miniappKey(c: Check.MiniAppHas): String =
+        "${c.name}|${c.created}|${c.minRows}|${c.text.orEmpty()}|${c.notice?.app.orEmpty()}|${c.notice?.text.orEmpty()}"
 
     /**
      * 屏上控件文字里有没有 [text](忽略空白):整屏连起来能找到算有;
@@ -109,13 +114,15 @@ object Checks {
     private val WS = Regex("\\s+")
 
     fun passes(c: Check, o: Observed): Boolean = when (c) {
-        is Check.AnswerContains -> c.all.all { it in o.answer }
-        is Check.AnswerRegex -> Regex(c.pattern).containsMatchIn(o.answer)
+        // 按读者看到的字核对:「是**同一条**」里的加粗符号不能把「是」和「同一」隔开
+        is Check.AnswerContains -> Grounding.plain(o.answer).let { a -> c.all.all { it in a } }
+        is Check.AnswerRegex -> Regex(c.pattern).containsMatchIn(Grounding.plain(o.answer))
         is Check.AnswerGrounded -> grounded(o.answer, o.evidence, c.minItems, o.goal, o.today)
         is Check.ScreenHas -> o.screenHas[screenKey(c)] == true
         is Check.MemoryUsed -> o.memoryUsed >= c.min
         is Check.AskedUser -> (o.askedUser > 0) == c.expected
         is Check.WebHas -> o.webHas[webKey(c)] == true
+        is Check.MiniAppHas -> o.miniappHas[miniappKey(c)] == true
         is Check.ProbeEquals -> o.probes[c.probe]?.trim()?.let { actual ->
             if (c.contains) c.expected.trim() in actual else actual == c.expected.trim()
         } ?: false

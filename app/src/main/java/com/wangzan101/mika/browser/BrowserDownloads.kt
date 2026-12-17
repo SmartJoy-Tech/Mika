@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.webkit.URLUtil
+import com.wangzan101.mika.cap.web.DataUrl
+import com.wangzan101.mika.cap.web.WebDownloads
 import com.wangzan101.mika.cap.web.WebTab
 import com.wangzan101.mika.core.workspace.AtomicFiles
 import kotlinx.coroutines.Dispatchers
@@ -34,8 +36,8 @@ data class BrowserDownload(
 }
 
 /**
- * 用户浏览器里的下载:匿名请求交给系统 [DownloadManager]，需要 Cookie 的请求由应用下载到系统「下载」目录。
- * 下载的链接只收 http/https(blob:、data: 这类网页自己生成的链接系统下载不了,开始失败)。
+ * 用户浏览器里的下载:匿名请求交给系统 [DownloadManager]，需要 Cookie 的请求由应用下载到系统「下载」目录；
+ * blob:、data: 这类网页自己生成的内容由页面读出、应用直接写进同一个下载目录(见 [saveBytes] 与 [saveDataUrl])。
  * User-Agent 从标签带过去；Cookie 只随同源请求发送，交给系统的下载不带登录态。
  * 只列浏览器自己排队的下载(记下 id),不会把关于页的更新包等别的下载混进来。
  */
@@ -47,15 +49,17 @@ class BrowserDownloads(context: Context, dir: File) {
 
     /** 开始下载;返回保存的文件名。链接不支持、开始失败或系统没有下载服务时为 null。 */
     suspend fun enqueue(url: String, userAgent: String, contentDisposition: String?, mime: String?): String? {
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
-        val suggested = DownloadNames.sanitize(URLUtil.guessFileName(url, contentDisposition, mime))
+        // 协议名大小写统一后再判类型、查 Cookie、交给系统下载(见 [PageDownloads.normalized])
+        val target = PageDownloads.normalized(url)
+        if (PageDownloads.kind(target) != PageDownloads.Kind.WEB) return null
+        val suggested = WebDownloads.cleanName(URLUtil.guessFileName(target, contentDisposition, mime))
         val needsCookies = withContext(Dispatchers.Main.immediate) {
-            runCatching { !WebTab.cookieManager().getCookie(url).isNullOrBlank() }.getOrNull()
+            runCatching { !WebTab.cookieManager().getCookie(target).isNullOrBlank() }.getOrNull()
         } ?: return null
-        if (needsCookies) return authenticated.enqueue(url, userAgent, suggested, mime)
+        if (needsCookies) return authenticated.enqueue(target, userAgent, suggested, mime)
         val m = manager ?: return null
         val name = DownloadNames.unique(suggested, existingNames(m))
-        val request = DownloadManager.Request(Uri.parse(url))
+        val request = DownloadManager.Request(Uri.parse(target))
             .setTitle(name)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(true)
@@ -67,6 +71,30 @@ class BrowserDownloads(context: Context, dir: File) {
         ids.add(id)
         return name
     }
+
+    /**
+     * 页面自己生成的内容(blob: 读出、data: 解出):写进系统「下载」目录里的 `Mika Browser/`,
+     * 和带 Cookie 的下载放在一起,也出现在下载面板里。超出 [PageDownloads.MAX_BYTES]、或写不进去时名字为 null。
+     * 名字按响应头、页面给的名字、类型依次定,再按文件名规则清洗(与别处一样,重名不覆盖已有的:系统下载库会加编号)。
+     */
+    internal suspend fun saveBytes(bytes: ByteArray, contentDisposition: String?, pageName: String?, mime: String?): PageDownloads.LocalSave {
+        if (bytes.size > PageDownloads.MAX_BYTES) return PageDownloads.LocalSave(null, tooLarge = true)
+        val type = PageDownloads.mimeOf(mime)
+        val name = PageDownloads.name(contentDisposition, pageName, type)
+        return PageDownloads.LocalSave(authenticated.save(bytes, name, type))
+    }
+
+    /** data: 网址:解出内容存进下载目录(见 [saveBytes]);解不出来、太大或写不进去时 [PageDownloads.LocalSave.name] 为 null。 */
+    internal suspend fun saveDataUrl(url: String, contentDisposition: String?, pageName: String?): PageDownloads.LocalSave =
+        withContext(Dispatchers.IO) {
+            val content = DataUrl.decode(PageDownloads.normalized(url), PageDownloads.MAX_BYTES)
+            if (content !is DataUrl.Content.Ok) {
+                return@withContext PageDownloads.LocalSave(null, tooLarge = (content as DataUrl.Content.Failed).error == DataUrl.TOO_LARGE)
+            }
+            val type = PageDownloads.mimeOf(content.mime)
+            val name = PageDownloads.name(contentDisposition, pageName, type)
+            PageDownloads.LocalSave(authenticated.save(content.bytes, name, type))
+        }
 
     /** 浏览器自己的下载,最新的在前,至多 [limit] 条。 */
     suspend fun list(limit: Int = LIMIT): List<BrowserDownload> = withContext(Dispatchers.IO) {
@@ -172,17 +200,8 @@ internal class DownloadIds(private val file: File, private val limit: Int = 200)
     }
 }
 
-/** 下载文件名:去掉路径分隔符和系统不认的字符,太长时截短(保留扩展名);重名时加「 (2)」。 */
+/** 下载文件名重名时加「 (2)」;名字本身的清洗见 [WebDownloads.cleanName]。 */
 object DownloadNames {
-    private const val MAX = 100
-    private const val BAD = "/\\:*?\"<>|"
-
-    fun sanitize(raw: String): String {
-        val cleaned = raw.map { if (it.isISOControl() || it in BAD) '_' else it }.joinToString("").trim().trimEnd('.')
-        val name = cleaned.ifEmpty { "download" }
-        return truncate(name)
-    }
-
     fun unique(name: String, taken: Set<String>): String {
         if (name !in taken) return name
         val dot = name.lastIndexOf('.')
@@ -194,13 +213,5 @@ object DownloadNames {
             if (candidate !in taken) return candidate
             i++
         }
-    }
-
-    private fun truncate(name: String): String {
-        if (name.length <= MAX) return name
-        val dot = name.lastIndexOf('.')
-        val ext = if (dot in 1 until name.length && name.length - dot <= 10) name.substring(dot) else ""
-        val base = if (ext.isEmpty()) name else name.dropLast(ext.length)
-        return base.take(MAX - ext.length) + ext
     }
 }

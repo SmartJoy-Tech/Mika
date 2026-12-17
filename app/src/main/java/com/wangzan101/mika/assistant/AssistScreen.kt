@@ -1,12 +1,12 @@
 package com.wangzan101.mika.assistant
 
+import com.wangzan101.mika.diag.MikaLog
 import android.app.assist.AssistStructure
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.service.voice.VoiceInteractionSession.AssistState
 import android.text.InputType
-import android.util.Log
 import android.view.View
 import com.wangzan101.mika.cap.phone.a11y.MainScreenCapture
 import com.wangzan101.mika.cap.phone.a11y.PhoneOcr
@@ -36,7 +36,7 @@ internal object AssistScreen {
     suspend fun build(context: Context, states: List<AssistState>, bitmap: Bitmap?): CapturedScreen? = withContext(Dispatchers.Default) {
         val packages = states.mapNotNull(::packageOf).toSet()
         val pkg = states.firstOrNull { it.isFocused }?.let(::packageOf) ?: packages.firstOrNull()
-            ?: ScreenAccessibility.instance.value?.let(MainScreenCapture::sourcePackages)?.firstOrNull()
+            ?: ScreenAccessibility.instance.value?.let { MainScreenCapture.sourcePackages(it, strict = false) }?.firstOrNull()
             ?: return@withContext null
         if (pkg == context.packageName) return@withContext null
         val sources = packages.ifEmpty { setOf(pkg) }
@@ -104,7 +104,7 @@ internal object AssistScreen {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(TAG, "text recognition failed", e)
+        MikaLog.w(TAG, "text recognition failed", e)
         null
     }
 }

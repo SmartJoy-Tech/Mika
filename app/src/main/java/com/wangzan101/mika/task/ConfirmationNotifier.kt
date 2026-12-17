@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.cap.root.ROOT_CONFIRM_APP
 import com.wangzan101.mika.i18n.tr
 import android.app.Notification
@@ -49,7 +50,7 @@ object ConfirmationCopy {
     fun detail(r: ConfirmationRequest, appName: String): String = fields(r, appName, if (root(r)) Int.MAX_VALUE else DETAIL_MAX).joinToString("\n")
 
     private fun fields(r: ConfirmationRequest, appName: String, contentMax: Int): List<String> {
-        val content = plain(r.content).let { if (it.length > contentMax) it.take(contentMax) + "…" else it }
+        val content = plain(r.content).let { if (it.length > contentMax) it.takeWhole(contentMax) + "…" else it }
         return listOfNotNull(
             tr(R.string.confirm_in_app, if (root(r)) tr(R.string.confirm_root_where) else plain(appName)),
             plain(r.target).takeIf { it.isNotEmpty() }?.let { tr(R.string.confirm_target, it) },
@@ -84,7 +85,8 @@ object ConfirmationNotifier {
     fun requestKey(state: TaskState.WaitingConfirmation): Int = System.identityHashCode(state)
 
     /** 按钮 Intent 的 data:每次申报、每个按钮各不相同,系统不会把旧通知上的按钮换成新申报的。 */
-    fun intentData(key: Int, approve: Boolean) = "mika-confirm://request/$key/" + if (approve) "approve" else "decline"
+    fun intentData(key: Int, approve: Boolean, forTask: Boolean = false) =
+        "mika-confirm://request/$key/" + if (!approve) "decline" else if (forTask) "approve-task" else "approve"
 
     fun build(
         context: Context, channel: String, state: TaskState.WaitingConfirmation, service: Class<*>, approveAction: String, declineAction: String,
@@ -94,14 +96,16 @@ object ConfirmationNotifier {
         runExtra: Pair<String, String>? = null,
         /** 照发但不响、不弹横幅(悬浮胶囊正在显示时),见 [alertQuietly]。 */
         quiet: Boolean = false,
+        /** 给了而且这次确认能选「这次任务内同类都允许」([TaskState.WaitingConfirmation.taskWide])时多一个按钮。 */
+        approveTaskAction: String? = null,
     ): Notification {
         val r = state.request
         val key = requestKey(state)
         val app = appLabel(context, r.app)
-        fun button(title: Int, action: String, approve: Boolean, code: Int): Notification.Action {
+        fun button(title: Int, action: String, approve: Boolean, code: Int, forTask: Boolean = false): Notification.Action {
             val pi = PendingIntent.getService(
                 context, code + codeOffset,
-                Intent(context, service).setAction(action).setData(Uri.parse(intentData(key, approve))).putExtra(EXTRA_REQUEST, key)
+                Intent(context, service).setAction(action).setData(Uri.parse(intentData(key, approve, forTask))).putExtra(EXTRA_REQUEST, key)
                     .apply { runExtra?.let { (k, v) -> putExtra(k, v) } },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
             )
@@ -127,6 +131,7 @@ object ConfirmationNotifier {
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .addAction(button(R.string.action_approve, approveAction, true, 20))
+            .apply { if (state.taskWide && approveTaskAction != null) addAction(button(R.string.confirm_allow_task, approveTaskAction, true, 22, forTask = true)) }
             .addAction(button(R.string.action_decline, declineAction, false, 21))
             .apply { if (quiet) alertQuietly() }
             .build()

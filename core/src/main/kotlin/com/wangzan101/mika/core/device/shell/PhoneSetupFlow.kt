@@ -1,6 +1,6 @@
 package com.wangzan101.mika.core.device.shell
 
-/** 引导的六步,按顺序。 */
+/** 引导的六步,按通常的顺序;Mika 能替用户点设置时无障碍挪到最前面,见 [SetupInputs.accessibilityFirst]。 */
 enum class SetupStep { DeveloperOptions, UsbDebugging, Accessibility, WirelessDebugging, PairingCode, Connect }
 
 /** [Skipped]:用户跳过了这一步(只有无障碍能跳过)。 */
@@ -39,6 +39,9 @@ enum class PairingNotifyIssue {
  * [repair] 是用户在设置页点了「重新配对」:即便已在运行,也回到配对那一步,直到新的配对开始。
  * [usbDebugging] 开着时,Wi-Fi 断开、无线调试被系统关掉后助手也不会停。
  * [accessibility] 是 Mika 的无障碍服务在运行:配对时由它读出配对码;用户可以跳过([accessibilitySkipped]),退回在通知里填。
+ * [accessibilityFirst]:这台手机 Mika 能替用户点系统设置(开开发者选项、打开配对窗口),无障碍挪到第一步;
+ * 否则和原来一样按开发者选项、USB 调试、无障碍的顺序,无障碍推荐跳过。
+ * [accessibilityConfirmationPending] 只在 [accessibilityFirst] 时有用:无障碍开了还要用户回到 Mika 确认,确认后由 Mika 接着点。
  * [restrictedSettings] 是系统可能拦着不让打开无障碍(没从应用商店装的 App 要先在应用信息里允许受限制的设置)。
  * [notificationsAllowed]、[pairingChannel] 决定配对码能不能填在通知里。
  * 下面三项决定要不要给「改用电脑启动」(见 [SetupView.usbFallback]):
@@ -69,6 +72,8 @@ data class SetupInputs(
     val usbAsked: Boolean = false,
     val restart: HelperRestart = HelperRestart.None,
     val developerSettingsMissing: Boolean = false,
+    val accessibilityFirst: Boolean = false,
+    val accessibilityConfirmationPending: Boolean = false,
 )
 
 /** 配对或连接没成功时最可能的原因:[step] 这一步读到是关着的;[unreadable] 为真是这台手机根本读不到。 */
@@ -96,6 +101,9 @@ data class SetupView(
     val usbFallback: Boolean = false,
     /** 助手停了以后靠什么再起来(照抄 [SetupInputs.restart]):成功页的提醒、「改用电脑启动」卡片怎么说看它。 */
     val restart: HelperRestart = HelperRestart.None,
+    val canConfirmAccessibility: Boolean = false,
+    /** 清单里各步的先后,见 [PhoneSetupFlow.order]。 */
+    val order: List<SetupStep> = SetupStep.entries,
 ) {
     /** 通知发不出来(没允许,或「配对」通知被关):配对码要填在通知里,先修好。 */
     val needsNotifications: Boolean
@@ -125,9 +133,15 @@ object PhoneSetupFlow {
     private val USB_FAILURES = setOf(BuiltinShellFailure.PairingWindowClosed, BuiltinShellFailure.ConnectFailed, BuiltinShellFailure.UsbHelperStopped)
 
     fun view(i: SetupInputs): SetupView {
-        if (unavailable(i)) return SetupView(SetupPhase.Unavailable, SetupStep.entries.associateWith { StepMark.Todo }, null, restart = i.restart)
-        return steps(i).let { it.copy(usbFallback = usbFallback(it, i), restart = i.restart) }
+        if (unavailable(i)) return SetupView(SetupPhase.Unavailable, SetupStep.entries.associateWith { StepMark.Todo }, null, restart = i.restart, order = order(i))
+        return steps(i).let { it.copy(usbFallback = usbFallback(it, i), restart = i.restart, order = order(i)) }
     }
+
+    /** 清单的先后:[SetupInputs.accessibilityFirst] 时无障碍在最前面,其余照旧。 */
+    fun order(i: SetupInputs): List<SetupStep> =
+        if (i.accessibilityFirst) listOf(SetupStep.Accessibility) + (SetupStep.entries - SetupStep.Accessibility) else SetupStep.entries
+
+    private fun rank(step: SetupStep, i: SetupInputs): Int = order(i).indexOf(step)
 
     /**
      * 这个环境能不能设置手机操作:系统里打不开开发者选项页、也没有无线调试这一项,就没有能起助手的路
@@ -172,7 +186,7 @@ object PhoneSetupFlow {
         val natural = natural(i, status)
         // 正在连接时以进度为准;读到更前面的一步被关掉时先回那一步
         val back = i.revisit?.takeIf { it in REVISITABLE && status != BuiltinShellStatus.Connecting } ?: return natural
-        val earlier = natural.phase == SetupPhase.Guide && natural.current != null && natural.current < back
+        val earlier = natural.phase == SetupPhase.Guide && natural.current != null && rank(natural.current, i) < rank(back, i)
         if (earlier) return natural
         // 别的步骤照旧打勾或标失败,原来停着的那一步先变回待做
         val marks = natural.marks.mapValues { (_, m) -> if (m == StepMark.Current) StepMark.Todo else m } + (back to StepMark.Current)
@@ -184,13 +198,14 @@ object PhoneSetupFlow {
      * 电脑起的助手、能替用户打开无线调试时,都不用用户去开。USB 启动命令起的助手停了,同样不往无线调试引。
      */
     private fun natural(i: SetupInputs, status: BuiltinShellStatus): SetupView {
+        if (i.accessibilityFirst && (i.accessibilityConfirmationPending || blocks(SetupStep.Accessibility, i))) return guide(SetupStep.Accessibility, i)
         if (blocks(SetupStep.DeveloperOptions, i)) return guide(SetupStep.DeveloperOptions, i)
         if (blocks(SetupStep.UsbDebugging, i)) return guide(SetupStep.UsbDebugging, i)
         if (blocks(SetupStep.Accessibility, i)) return guide(SetupStep.Accessibility, i)
         if (status == BuiltinShellStatus.Connecting) return working(i)
         if (status is BuiltinShellStatus.Failed && status.reason == BuiltinShellFailure.UsbHelperStopped) {
             return SetupView(
-                SetupPhase.Failed, marks(SetupStep.Connect.ordinal, i, current = SetupStep.Connect, mark = StepMark.Failed), SetupStep.Connect,
+                SetupPhase.Failed, marks(rank(SetupStep.Connect, i), i, current = SetupStep.Connect, mark = StepMark.Failed), SetupStep.Connect,
                 failure = status,
             )
         }
@@ -202,7 +217,7 @@ object PhoneSetupFlow {
         // 用户说开了,助手却读到关着、不去连:不一直转圈,指出是哪一步并给回去的按钮
         if (status == BuiltinShellStatus.WirelessDebuggingOff && wirelessConfirmed && i.wirelessDebugging != true) {
             return SetupView(
-                SetupPhase.Failed, marks(SetupStep.Connect.ordinal, i, current = SetupStep.Connect, mark = StepMark.Failed), SetupStep.Connect,
+                SetupPhase.Failed, marks(rank(SetupStep.Connect, i), i, current = SetupStep.Connect, mark = StepMark.Failed), SetupStep.Connect,
                 suspect = SetupSuspect(SetupStep.WirelessDebugging, unreadable = i.wirelessDebugging == null),
             )
         }
@@ -212,12 +227,10 @@ object PhoneSetupFlow {
             // 配对过、无线调试开着而状态还没跟上:实现马上会自动连,先显示「正在连接」
             BuiltinShellStatus.WirelessDebuggingOff -> working(i)
             BuiltinShellStatus.NotPaired -> guide(SetupStep.PairingCode, i)
-            // 用户暂停了 Mika:不是没配好。停在「连接」这一步:恢复就是在这里重连。
-            BuiltinShellStatus.Paused -> guide(SetupStep.Connect, i)
             is BuiltinShellStatus.Failed -> {
                 val step = if (status.reason.duringPairing || status.fix == BuiltinShellFix.RePair) SetupStep.PairingCode else SetupStep.Connect
                 SetupView(
-                    SetupPhase.Failed, marks(step.ordinal, i, current = step, mark = StepMark.Failed), step, failure = status,
+                    SetupPhase.Failed, marks(rank(step, i), i, current = step, mark = StepMark.Failed), step, failure = status,
                     portFound = step == SetupStep.PairingCode && i.discovery is PairingDiscovery.Found,
                     notifyIssue = notifyIssue(step, i),
                     autoRead = step == SetupStep.PairingCode && i.accessibility,
@@ -227,7 +240,7 @@ object PhoneSetupFlow {
         }
     }
 
-    private fun working(i: SetupInputs) = SetupView(SetupPhase.Working, marks(SetupStep.Connect.ordinal, i, current = SetupStep.Connect), null)
+    private fun working(i: SetupInputs) = SetupView(SetupPhase.Working, marks(rank(SetupStep.Connect, i), i, current = SetupStep.Connect), null)
 
     /** 读到这一步没做好,用户也没确认(无障碍还可以跳过):停在这一步。 */
     private fun blocks(step: SetupStep, i: SetupInputs): Boolean =
@@ -250,11 +263,12 @@ object PhoneSetupFlow {
     }
 
     private fun guide(step: SetupStep, i: SetupInputs) = SetupView(
-        SetupPhase.Guide, marks(step.ordinal, i, current = step), step,
+        SetupPhase.Guide, marks(rank(step, i), i, current = step), step,
         portFound = step == SetupStep.PairingCode && i.discovery is PairingDiscovery.Found,
         notifyIssue = notifyIssue(step, i),
         autoRead = step == SetupStep.PairingCode && i.accessibility,
         showAppInfo = step == SetupStep.Accessibility && i.restrictedSettings,
+        canConfirmAccessibility = step == SetupStep.Accessibility && i.accessibilityFirst && i.accessibilityConfirmationPending && i.accessibility,
     )
 
     private fun notifyIssue(step: SetupStep, i: SetupInputs): PairingNotifyIssue? = when {
@@ -271,10 +285,11 @@ object PhoneSetupFlow {
     /** 前 [done] 步做完(跳过的无障碍、USB 启动时没走的无线调试和配对记成跳过),[current] 这一步打 [mark],其余待做。 */
     private fun marks(done: Int, i: SetupInputs, current: SetupStep? = null, mark: StepMark = StepMark.Current): Map<SetupStep, StepMark> =
         SetupStep.entries.associateWith { s ->
+            val before = rank(s, i) < done
             when {
-                s.ordinal < done && s == SetupStep.Accessibility && !i.accessibility && s !in i.confirmed -> StepMark.Skipped
-                s.ordinal < done && s in WIRELESS_STEPS && i.restart == HelperRestart.UsbCommand -> StepMark.Skipped
-                s.ordinal < done -> StepMark.Done
+                before && s == SetupStep.Accessibility && !i.accessibility && s !in i.confirmed -> StepMark.Skipped
+                before && s in WIRELESS_STEPS && (i.restart == HelperRestart.UsbCommand || i.restart == HelperRestart.LocalPort) -> StepMark.Skipped
+                before -> StepMark.Done
                 s == current -> mark
                 else -> StepMark.Todo
             }

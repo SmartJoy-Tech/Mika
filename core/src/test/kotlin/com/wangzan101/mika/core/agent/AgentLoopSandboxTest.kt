@@ -7,6 +7,8 @@ import com.wangzan101.mika.core.model.StopReason
 import com.wangzan101.mika.core.cap.sandbox.CommandResult
 import com.wangzan101.mika.core.cap.sandbox.FakeSandbox
 import com.wangzan101.mika.core.tool.FakeScreen
+import com.wangzan101.mika.core.run.record.RunEvent
+import com.wangzan101.mika.core.run.record.RunSink
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -81,5 +83,36 @@ class AgentLoopSandboxTest {
         assertEquals(300_000L, sb.runs[1].timeoutMs)
         // 50 分钟后不再运行
         assertEquals(2, sb.runs.size)
+    }
+
+    // 命令跑成功（退出码 0）只说明命令跑完了，不说明改动落定了（curl、ls 也是 0）：之后老实说没办成的 end_not_done 当场结束、原因照旧，不被反问
+    @Test fun endNotDoneAfterASuccessfulCommandEndsAtOnce() = runTest {
+        sb.next = { CommandResult(0, false, false, 10, "<html>404</html>", 0, false) }
+        val m = FakeModel(cmd("curl -s https://example.com/price"),
+            tools(call("end_not_done", buildJsonObject { put("message", "页面打不开，读不到价格") })))
+        val r = loop(m).run("看看现价")
+        assertTrue(r.toString(), r is TaskState.Failed)
+        assertTrue((r as TaskState.Failed).reason, "页面打不开，读不到价格" in r.reason)
+        assertEquals(2, m.requests.size)
+    }
+
+    // #1125:采集结果重复,但中间的命令一直在取得新结果:不能按连续无新数据提前收尾
+    @Test fun commandsMakingProgressKeepRepeatedCollectionFromClosingOut() = runTest {
+        val events = mutableListOf<RunEvent>()
+        val sink = object : RunSink { override fun event(e: RunEvent) { events += e } }
+        sb.next = { CommandResult(0, false, false, 10, "测试 ${sb.runs.size} 通过", 0, false) }
+        val m = FakeModel(
+            tools(call("phone_observe", buildJsonObject { })),
+            tools(call("phone_observe", buildJsonObject { })),
+            cmd("python3 audit.py --test 1"),
+            tools(call("phone_observe", buildJsonObject { })),
+            cmd("python3 audit.py --test 2"),
+            tools(call("phone_observe", buildJsonObject { })),
+            finish(),
+        )
+        val end = AgentLoop(m, toolDispatcher(FakeScreen(), sandbox = sb), "BASE", sink = sink).run("做审计")
+        assertTrue(end.toString(), end is TaskState.Succeeded)
+        assertEquals(2, sb.runs.size)
+        assertTrue(events.none { it is RunEvent.State && it.name == "no_new_data" })
     }
 }

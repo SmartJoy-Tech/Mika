@@ -52,5 +52,6 @@ object ArkSeedance : VideoBackend {
 
     override fun create(endpoint: VideoEndpoint): VideoModel = ArkSeedanceModel(
         endpoint.baseUrl, endpoint.apiKey, endpoint.model, capabilities(endpoint.model), endpoint.http, endpoint.headers,
+        keySupplier = endpoint.nextKey, keyLedger = endpoint.keyLedger,
     )
 }

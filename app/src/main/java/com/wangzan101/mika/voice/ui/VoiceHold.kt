@@ -1,6 +1,7 @@
 package com.wangzan101.mika.voice.ui
 
 import android.Manifest
+import com.wangzan101.mika.ui.components.MikaSheet
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -41,9 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -86,6 +85,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.wangzan101.mika.ui.components.appDetailsIntent
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.ui.components.ButtonKind
@@ -796,18 +796,12 @@ internal fun VoiceSheetHost(
             body = stringResource(if (blocked) R.string.voice_mic_blocked_body else R.string.voice_permission_body)
             action = stringResource(R.string.voice_permission_open)
             go = {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+                context.startActivity(appDetailsIntent(context))
             }
         }
     }
-    ModalBottomSheet(
+    MikaSheet(
         onDismissRequest = { vh.sheet = null },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = MikaShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp).testTag("voice-sheet")) {
             Text(title, style = MikaType.Title, color = c.ink)

@@ -38,6 +38,12 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
+      - name: Go toolchain for Tailscale companion
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: companions/tailscale/go.mod
+          cache: true
+          cache-dependency-path: companions/tailscale/go.sum
       - name: Tests and unsigned release APK
         run: |
           bash gradlew :core:test :app:testDebugUnitTest --no-daemon --console=plain

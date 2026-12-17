@@ -19,6 +19,7 @@ import com.wangzan101.mika.core.net.RateLimitGovernor
 import com.wangzan101.mika.core.testing.FakeChatModel
 import com.wangzan101.mika.core.tool.FakeScreen
 import com.wangzan101.mika.core.assembly.toolDispatcher
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -304,6 +305,99 @@ class ModelCallerGroupTest {
         }
     }
 
+    /** 一直限流的成员,每次都带 [retryAfterMs];[calls] 记被请求了几次,每次被请求时调 [onCall]。 */
+    private class RateLimitedModel(
+        override val name: String, private val retryAfterMs: Long, private val onCall: () -> Unit = {},
+    ) : ChatModel {
+        override val capabilities = caps()
+        var calls = 0
+        override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
+            calls++
+            onCall()
+            throw ModelError.RateLimited(retryAfterMs)
+        }
+    }
+
+    @Test
+    fun longRetryAfterSwitchesToTheNextMemberWithoutWaiting() = runTest {
+        RateLimitGovernor.reset()
+        val a = RateLimitedModel("group-long-wait-a", 30_000L)
+        var bFirstAskedAt: Long? = null
+        val b = RateLimitedModel("group-long-wait-b", 30_000L) { if (bFirstAskedAt == null) bFirstAskedAt = currentTime }
+        val pool = GroupPool(
+            group(GroupMember("a", priority = 0), GroupMember("b", priority = 1)),
+            listOf(poolMember("a", a, 0), poolMember("b", b, 1)),
+            ModelHealthRegistry(), StickyTable(), "g/s",
+        )
+        val caller = ModelCaller(pool, toolDispatcher(FakeScreen()), null, SpeedFlags.OFF,
+            RetryPolicy(maxRetries = 3, jitter = { 0.0 }), {}, { 0 })
+        caller.reset("system")
+        var thrown: Throwable? = null
+        try {
+            caller.ask(emptyList(), emptyList(), 1)
+        } catch (e: ModelError) {
+            thrown = e
+        } finally {
+            RateLimitGovernor.reset()
+        }
+        assertTrue(thrown is ModelError.RateLimited)
+        // 要等 30 秒:组里还有 b,a 不等、不重试;b 是最后一个,也没有备援,照旧等一次再试
+        assertEquals(1, a.calls)
+        assertEquals(0L, bFirstAskedAt)
+        assertEquals(2, b.calls)
+    }
+
+    @Test
+    fun lastMemberWithLongRetryAfterHandsOverToTheFallback() = runTest {
+        RateLimitGovernor.reset()
+        val a = RateLimitedModel("group-long-wait-chain-a", 30_000L)
+        val b = RateLimitedModel("group-long-wait-chain-b", 30_000L)
+        val backup = answering("group-long-wait-chain-backup", "from backup")
+        val pool = GroupPool(
+            group(GroupMember("a", priority = 0), GroupMember("b", priority = 1)),
+            listOf(poolMember("a", a, 0), poolMember("b", b, 1)),
+            ModelHealthRegistry(), StickyTable(), "g/s",
+        )
+        val caller = ModelCaller(pool, toolDispatcher(FakeScreen()), null, SpeedFlags.OFF,
+            RetryPolicy(maxRetries = 3, jitter = { 0.0 }), {}, { 0 }, fallbacks = listOf(backup))
+        caller.reset("system")
+        try {
+            val answer = caller.ask(emptyList(), emptyList(), 1)
+            assertEquals(listOf(Part.Text("from backup")), answer.parts)
+            // 主模型后面还有备援:组里最后一个成员也不等,直接交给备援
+            assertEquals(1, a.calls)
+            assertEquals(1, b.calls)
+            assertEquals(1, backup.requests.size)
+            assertEquals(0L, currentTime)
+        } finally {
+            RateLimitGovernor.reset()
+        }
+    }
+
+    @Test
+    fun soleMemberWithLongRetryAfterHandsOverToTheFallback() = runTest {
+        RateLimitGovernor.reset()
+        val a = RateLimitedModel("group-long-wait-sole-a", 30_000L)
+        val backup = answering("group-long-wait-sole-backup", "from backup")
+        val pool = GroupPool(
+            group(GroupMember("a")), listOf(poolMember("a", a)),
+            ModelHealthRegistry(), StickyTable(), "g/s",
+        )
+        val caller = ModelCaller(pool, toolDispatcher(FakeScreen()), null, SpeedFlags.OFF,
+            RetryPolicy(maxRetries = 3, jitter = { 0.0 }), {}, { 0 }, fallbacks = listOf(backup))
+        caller.reset("system")
+        try {
+            val answer = caller.ask(emptyList(), emptyList(), 1)
+            assertEquals(listOf(Part.Text("from backup")), answer.parts)
+            // 组里只有一个候选,主模型后面有备援:和单个主模型配备援一样,不等、不重试
+            assertEquals(1, a.calls)
+            assertEquals(1, backup.requests.size)
+            assertEquals(0L, currentTime)
+        } finally {
+            RateLimitGovernor.reset()
+        }
+    }
+
     @Test
     fun refusesToSendForeignPrivatePartsToAnotherMember() = runTest {
         val a = FakeChatModel("a", caps(), listOf({ reply("a1") }, { throw ModelError.Auth() }))
@@ -333,6 +427,29 @@ class ModelCallerGroupTest {
         assertEquals(reply("b1"), answer)
         assertTrue(sent.single().flatMap { it.parts }.none { it is Part.Thinking })
     }
+
+    @Test
+    fun healthClearProviderOnlyDropsThatProvider() {
+        val now = 1_000L
+        val health = ModelHealthRegistry { now }
+        val p1m1 = MemberKey("p1", "m1")
+        val p1m2 = MemberKey("p1", "m2")
+        val p2m1 = MemberKey("p2", "m1")
+
+        health.noteFailure(p1m1, ModelError.Network())
+        health.noteFailure(p1m2, ModelError.Network())
+        health.noteFailure(p2m1, ModelError.Network())
+        assertFalse(health.available(p1m1))
+        assertFalse(health.available(p1m2))
+        assertFalse(health.available(p2m1))
+
+        health.clearProvider("p1")
+        assertTrue(health.available(p1m1))
+        assertTrue(health.available(p1m2))
+        assertEquals(MemberHealth(), health.snapshot(p1m1))
+        assertEquals(MemberHealth(), health.snapshot(p1m2))
+        assertFalse(health.available(p2m1))
+    }
 }
 
 class FailoverPolicyTest {
@@ -343,8 +460,6 @@ class FailoverPolicyTest {
             ModelError.StreamCut(), ModelError.Server(503), ModelError.ModelNotFound(), ModelError.ModelNotAvailable(),
             ModelError.ToolsUnsupported(), ModelError.ChatGptLimitReached(), ModelError.ChatGptNotEligible(),
             ModelError.SignInExpired(), ModelError.AccountPlanNotAllowed("xAI"),
-            // 预算按服务商算:同组别家成员还有机会,组内要换
-            ModelError.DailyBudgetExceeded("p", 100, 100),
         ).forEach { assertTrue(it::class.simpleName, FailoverPolicy.canFailover(it)) }
     }
 
@@ -354,6 +469,7 @@ class FailoverPolicyTest {
             ModelError.ContentRefused(), ModelError.ContextTooLong(), ModelError.BadResponse(),
             ModelError.Server(400), ModelError.GroupUnavailable(), ModelError.GroupExhausted(),
         ).forEach { assertTrue(it::class.simpleName, !FailoverPolicy.canFailover(it)) }
+        assertTrue(FailoverPolicy.canFailover(ModelError.BadResponse("坏帧", inStream = true)))
     }
 
     @Test
@@ -362,7 +478,6 @@ class FailoverPolicyTest {
         assertEquals(60_000L, FailoverPolicy.cooldownMs(ModelError.Server(503), 2))
         assertEquals(10 * 60_000L, FailoverPolicy.cooldownMs(ModelError.Server(503), 9))
         assertEquals(5 * 60_000L, FailoverPolicy.cooldownMs(ModelError.Auth(), 1))
-        assertEquals(5 * 60_000L, FailoverPolicy.cooldownMs(ModelError.DailyBudgetExceeded("p", 100, 100), 1))
         assertEquals(12_000L, FailoverPolicy.cooldownMs(ModelError.RateLimited(12_000), 1))
     }
 

@@ -111,7 +111,11 @@ class WirelessDebuggingAutoOnTest {
         switch.throws = true
         assertFalse(a.turnOn())
         assertEquals(AutoOnBlock.Refused, a.blocked.value)
+        // 系统抛出的原因留着给设置页和诊断信息;重新开始时清掉
+        assertEquals("denied", a.refusal)
         assertFalse(a.writing)
+        a.reset()
+        assertNull(a.refusal)
     }
 
     @Test

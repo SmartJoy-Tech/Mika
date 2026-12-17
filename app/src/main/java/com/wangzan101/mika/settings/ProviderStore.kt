@@ -54,8 +54,6 @@ class ProviderStore(
     dir: File,
     internal val cipher: KeyCipher,
     internal val usage: UsageSink = UsageSink { _, _ -> },
-    /** 每次请求前实时查询这家当前本地日的已报告 Token；默认不启用每日限制。 */
-    internal val dailyUsage: (String) -> Long = { 0L },
     internal val newId: () -> String = { UUID.randomUUID().toString() },
     /** 发给模型服务的 User-Agent;App 给 `Mika/<版本>`。 */
     internal val userAgent: String = "TinyFox",
@@ -138,6 +136,8 @@ class ProviderStore(
             val apiKey: String,
             val model: String,
             val sessionHeader: String?,
+            /** 这把密钥出自哪家服务商:搜索接地按它的密钥池轮换。 */
+            val providerId: String,
         ) : GroundingTarget
 
         class Unsupported(override val providerName: String) : GroundingTarget
@@ -145,7 +145,6 @@ class ProviderStore(
 
     internal fun JsonObject.str(k: String) = this[k]!!.jsonPrimitive.content
     internal fun JsonObject.positiveInt(k: String) = (this[k] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
-    internal fun JsonObject.positiveLong(k: String) = (this[k] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
 
     /** 给出进程里那一份的 Application。 */
     interface Owner {
@@ -188,7 +187,7 @@ class ProviderStore(
         internal const val USE_NONE = "none"
 
         // 连服务商的客户端都经 NetProxy 建:走设置 › 网络代理,本机、局域网地址(本地模型)直连
-        internal val http by lazy { NetProxy.shared.client(OkHttpClient.Builder().readTimeout(120, TimeUnit.SECONDS)) }
+        internal val http by lazy { NetProxy.shared.client(OkHttpClient.Builder().readTimeout(DEFAULT_MODEL_READ_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)) }
 
         /** 和对话模型共用的连接池;同一服务商的其他请求(如语音转写)也用它。 */
         val modelHttp: OkHttpClient get() = http
@@ -244,12 +243,12 @@ class ProviderStore(
 
         /** 产品里的那份(App 建):配置在 files/settings 下,Key 用 Android 密钥库加密,用量记到 [usage]。 */
         fun create(
-            context: Context, usage: UsageSink, userAgent: String, dailyUsage: (String) -> Long = { 0L },
+            context: Context, usage: UsageSink, userAgent: String,
             proactiveUsage: () -> Long = { 0L }, proactiveLimit: () -> Long = { ProactiveBudget.DEFAULT_DAILY_LIMIT },
             proactiveCalls: () -> Long = { 0L }, externalConfigReferences: () -> Set<String> = { emptySet() },
         ): ProviderStore =
             ProviderStore(File(context.applicationContext.filesDir, "settings"), KeystoreKeyCipher(), usage,
-                dailyUsage = dailyUsage, userAgent = userAgent, proactiveUsage = proactiveUsage, proactiveLimit = proactiveLimit,
+                userAgent = userAgent, proactiveUsage = proactiveUsage, proactiveLimit = proactiveLimit,
                 proactiveCalls = proactiveCalls, externalConfigReferences = externalConfigReferences)
 
         /** App 内共用的那份(经 [Owner] 给出)。 */

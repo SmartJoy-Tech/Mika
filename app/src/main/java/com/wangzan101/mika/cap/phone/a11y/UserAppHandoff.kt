@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.phone.a11y
 
+import com.wangzan101.mika.device.SystemPackages
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
@@ -28,7 +29,7 @@ internal class UserAppHandoff(private val screen: AndroidScreen) {
         val shell = screen.shell
         val task = runCatching { shell.topTaskId(Display.DEFAULT_DISPLAY) }.getOrDefault(-1)
         val pkg = if (task >= 0) runCatching { shell.packageOfTask(task) }.getOrNull() else null
-        if (pkg == null || pkg == screen.a11y.packageName || pkg in launchers() || pkg == "com.android.systemui") {
+        if (pkg == null || pkg == screen.a11y.packageName || pkg in launchers() || pkg == SystemPackages.SYSTEM_UI) {
             return@withContext ActionResult.Failed(NO_USER_APP,
                 "The user's screen shows no app right now (home screen, Mika itself, or nothing readable). Ask which app they mean, then open it with phone_launch_app.")
         }

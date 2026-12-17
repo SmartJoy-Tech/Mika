@@ -72,14 +72,58 @@ data class DrawerSections(
     val projects: List<DrawerProjectGroup> = emptyList(),
 )
 
-/** 多选能勾的对话:普通侧栏是此刻列出来的;归档视图里是收起来的那些。没有编号的行勾不了。 */
+/** 多选范围跟随列表：搜索命中、独立归档列表，或普通侧栏。没有编号的行勾不了。 */
 fun drawerSelectableIds(
     sections: DrawerSections,
     archived: List<DrawerConversation>,
     archivedView: Boolean,
-): Set<String> =
-    if (archivedView) archived.mapNotNull { it.id }.toSet()
-    else (sections.running + sections.pinned + sections.recent + sections.projects.flatMap { it.rows }).mapNotNull { it.id }.toSet()
+    search: DrawerSearch? = null,
+): Set<String> {
+    val rows = when {
+        archivedView -> archived
+        search != null -> search.hits
+        else -> sections.running + sections.pinned + sections.recent + sections.projects.flatMap { it.rows }
+    }
+    return rows.mapNotNull { it.id }.toSet()
+}
+
+/** 混选已归档和未归档的命中时，只提供适用于全部选中项的删除操作。 */
+internal fun DrawerSearch.selectedArchiveState(selected: Set<String>, filter: SearchArchiveFilter): Boolean? {
+    val states = hits.filter { it.id in selected }.map { it.archived }.toSet()
+    return if (states.isEmpty()) filter == SearchArchiveFilter.Archived else states.singleOrNull()
+}
+
+internal const val DRAWER_END_KEY = "end"
+
+/** 普通侧栏列表最上面一项的键;没有内容时只剩末尾占位。 */
+internal fun drawerNormalFirstKey(
+    sections: DrawerSections,
+    showProjectsSection: Boolean,
+    hasArchiveEntry: Boolean = false,
+): String = when {
+    sections.running.isNotEmpty() -> "h-running"
+    showProjectsSection -> "h-projects"
+    sections.pinned.isNotEmpty() -> "h-pinned"
+    sections.recent.isNotEmpty() -> "h-recent"
+    hasArchiveEntry -> "archive-entry"
+    else -> DRAWER_END_KEY
+}
+
+/**
+ * 普通列表顶部段键变化时是否该回到顶上:
+ * 首次进入或从状态恢复时不强行回顶;从空列表首次加载出内容时必须回顶,避免按末尾占位键跳到底部;
+ * 原本停在旧首项最顶上、而新段插在它前面时也回顶把新段露出来,已经往下翻则保持当前位置。
+ */
+internal fun shouldResetDrawerScrollToTop(
+    previousFirstKey: String?,
+    currentFirstKey: String,
+    firstVisibleKey: Any?,
+    firstVisibleScrollOffset: Int,
+): Boolean {
+    if (previousFirstKey == null || previousFirstKey == currentFirstKey) return false
+    if (previousFirstKey == DRAWER_END_KEY) return true
+    return firstVisibleKey == previousFirstKey && firstVisibleScrollOffset == 0
+}
 
 /** 搜索候选:删掉的当场不搜;再按归档状态筛,全部时归档的也搜(结果行带归档标记)。 */
 internal fun drawerSearchCandidates(
@@ -108,6 +152,19 @@ internal data class SearchOutcome(
 )
 
 /** 当前对话在侧栏里的样子:有没有任务在跑、标题、副标题(在做什么)。 */
+/**
+ * 前台派出去、在这条聊天 [id] 名下跑的事,侧栏行下面那句:一件写它在办什么,几件写「n 件在办」;没有为 null。
+ * [byShown] 见 [ChatViewModel.runningByShown],[goal] 给出某个任务对话正在办的事。
+ */
+fun deskWorkLine(id: String?, byShown: Map<String, List<String>>, goal: (String) -> String?): String? {
+    val kids = id?.let(byShown::get)?.filter { it != id }.orEmpty()
+    return when (kids.size) {
+        0 -> null
+        1 -> goal(kids[0])?.let(ChatCopy::plainTitle)?.ifBlank { null }
+        else -> tr(R.string.desk_pill_many, kids.size)
+    }
+}
+
 data class CurrentConversation(val id: String?, val running: Boolean, val title: String, val subtitle: String)
 
 /**
@@ -123,6 +180,7 @@ fun drawerSections(
     now: Long,
     zone: ZoneId = ZoneId.systemDefault(),
     projects: List<Project> = emptyList(),
+    otherSubtitle: (String) -> String? = { null },
 ): DrawerSections {
     val byId = all.associateBy { it.id }
     val projectNames = projects.associate { it.id to it.name }
@@ -139,12 +197,13 @@ fun drawerSections(
         others.filter { it != current.id }.distinct().forEach { id ->
             val title = (byId[id]?.title ?: otherTitle(id))?.let(ChatCopy::plainTitle)?.ifBlank { null } ?: tr(R.string.drawer_running_task)
             val pid = projectOf(id)
-            add(DrawerConversation(id, title, tr(R.string.drawer_running), running = true, current = false, enabled = true, time = timeOf(id), pinned = pinned(id), site = byId[id]?.page?.host, branch = byId[id]?.branchOf != null, archived = archived(id), saved = saved(id), projectId = pid, projectName = pid?.let(projectNames::get)))
+            add(DrawerConversation(id, title, otherSubtitle(id) ?: tr(R.string.drawer_running), running = true, current = false, enabled = true, time = timeOf(id), pinned = pinned(id), site = byId[id]?.page?.host, branch = byId[id]?.branchOf != null, archived = archived(id), saved = saved(id), projectId = pid, projectName = pid?.let(projectNames::get)))
         }
     }
     val runningIds = running.mapNotNull { it.id }.toSet()
     fun entry(s: ConversationSummary): DrawerConversation =
-        drawerEntry(s, current.id, running = s.id in runningIds, time = timeOf(s.id), projectName = s.projectId?.let(projectNames::get))
+        drawerEntry(s, current.id, running = s.id in runningIds, time = timeOf(s.id), subtitle = originLabel(s.origin).orEmpty(),
+            projectName = s.projectId?.let(projectNames::get))
     // 归档的对话不在主列表里;当前正在看的那个例外,不然打开归档对话后不知道自己在哪
     val rest = all.filter { it.id !in runningIds && (it.archivedAt == null || it.id == current.id) }
     val grouped = rest.filter { it.projectId != null && it.projectId in projectNames }.groupBy { it.projectId!! }
@@ -161,6 +220,13 @@ fun drawerSections(
 }
 
 /** 一条对话在侧栏里的样子:侧栏列表和搜索结果共用，免得两处规则走岔。 */
+/** 对话从哪来的那几个字(「经 Claude」「电脑交来」);在 Mika 里开的为 null。 */
+internal fun originLabel(origin: ConversationSummary.Origin?): String? = when (origin) {
+    is ConversationSummary.Origin.Via -> tr(R.string.chat_source_via, origin.name)
+    ConversationSummary.Origin.Computer -> tr(R.string.chat_source_mcp)
+    null -> null
+}
+
 internal fun drawerEntry(
     s: ConversationSummary,
     currentId: String?,

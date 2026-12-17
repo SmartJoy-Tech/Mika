@@ -8,6 +8,8 @@ interface CallRealtimeSession : AutoCloseable {
     val playbackTruncation: CallPlaybackTruncation? get() = null
     val inputSampleRate: Int get() = VolcRealtimeClient.INPUT_SAMPLE_RATE
     val outputSampleRate: Int get() = VolcRealtimeClient.OUTPUT_SAMPLE_RATE
+    /** 待播音频上限;按实时生成的协议 20 秒够用,比实时快的(OpenAI)要放宽。 */
+    val playbackBufferBytes: Int get() = CallPlaybackQueue.MAX_PENDING_BYTES
     val inputChunkBytes: Int get() = VolcRealtimeClient.INPUT_CHUNK_BYTES
     fun sendPcm16(bytes: ByteArray, byteCount: Int = bytes.size): Boolean
     fun sendGreeting(text: String): Boolean
@@ -26,6 +28,15 @@ interface CallRealtimeSession : AutoCloseable {
 
     /** 只给模型当背景的一条提示:加进上下文,不让它为此开口;协议没有这种输入时返回 false。 */
     fun sendContext(text: String): Boolean = false
+
+    /** 会话要不要播放端回报真实播放进度([playbackPending]);按实时生成、不自己估播放进度的协议不要。 */
+    val tracksPlayback: Boolean get() = false
+
+    /** 播放端回报:最近一次清空之后送出的声音,还有 [ms] 毫秒没真正播出去(排在桥接队列、管道或播放轨里)。 */
+    fun playbackPending(ms: Long) {}
+
+    /** 接下来要说的这句话可以先准备(先合成好,说的时候不再等);协议自己生成声音的什么也不做。 */
+    fun prepareSpeech(text: String) {}
 
     /** 用户打字说的话,当成一句话来回;不支持返回 false。 */
     fun sendUserText(text: String): Boolean = false

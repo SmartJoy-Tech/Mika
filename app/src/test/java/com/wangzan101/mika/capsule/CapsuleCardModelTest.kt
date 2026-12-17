@@ -14,6 +14,7 @@ import com.wangzan101.mika.chat.ui.ExchangeStatus
 import com.wangzan101.mika.chat.ui.StepRow
 import com.wangzan101.mika.chat.ui.StepState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -123,7 +124,7 @@ class CapsuleCardModelTest {
         val s = TaskState.WaitingTakeover("payment", "请输入支付密码", item = "牙膏", amount = "¥19.9", address = "家")
         val first = CapsuleCards.content(card("a", s, CapsuleKind.NeedTakeover, "需要你：付款", behind = 2)) as CardContent.Takeover
         assertEquals("需要你：付款", first.need)
-        assertEquals("请输入支付密码\n商品:牙膏\n金额:¥19.9\n地址:家", first.body)
+        assertEquals("请输入支付密码\n商品：牙膏\n金额：¥19.9\n地址：家", first.body)
         assertEquals("处理好这件后，还有 2 件等你", first.queueLine)
         assertTrue(first.canTakeOver)
         val queued = CapsuleCards.content(card("b", s, CapsuleKind.NeedTakeover, ahead = 1)) as CardContent.Takeover
@@ -134,12 +135,12 @@ class CapsuleCardModelTest {
 
     @Test fun confirmUsesTheChatCardCopy() {
         val s = TaskState.WaitingConfirmation(ConfirmationRequest(IrrevAction.order, "店", "两支牙膏", "¥19.9", "com.shop"))
-        val ex = Exchange("g", emptyList(), ExchangeStatus.NeedsConfirmation("要你同意:下单", "在 购物\n金额:¥19.9", 42), live = true)
-        assertEquals(CardContent.Confirm("要你同意:下单", "在 购物\n金额:¥19.9", 42), CapsuleCards.content(card("a", s, CapsuleKind.NeedConfirm, exchange = ex)))
+        val ex = Exchange("g", emptyList(), ExchangeStatus.NeedsConfirmation("要你同意：下单", "在 购物\n金额：¥19.9", 42), live = true)
+        assertEquals(CardContent.Confirm("要你同意：下单", "在 购物\n金额：¥19.9", 42), CapsuleCards.content(card("a", s, CapsuleKind.NeedConfirm, exchange = ex)))
         // 还没有这一问一答时也能同意:编号和对话页、通知用的同一个
         val raw = CapsuleCards.content(card("a", s, CapsuleKind.NeedConfirm)) as CardContent.Confirm
         assertEquals(ConfirmationNotifier.requestKey(s), raw.key)
-        assertTrue(raw.body.contains("金额:¥19.9"))
+        assertTrue(raw.body.contains("金额：¥19.9"))
     }
 
     @Test fun questionHeldAndResults() {
@@ -226,5 +227,24 @@ class CapsuleCardModelTest {
         // 没有任务、后台还留着一页:照旧是那一页的卡片,不被空闲卡片顶掉
         val kept = KeptPage(3, "c-k", "r-k", "播放课程", "course.example.com", null, null, 0, 7_200_000)
         assertEquals(CardView.Kept(kept), CapsuleCards.of(emptyList(), null, idle = fresh, kept = kept))
+    }
+
+    /** 跟着的对话里的任务结束了:卡片留在它的结果上,不被用户此刻在的那个对话的空闲卡片换掉。 */
+    @Test fun followedEndedRunBeatsTheIdleCardOfTheCurrentConversation() {
+        val ended = card("a", TaskState.Succeeded("好了"), CapsuleKind.Done)
+        val current = CardView.Chat("c-z", current = true)
+        assertEquals("a", keyOf(CapsuleCards.of(listOf(ended), follow = "c-a", idle = current)))
+        // 跟着的对话里已经没有任务:别的对话里已结束的照旧不抢
+        assertEquals(current, CapsuleCards.of(listOf(ended), follow = "c-gone", idle = current))
+    }
+
+    @Test fun hideHintMentionsTheTileOnlyWhenItCanBeAdded() {
+        // 没打开「允许添加到快捷设置」时只说去设置里打开;打开了也提快捷设置磁贴
+        val plain = CardCopy.hiddenHint()
+        assertTrue(plain, "设置 › 悬浮胶囊" in plain)
+        assertFalse(plain, "磁贴" in plain)
+        val tile = CardCopy.hiddenHint(tile = true)
+        assertTrue(tile, "设置 › 悬浮胶囊" in tile)
+        assertTrue(tile, "「Mika 胶囊」磁贴" in tile)
     }
 }

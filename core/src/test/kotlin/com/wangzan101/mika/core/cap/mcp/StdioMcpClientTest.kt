@@ -20,7 +20,10 @@ import java.io.PipedOutputStream
 import kotlin.concurrent.thread
 
 class StdioMcpClientTest {
-    private class FakeProcess(private val strictIds: Boolean = false) : McpStdioProcess, Closeable {
+    private class FakeProcess(
+        private val strictIds: Boolean = false,
+        private val pingBeforeCallResult: Boolean = false,
+    ) : McpStdioProcess, Closeable {
         private val toServer = PipedOutputStream()
         private val fromClient = PipedInputStream(toServer)
         private val fromServer = PipedOutputStream()
@@ -99,6 +102,10 @@ class StdioMcpClientTest {
                             }) else put("result", result)
                         }
                         synchronized(fromServer) {
+                            // 先发一条和这次调用同 id 的服务端请求,再发真正的回复
+                            if (pingBeforeCallResult && method == "tools/call") {
+                                fromServer.write("{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":\"ping\"}\n".toByteArray())
+                            }
                             fromServer.write((response.toString() + "\n").toByteArray())
                             fromServer.flush()
                         }
@@ -107,6 +114,9 @@ class StdioMcpClientTest {
                 }
             }
         }
+
+        /** 模拟进程退出:输出流关闭。 */
+        fun crash() { runCatching { fromServer.close() } }
 
         override fun close() {
             runCatching { toServer.close() }
@@ -154,6 +164,41 @@ class StdioMcpClientTest {
                     endpoint.call("search", buildJsonObject {})
                 } }.forEach { assertEquals("found", it.await().text) }
             }
+        } finally { endpoint.close() }
+    }
+
+    @Test(timeout = 20_000) fun serverRequestWithSameIdIsNotTakenAsReply() = runBlocking {
+        val process = FakeProcess(pingBeforeCallResult = true)
+        val endpoint = StdioMcpEndpoint.connect("local", listOf("fake-server"),
+            McpStdioLauncher { _, _, _ -> process }, "test", timeoutSec = 5).getOrThrow()
+        try {
+            val result = endpoint.call("search", buildJsonObject {})
+            assertFalse(result.text, result.isError)
+            assertEquals("found", result.text)
+        } finally { endpoint.close() }
+    }
+
+    @Test(timeout = 20_000) fun exitedProcessFailsLaterCallsAtOnceAndReconnects() = runBlocking {
+        val launched = mutableListOf<FakeProcess>()
+        val launcher = McpStdioLauncher { _, _, _ -> FakeProcess().also { launched += it } }
+        suspend fun connect() = StdioMcpEndpoint.connect("local", listOf("fake-server"), launcher, "test", timeoutSec = 600).getOrThrow()
+        // 不重连时:进程退出后的调用立即失败,不等满 600 秒
+        val raw = connect()
+        launched.last().crash()
+        while (raw.alive) kotlinx.coroutines.delay(10)
+        val failed = raw.call("search", buildJsonObject {})
+        assertTrue(failed.isError)
+        raw.close()
+        // 任务里用的连接:下一次调用先重新启动、握手,再发
+        val first = connect()
+        val endpoint = ResilientMcpEndpoint(first) { connect() }
+        try {
+            launched.last().crash()
+            while (first.alive) kotlinx.coroutines.delay(10)
+            val result = endpoint.call("search", buildJsonObject {})
+            assertFalse(result.text, result.isError)
+            assertEquals("found", result.text)
+            assertEquals(3, launched.size)
         } finally { endpoint.close() }
     }
 

@@ -1,27 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="web_logout_partial">一部のログイン情報が残っている可能性があります。すべて消去するには「すべてログアウト」を使ってください。</string>
-    <string name="web_challenged_note">このサイトで、Mika は最近 CAPTCHA かアクセスのブロックにぶつかりました。繰り返し起こる場合は、このサイトのデータ(Cookie とウェブストレージ)を消去して、もう一度ログインしてください。</string>
-    <string name="web_data_note">ウェブサイトのログインデータは、このスマホの Mika の専用フォルダにだけ保存され、追加の暗号化はされません。システムのブラウザと同じレベルの保護です。</string>
-    <string name="web_none">まだ訪れたサイトはありません</string>
-    <string name="web_none_sub">Mika が作業したサイトや、ここでログインしたサイトが表示されます</string>
-    <string name="web_signed_in_by_you">Mika の中でログイン済み</string>
-    <string name="web_challenged">確認またはブロックにぶつかりました</string>
-    <string name="web_last_visit">最終訪問 %1$s</string>
-    <string name="web_manage">管理</string>
-    <string name="web_logout_all_title">すべてログアウトしてウェブデータを消去</string>
-    <string name="web_you_signed_in">このサイトには、Mika の中であなたがログインしました。</string>
-    <string name="web_mika_visited">Mika はこのサイトを訪れました。</string>
-    <string name="web_open_login">ログインページを開く</string>
-    <string name="web_cleared">%1$s の Cookie とウェブストレージを消去しました。もう一度ログインが必要です。一部のデータが残っている可能性があります。すべて消去するには「すべてログアウト」を使ってください。</string>
-    <string name="web_signed_out">%1$s からログアウトしました。%2$s</string>
-    <string name="web_clear_site">このサイトのデータを消去</string>
-    <string name="web_sign_out_site">このサイトからログアウト</string>
-    <string name="web_logout_all_q">すべてログアウトして、ウェブデータを消去しますか？</string>
-    <string name="web_logout_all_body">内蔵ブラウザのすべてのサイトからログアウトし、Mika に保存されているそれらのウェブデータを消去します。Mika がそれらのサイトを使うときは、もう一度ログインが必要です。</string>
-    <string name="web_logged_out_all">すべてログアウトして、ウェブデータを消去しました。</string>
-    <string name="web_logout_all">すべてログアウト</string>
-    <string name="date_pattern_md_compact">M月d日</string>
     <string name="web_takeover_login">Mika のブラウザでログインしてから、「完了」をタップしてください</string>
     <string name="web_takeover_waiting">Mika があなたを待っています: %1$s</string>
     <string name="web_reason_security">セキュリティ確認</string>

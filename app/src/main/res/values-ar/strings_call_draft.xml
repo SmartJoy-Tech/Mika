@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">مسودة متابعة على WeChat</string>
+    <string name="calls_draft_title">مسودة رسالة متابعة</string>
     <string name="calls_draft_edit">تعديل</string>
     <string name="calls_draft_copy">نسخ</string>
     <string name="calls_draft_copied">تم النسخ</string>

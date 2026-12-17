@@ -83,13 +83,19 @@ internal fun CapsuleController.cardFull(base: DockArea): Int =
 /**
  * 能拖哪里:胶囊和那一条整个能拖;卡片只有按着标题栏能拖(中间上下滑是滚动),放大画面时不能拖。
  * 一颗和胶囊还能长按说话(那一条不能;语音输入设成不用时也不能,长按照旧是点按)。
+ * 关了「长按胶囊直接说话」时长按什么都不做:长按照样截下来(不当成点了一下展开扇形),交给 [ignoreHold] 吞掉。
  */
 internal fun CapsuleController.applyDrag() {
     window?.draggable(drag)
     val talkable = canTalk()
     // 说着说着不能说了(例如这时 App 交到你手上、胶囊换成那一条):这一段丢掉,不发——用户没机会松开选落点
     if (!talkable && talk.active) talk.abort()
-    window?.holdable(talkHold.takeIf { talkable }, CapsuleTalk.HOLD_MS)
+    val hold = when (CapsuleLauncher.longPress(talkable, flags.capsuleHoldToTalk())) {
+        CapsuleLongPress.Talk -> talkHold
+        CapsuleLongPress.Ignore -> ignoreHold
+        CapsuleLongPress.Tap -> null
+    }
+    window?.holdable(hold, CapsuleTalk.HOLD_MS)
     cardWindow?.draggable(cardDrag, cardHandle.takeIf { !zoomed } ?: Rect())
 }
 
@@ -122,7 +128,6 @@ internal fun CapsuleController.snapTo(fromX: Int, y: Int, toX: Int) {
 
 /** 读屏时代替拖动:换到另一边。 */
 internal fun CapsuleController.swapSide() {
-    resetTaps()
     dock = dock.copy(side = if (dock.side == DockSide.Left) DockSide.Right else DockSide.Left)
     flags.setCapsuleDock(dock)
     place()

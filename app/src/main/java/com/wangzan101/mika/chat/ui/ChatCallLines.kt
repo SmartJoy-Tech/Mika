@@ -50,7 +50,7 @@ private fun CallMarkLine(mark: CallMark, highlighted: Boolean, reduceMotion: Boo
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(MikaIcons.Handset, null, Modifier.size(13.dp), tint = c.ink3)
+            Icon(MikaIcons.Wave, null, Modifier.size(13.dp), tint = c.ink3)
             Text(text, style = MikaType.Hint, color = c.ink3, maxLines = 1)
         }
     }

@@ -31,6 +31,9 @@ internal object KeyguardDiagnostics {
         active: Boolean,
     ): String = "window_info[index=$index,type=$type,package=${name(packageName)},focused=$focused,active=$active]"
 
+    fun probe(matches: Int, detected: CredentialKind?, ready: Boolean): String =
+        "credential_probe[matches=$matches,detected=${detected?.name?.lowercase() ?: "none"},ready=$ready]"
+
     fun field(
         id: CharSequence?,
         className: CharSequence?,

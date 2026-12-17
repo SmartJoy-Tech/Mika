@@ -32,5 +32,8 @@
   "invalidRequest": "無法完成此請求，請重新整理頁面後重試。",
   "rateLimited": "嘗試次數過多，請稍等一分鐘再試。",
   "storageError": "無法儲存配對，請檢查伺服器的資料目錄。",
-  "confirmHint": "請再次輸入管理金鑰，確認解除配對。"
+  "confirmHint": "請再次輸入管理金鑰，確認解除配對。",
+  "oauthOfflineTitle": "手機現在連不上",
+  "oauthOfflineBody": "在手機 Mika 的 設定 › 連接電腦 › MCP › 遠端 裡打開「允許遠端存取」，再回到 AI 裡重新連接。",
+  "oauthUpdateBody": "手機上的 Mika 版本太舊，還不能給網頁版 AI 授權。更新 Mika 後回到 AI 裡重新連接。"
 }

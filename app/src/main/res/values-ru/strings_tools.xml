@@ -22,6 +22,7 @@
     <string name="tool_phone_run">Несколько действий на телефоне</string>
     <string name="tool_list_device_files">Просмотр файлов устройства</string>
     <string name="tool_copy_device_file">Копирование файла устройства</string>
+    <string name="tool_copy_media">Копирование фото и файлов</string>
     <string name="tool_process_files">Работа с файлами</string>
     <string name="tool_run_script">Запустить встроенный скрипт</string>
     <string name="tool_read_file">Прочитать файл</string>
@@ -33,7 +34,7 @@
     <string name="tool_job_status">Проверить фоновую команду</string>
     <string name="tool_job_output">Прочитать фоновый вывод</string>
     <string name="tool_job_stop">Остановить фоновую команду</string>
-    <string name="tool_export_file">Экспортировать файл</string>
+    <string name="tool_hand_over_file">Передать файл</string>
     <string name="tool_open_page">Открыть веб-страницу</string>
     <string name="tool_switch_tab">Переключить вкладку</string>
     <string name="tool_switch_version">Переключить версию страницы</string>
@@ -54,6 +55,7 @@
     <string name="tool_list_settings">Прочитать настройки</string>
     <string name="tool_set_setting">Изменить настройку</string>
     <string name="tool_save_skill">Сохранить навык</string>
+    <string name="tool_import_skill">Импорт навыков</string>
     <string name="tool_memory_search">Поиск в памяти</string>
     <string name="tool_memory_save">Записать в память</string>
     <string name="tool_memory_edit">Изменить память</string>
@@ -85,10 +87,27 @@
     <string name="tool_mika_login_site">Войти на сайт</string>
     <string name="tool_mika_confirm_login">Подтвердить вход</string>
     <string name="tool_mika_favorites">Частые сайты</string>
-    <string name="tool_wechat_owner">Отправить в мой WeChat</string>
+    <string name="tool_channel_owner">Отправить в мой чат</string>
     <string name="tool_phone_data_read">Чтение данных телефона</string>
     <string name="tool_phone_data_write">Изменение данных телефона</string>
     <string name="tool_sms_send">Отправка SMS</string>
     <string name="tool_take_user_app">Взять приложение с вашего экрана</string>
     <string name="tool_present_to_user">Вернуть приложение на ваш экран</string>
+    <string name="tool_open_link">Открыть ссылку</string>
+    <string name="tool_spawn_agent">Запустить подзадачу для поиска</string>
+    <string name="tool_schedule_task">Управлять задачами по расписанию</string>
+    <string name="tool_profile_edit">Изменить «О вас»</string>
+    <string name="tool_do_each">Повторить для каждого элемента</string>
+    <string name="tool_history_read">Просмотреть эту беседу</string>
+    <string name="tool_notices_read">Прочитать уведомления</string>
+    <string name="tool_view_user_screen">Посмотреть присланный экран</string>
+    <string name="tool_view_past_screens">Пересмотреть прошлые экраны</string>
+    <string name="tool_describe_screen">Распознать экран по изображению</string>
+    <string name="tool_find_visually">Найти на экране по изображению</string>
+    <string name="tool_web_script">Выполнить скрипт на странице</string>
+    <string name="tool_web_interact">Действие мышью или клавиатурой</string>
+    <string name="tool_task_memory_search">Найти прошлые задачи</string>
+    <string name="tool_task_memory_timeline">Прочитать шаги прошлой задачи</string>
+    <string name="tool_task_memory_step">Прочитать шаг прошлой задачи</string>
+    <string name="tool_update_directory_description">Обновить описание папки</string>
 </resources>

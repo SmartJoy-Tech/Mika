@@ -69,7 +69,7 @@ def verify_sources():
     links = read('app/src/main/java/com/wangzan101/mika/about/MikaLinks.kt')
     require(f'"https://github.com/{REPO}"' in links and
             f'"https://api.github.com/repos/{REPO}/releases/latest"' in links, 'Update channel drifted')
-    for filename, job in (('mika-test-apk.yml', 'android'), ('test-apk.yml', 'apk')):
+    for filename, job in (('test-apk.yml', 'apk'),):
         workflow = read('.github/workflows/' + filename)
         require(re.search(r'(?m)^jobs:\s*\n  ' + job + r":\s*\n    if: github\.repository == 'wangzan101/Mika'\s*$", workflow),
                 f'Upstream-only developer workflow guard missing: {filename}')

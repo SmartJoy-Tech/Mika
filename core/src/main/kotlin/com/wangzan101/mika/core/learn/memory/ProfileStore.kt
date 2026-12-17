@@ -60,7 +60,7 @@ class ProfileStore(private val backend: ProfileBackend, private val clock: () ->
         segment.takeIf { it.isNotBlank() }?.let { key -> active.singleOrNull { key in it.text } }
             ?.takeIf { row -> row.text.windowed(segment.length).count { it == segment } == 1 }
 
-    private fun valid(text: String) = text.isNotBlank() && text.length <= 160 && '\n' !in text && '\r' !in text && SensitiveFilter.hit(text) == null &&
+    private fun valid(text: String) = text.isNotBlank() && text.length <= 160 && '\n' !in text && '\r' !in text &&
         text.count { it in "。！？.!?" } <= 1
 }
 

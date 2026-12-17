@@ -252,7 +252,8 @@ class ShellParityDeviceTest {
     fun startViewOpensLinkOnGivenDisplay() {
         val s = newScreen()
         val main = DeviceSupport.mainScreenState(shell)
-        assertEquals(ShellService.START_OK, shell.startView(s.id, null, ShellProbe.LINK, null))
+        // 指定探针页所在的测试包:手机上并排装着另一份测试包时,只给链接会弹出选择框
+        assertEquals(ShellService.START_OK, shell.startView(s.id, null, ShellProbe.LINK, TEST_PACKAGE))
         val up = probe.await { it.kind == ShellProbe.RESUMED }
         assertNotNull("link target did not come up", up)
         assertEquals(s.id, up!!.display)
@@ -262,7 +263,9 @@ class ShellParityDeviceTest {
     @Test
     fun startViewRefusesBlockedLink() {
         val s = newScreen()
-        assertEquals(ShellService.START_INVALID_LINK, shell.startView(s.id, null, "tel:10086", null))
+        for (link in ShellProbe.REFUSED_LINKS) {
+            assertEquals(link, ShellService.START_INVALID_LINK, shell.startView(s.id, null, link, null))
+        }
     }
 
     @Test

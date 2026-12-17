@@ -1,11 +1,11 @@
 package com.wangzan101.mika.cap.sandbox
 
+import com.wangzan101.mika.diag.MikaLog
 import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.sandbox.SandboxService
-import com.wangzan101.mika.settings.FeatureFlags
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,8 +14,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * 在后台准备运行环境:App 启动时、Mika 升级后、重置后、任务要用而还没准备好时。
- * 对用户不可见,只在准备期间有一条低优先级的中性通知([SandboxForeground])。不联网。
+ * 在后台准备运行环境:App 启动时、Mika 升级后、重置后、任务要用而还没准备好时,也补装升级时没装完的包。
+ * 对用户不可见,只在准备期间有一条低优先级的中性通知([SandboxForeground])。
  */
 object RuntimePreparer {
     private const val TAG = "RuntimePreparer"
@@ -30,11 +30,14 @@ object RuntimePreparer {
     /** 需要准备就开始,返回这次准备(已在准备就返回那一个);不需要返回 null。 */
     @Synchronized
     fun ensure(context: Context, retryFailed: Boolean = false): Job? {
-        if (FeatureFlags.get(context).quitRequested()) return null
         current?.let { return it }
         val app = context.applicationContext
         val state = SandboxState.get(app)
-        if (!needsWork(state.status.value, state.installedVersion, BundledRuntime.VERSION, skipBroken = failed && !retryFailed)) return null
+        if (!needsWork(
+                state.status.value, state.installedVersion, BundledRuntime.VERSION,
+                skipBroken = failed && !retryFailed, pendingPackages = state.pendingPackageRestore.isFile,
+            )
+        ) return null
         val j = scope.launch {
             try {
                 RootfsInstaller.create(app).install { _, _ -> }
@@ -43,7 +46,7 @@ object RuntimePreparer {
                 throw e
             } catch (e: Exception) {
                 failed = true
-                Log.w(TAG, "runtime preparation failed", e)
+                MikaLog.w(TAG, "runtime preparation failed", e)
             }
         }
         job = j
@@ -56,7 +59,7 @@ object RuntimePreparer {
         return j
     }
 
-    /** 完全退出:取消解包并撤掉准备通知;进度文件仍由安装器按原子写入规则保留,下次打开可重新准备。 */
+    /** 导入备份后关闭 Mika 时调:取消解包并撤掉准备通知;进度文件仍由安装器按原子写入规则保留,下次打开可重新准备。 */
     @Synchronized
     fun stop(context: Context) {
         job?.cancel()
@@ -64,10 +67,12 @@ object RuntimePreparer {
         context.applicationContext.stopService(Intent(context.applicationContext, SandboxService::class.java))
     }
 
-    /** 要不要准备:没装、装了旧版本(Mika 升级了)、出过错(除非 [skipBroken])。不支持或正在进行的不动。 */
-    internal fun needsWork(status: SandboxStatus, installed: String?, bundled: String, skipBroken: Boolean): Boolean = when (status) {
+    /** 要不要准备:没装、版本过期、出过错,或者联网后需要重装软件包。 */
+    internal fun needsWork(
+        status: SandboxStatus, installed: String?, bundled: String, skipBroken: Boolean, pendingPackages: Boolean = false,
+    ): Boolean = when (status) {
         is SandboxStatus.Unsupported, is SandboxStatus.Installing -> false
-        is SandboxStatus.Ready -> installed != bundled
+        is SandboxStatus.Ready -> installed != bundled || (status.network && pendingPackages)
         SandboxStatus.NotInstalled -> true
         is SandboxStatus.Broken -> !skipBroken
     }

@@ -23,7 +23,6 @@
     <string name="capsule_stopped">已停止</string>
     <string name="capsule_stop">不做了</string>
     <string name="capsule_expand">展開看這件事</string>
-    <string name="capsule_talk">和 Mika 說話</string>
     <string name="capsule_swap_side">移到螢幕另一邊</string>
     <string name="capsule_desc_needs">%1$s，點開處理</string>
     <string name="capsule_desc_running">Mika 在幹活：%1$s，點開看詳情</string>
@@ -48,4 +47,22 @@
     <string name="and_more">" 等"</string>
     <string name="capsule_hide">關閉浮動膠囊</string>
     <string name="capsule_hidden_hint">浮動膠囊已關閉，可在「%1$s › %2$s」裡重新開啟</string>
+    <string name="capsule_hidden_hint_tile">浮動膠囊已關閉，可在「%1$s › %2$s」裡重新開啟，也可以點快速設定裡的「%3$s」圖塊</string>
+    <string name="region_capture_action">區域截圖</string>
+    <string name="region_capture_cancel">取消</string>
+    <string name="region_capture_undo">撤銷</string>
+    <string name="region_capture_done">完成</string>
+    <string name="region_capture_redraw">重畫</string>
+    <string name="region_capture_edit">編輯</string>
+    <string name="region_capture_mosaic">馬賽克</string>
+    <string name="region_capture_mark">標記</string>
+    <string name="region_capture_box">方框</string>
+    <string name="region_capture_circle">圓圈</string>
+    <string name="region_capture_arrow">箭頭</string>
+    <string name="region_capture_text">文字</string>
+    <string name="region_capture_text_hint">輸入文字</string>
+    <string name="region_capture_frozen">已凍結的螢幕</string>
+    <string name="region_capture_rotated">螢幕轉了，這次區域截圖已取消</string>
+    <string name="capsule_look_group">樣子</string>
+    <string name="capsule_assistant_group">不用膠囊也能叫出 Mika</string>
 </resources>

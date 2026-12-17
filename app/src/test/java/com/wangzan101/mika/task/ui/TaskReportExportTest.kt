@@ -65,4 +65,12 @@ class TaskReportExportTest {
         assertFalse(display.contains("****"))
     }
 
+
+    /** 复制、分享、存文件拿出 App 的目标是原字:小应用页面值的标记去掉。 */
+    @Test fun exportedGoalDropsPageValueMarks() {
+        val asked = report.copy(header = report.header.copy(goal = "查 " + com.wangzan101.mika.core.miniapp.PageValues.mark("牛奶")))
+        val md = TaskReportExport.markdown(asked)
+        assertTrue(md.startsWith("# 查 牛奶\n"))
+        assertFalse(md.any { it == com.wangzan101.mika.core.miniapp.PageValues.OPEN || it == com.wangzan101.mika.core.miniapp.PageValues.CLOSE })
+    }
 }

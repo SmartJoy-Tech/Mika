@@ -224,6 +224,113 @@ class PipLockTest(unittest.TestCase):
         self.assertTrue(wheels)
 
 
+class PipDependencyTest(unittest.TestCase):
+    """A baked wheel must arrive with what it imports; the lock lists top-level wheels only."""
+
+    @staticmethod
+    def tree():
+        tree = build_runtime.Tree()
+        tree.put(build_runtime.norm(tarfile.TarInfo("usr/lib/python3.12/os.py")), b"")
+        return tree
+
+    @staticmethod
+    def dist(tree, name, version, *requires):
+        path = "usr/lib/python3.12/site-packages/%s-%s.dist-info/METADATA" % (name.replace("-", "_"), version)
+        metadata = "Name: %s\nVersion: %s\n" % (name, version) + "".join("Requires-Dist: %s\n" % r for r in requires)
+        tree.put(build_runtime.norm(tarfile.TarInfo(path)), metadata.encode())
+
+    def check(self, tree, wheels=None):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            try:
+                build_runtime.check_pip_dependencies(tree, wheels or [])
+            except SystemExit as stop:
+                return stop.code, err.getvalue()
+        return 0, err.getvalue()
+
+    def test_a_missing_requirement_stops_the_build_and_names_it(self):
+        tree = self.tree()
+        self.dist(tree, "beautifulsoup4", "4.15.0", "soupsieve>=1.6.1")
+        code, err = self.check(tree)
+        self.assertEqual(1, code)
+        self.assertIn("beautifulsoup4 4.15.0", err)
+        self.assertIn("soupsieve", err)
+        self.assertIn("pip-requires.lock", err)
+
+    def test_a_requirement_that_is_baked_alongside_passes(self):
+        tree = self.tree()
+        self.dist(tree, "beautifulsoup4", "4.15.0", "soupsieve>=1.6.1")
+        self.dist(tree, "soupsieve", "4.1.4")
+        code, err = self.check(tree)
+        self.assertEqual(0, code, err)
+
+    def test_an_extra_only_requirement_is_not_needed(self):
+        # bs4 lists html5lib under an extra; the sandbox installs no extras.
+        tree = self.tree()
+        self.dist(tree, "beautifulsoup4", "4.15.0", 'html5lib; extra == "html5lib"')
+        code, err = self.check(tree)
+        self.assertEqual(0, code, err)
+
+    def test_a_marker_false_for_the_runtime_python_is_not_needed(self):
+        # pypdf needs typing_extensions only before 3.11; the runtime's python decides, not the host's.
+        tree = self.tree()
+        self.dist(tree, "pypdf", "5.3.1", "typing_extensions >= 4.0; python_version < '3.11'")
+        code, err = self.check(tree)
+        self.assertEqual(0, code, err)
+
+    def test_a_marker_true_for_the_runtime_python_is_needed(self):
+        tree = self.tree()
+        self.dist(tree, "anyio", "4.16.0", "typing_extensions>=4.16.0; python_version < '3.15'")
+        code, err = self.check(tree)
+        self.assertEqual(1, code)
+        self.assertIn("typing_extensions", err)
+
+    def test_a_version_outside_the_specifier_is_rejected(self):
+        tree = self.tree()
+        self.dist(tree, "httpx", "0.28.1", "httpcore==1.*")
+        self.dist(tree, "httpcore", "2.0.0")
+        code, err = self.check(tree)
+        self.assertEqual(1, code)
+        self.assertIn("httpcore", err)
+        self.assertIn("2.0.0", err)
+
+    def test_two_dist_infos_for_one_name_are_rejected(self):
+        # The report's ReportLab symptom: two versions of one distribution installed at once.
+        tree = self.tree()
+        self.dist(tree, "reportlab", "3.6.13")
+        self.dist(tree, "reportlab", "5.1.0")
+        code, err = self.check(tree)
+        self.assertEqual(1, code)
+        self.assertIn("two distributions named reportlab", err)
+
+    def test_a_pinned_wheel_must_be_present_at_its_pinned_version(self):
+        tree = self.tree()
+        self.dist(tree, "reportlab", "4.0.0")
+        code, err = self.check(tree, [{"pkg": "reportlab", "version": "5.1.0"}])
+        self.assertEqual(1, code)
+        self.assertIn("5.1.0", err)
+        self.assertIn("4.0.0", err)
+
+    def test_a_vendored_copy_does_not_satisfy_a_requirement(self):
+        # setuptools vendors its own typing_extensions; bs4 still cannot import that copy.
+        tree = self.tree()
+        self.dist(tree, "beautifulsoup4", "4.15.0", "typing-extensions>=4.0.0")
+        path = ("usr/lib/python3.12/site-packages/setuptools/_vendor/"
+                "typing_extensions-4.12.2.dist-info/METADATA")
+        tree.put(build_runtime.norm(tarfile.TarInfo(path)),
+                 b"Name: typing_extensions\nVersion: 4.12.2\n")
+        code, err = self.check(tree)
+        self.assertEqual(1, code)
+        self.assertIn("typing-extensions", err)
+
+    def test_and_or_and_parentheses_are_evaluated(self):
+        tree = self.tree()
+        # False on 3.12: the first arm's extra is not installed, the second needs python < 3.11.
+        self.dist(tree, "demo", "1.0", 'left-pad; (python_version < "3.13" and extra == "x") or python_version < "3.11"')
+        code, err = self.check(tree)
+        self.assertEqual(0, code, err)
+
+
 class ResolveAdoptionTest(unittest.TestCase):
     """`--resolve` against a minirootfs that lags the branch index: nothing can upgrade it."""
 

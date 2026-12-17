@@ -16,7 +16,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
 /**
- * 服务端在等上游时定时发 SSE 注释保活:字节一直在来,套接字的读超时永远不触发。
+ * 服务端在等上游时定时发 SSE 注释或空 `data:` 事件保活:字节一直在来,套接字的读超时永远不触发。
  * 只有保活、没有数据的流要在两倍读超时后按网络超时结束;数据之间夹着保活的健康流不受影响。
  */
 class HttpSupportStreamStallTest {
@@ -97,11 +97,11 @@ class HttpSupportStreamStallTest {
         }
     }
 
-    /** 只有保活注释(开头就是,或输出到一半之后)的流:两倍读超时后以网络超时结束,连接由客户端关掉。 */
-    @Test fun keepAliveOnlyStreamTimesOutAtTwiceTheReadTimeout() = runBlocking {
+    /** 只有保活(开头就是,或输出到一半之后)的流:两倍读超时后以网络超时结束,连接由客户端关掉。[keepAlive] 发一件保活。 */
+    private suspend fun assertOnlyKeepAliveTimesOut(keepAlive: KeepAliveSseServer.Sink.() -> Boolean) {
         val stalls = listOf(
-            "开头只有保活" to { s: KeepAliveSseServer.Sink, _: Protocol -> while (s.comment()) s.pause(50) },
-            "输出到一半后只剩保活" to { s: KeepAliveSseServer.Sink, p: Protocol -> s.events(p.head); while (s.comment()) s.pause(50) },
+            "开头只有保活" to { s: KeepAliveSseServer.Sink, _: Protocol -> while (keepAlive(s)) s.pause(50) },
+            "输出到一半后只剩保活" to { s: KeepAliveSseServer.Sink, p: Protocol -> s.events(p.head); while (keepAlive(s)) s.pause(50) },
         )
         for ((scenario, script) in stalls) {
             each(script) { p, server, began ->
@@ -121,12 +121,25 @@ class HttpSupportStreamStallTest {
         }
     }
 
-    /** 数据之间夹着保活注释、间隔不超过读超时:照常读完。 */
-    @Test fun commentsBetweenDataLinesDoNotTimeOutAHealthyStream() = runBlocking {
+    /** 只有保活注释的流。 */
+    @Test fun keepAliveOnlyStreamTimesOutAtTwiceTheReadTimeout() = runBlocking {
+        assertOnlyKeepAliveTimesOut { comment() }
+    }
+
+    /**
+     * 只有空 `data:` 事件的流(分帧层不交出这种事件):它不带内容,不能让停顿看门狗以为数据还在来,
+     * 否则网关一直保活、上游卡住时回复无限期挂着。
+     */
+    @Test fun blankDataKeepAliveOnlyStreamTimesOutAtTwiceTheReadTimeout() = runBlocking {
+        assertOnlyKeepAliveTimesOut { blankEvent() && blankEvent(spaced = true) }
+    }
+
+    /** 数据之间夹着保活、间隔不超过读超时:照常读完。 */
+    private suspend fun assertHealthyWithKeepAliveBetween(keepAlive: KeepAliveSseServer.Sink.() -> Unit) {
         each({ s, p ->
             (p.head + p.tail).forEach { lines ->
                 if (!s.event(*lines.toTypedArray())) return@each
-                repeat(4) { s.pause(150); s.comment() }
+                repeat(4) { s.pause(150); s.keepAlive() }
             }
         }) { p, server, _ ->
             val reply = withTimeout(OUTER_TIMEOUT_MS) { p.build(server, http()).completeStreaming("s", user, emptyList()) {} }
@@ -134,6 +147,16 @@ class HttpSupportStreamStallTest {
             assertEquals(p.name, StopReason.EndTurn, reply.stopReason)
             server.awaitClientClosed()
         }
+    }
+
+    /** 数据之间夹着保活注释:照常读完。 */
+    @Test fun commentsBetweenDataLinesDoNotTimeOutAHealthyStream() = runBlocking {
+        assertHealthyWithKeepAliveBetween { comment() }
+    }
+
+    /** 数据之间夹着空 `data:` 事件:照常读完,空白事件不交出去、也不触发停顿。 */
+    @Test fun blankDataKeepAliveBetweenDataLinesDoesNotTimeOutAHealthyStream() = runBlocking {
+        assertHealthyWithKeepAliveBetween { blankEvent() }
     }
 
     /** 读超时为 0(不设超时)的客户端:保活再久也不限时,和以前一样。 */

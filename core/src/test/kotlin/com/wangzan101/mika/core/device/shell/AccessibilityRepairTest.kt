@@ -29,11 +29,8 @@ class AccessibilityRepairTest {
         val result: PermissionResult = PermissionResult.Done,
         var direct: Boolean = false,
         unlocked: Boolean = true,
-        var allowed: Boolean = true,
-        var paused: Boolean = false,
     ) {
         val userUnlocked = MutableStateFlow(unlocked)
-        val active = MutableStateFlow(allowed)
         val service = MutableStateFlow(initial)
         val helper = MutableStateFlow(helperStatus)
         val restarts = mutableListOf<Long>()
@@ -50,13 +47,11 @@ class AccessibilityRepairTest {
             consent = { consent },
             direct = { direct },
             now = { scope.currentTime },
-            allowed = { allowed },
-            paused = { paused },
         )
 
         fun start(s: TestScope) {
             scope = s
-            s.backgroundScope.launch { repair.watch(service, helper, userUnlocked, active) }
+            s.backgroundScope.launch { repair.watch(service, helper, userUnlocked) }
             s.runCurrent()
         }
     }
@@ -117,19 +112,6 @@ class AccessibilityRepairTest {
     }
 
     @Test
-    fun explicitExitSuppressesRepairUntilManualLaunch() = runTest {
-        val rig = Rig(allowed = false).also { it.start(this) }
-        advanceTimeBy(60_000)
-        assertEquals(emptyList<Long>(), rig.restarts)
-        // 手动打开只改变同一个 active/allowed 状态,不另建一套恢复流程
-        rig.allowed = true
-        rig.active.value = true
-        advanceTimeBy(10_000)
-        assertEquals(1, rig.restarts.size)
-        assertTrue(rig.repair.last.value!!.restarted)
-    }
-
-    @Test
     fun repairsWithoutHelperWhenAppCanWriteSettingsItself() = runTest {
         // 无线调试关着、助手不在,但 App 自己有修改系统设置的授权:照样修
         val rig = Rig(initial = off, helperStatus = BuiltinShellStatus.NotPaired, direct = true).also { it.start(this) }
@@ -148,6 +130,16 @@ class AccessibilityRepairTest {
         assertEquals(1, rig.restarts.size)
     }
 
+    /** 写系统设置被拒:放弃时记下系统给的原因,给设置页、自检和诊断信息。 */
+    @Test
+    fun givingUpKeepsTheSystemReason() = runTest {
+        val rig = Rig(result = PermissionResult.Failed("settings put: SecurityException")).also { it.start(this) }
+        advanceTimeBy(120_000)
+        val last = rig.repair.last.value!!
+        assertFalse(last.restarted)
+        assertEquals("settings put: SecurityException", last.error)
+    }
+
     @Test
     fun givesUpAfterLimitWithBackoff() = runTest {
         val rig = Rig(comesBack = false).also { it.start(this) }
@@ -157,6 +149,8 @@ class AccessibilityRepairTest {
         val gap = rig.restarts[1] - rig.restarts[0]
         assertTrue("gap $gap", gap >= AccessibilityRepair.CONNECT_TIMEOUT_MS + AccessibilityRepair.BACKOFF_MS)
         assertFalse(rig.repair.last.value!!.restarted)
+        // 命令都成功、只是没连上:没有系统给的原因
+        assertNull(rig.repair.last.value!!.error)
         // 用尽之后状态再变(助手掉线又回来)也不再试
         rig.helper.value = BuiltinShellStatus.Connecting
         runCurrent()
@@ -274,28 +268,6 @@ class AccessibilityRepairTest {
         advanceTimeBy(25_001)
         assertTrue(wait.isCompleted)
         assertNull(wait.await())
-    }
-
-    @Test
-    fun pausedStatusBlocksRepairEvenWithDirectWritePermission() = runTest {
-        val rig = Rig(helperStatus = BuiltinShellStatus.Paused, direct = true).also { it.start(this) }
-        advanceTimeBy(AccessibilityRepair.GRACE_MS + 20_000)
-        runCurrent()
-        assertTrue(rig.restarts.isEmpty())
-        assertEquals(A11yObservation(enabled = true, connected = false), rig.service.value)
-    }
-
-    @Test
-    fun pausedCallbackBlocksRepairEvenWhenHelperStatusIsNotPaused() = runTest {
-        val rig = Rig(
-            helperStatus = BuiltinShellStatus.Failed(BuiltinShellFailure.ShizukuNotRunning),
-            direct = true,
-            paused = true,
-        ).also { it.start(this) }
-        advanceTimeBy(AccessibilityRepair.GRACE_MS + 20_000)
-        runCurrent()
-        assertTrue(rig.restarts.isEmpty())
-        assertEquals(A11yObservation(enabled = true, connected = false), rig.service.value)
     }
 
     @Test

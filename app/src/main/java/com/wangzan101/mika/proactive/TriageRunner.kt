@@ -43,12 +43,10 @@ class TriageHooks(
 
 enum class TriageStatus {
     Off,
-    /** 判定开着,但主动能力没在看守(完全退出期间):什么都不做。 */
+    /** 判定开着,但主动能力没在看守:什么都不做。 */
     Paused,
     NoModel,
     NeedsConsent,
-    /** 「应用访问」设置读不出来:不知道哪些 App 不让碰,停着;待判定的留着。 */
-    Suspended,
     /** 连不上模型(或等到超时也没回应),整个停一阵再试;待判定的留着。 */
     Unreachable,
     Locked,
@@ -93,10 +91,6 @@ internal class TriageRunner(
     private val clock: () -> Long = System::currentTimeMillis,
     private val planner: TriagePlanner = TriagePlanner(),
     private val log: (String) -> Unit = {},
-    /** 每个 App 每天最多提醒几个不同的会话(跟着激进程度变)。 */
-    private val surfaceCap: () -> Int = { TriagePlanner.SURFACE_CAP_PER_APP },
-    /** 「应用访问」读不出来:停着,不发请求;待判定的照旧留着,读得出来了接着判。 */
-    private val suspended: () -> Boolean = { false },
     /** 和归纳共用的请求位(一次只发一个后台请求);不给就是自己一个。 */
     private val slot: RequestSlot = RequestSlot(),
 ) {
@@ -130,7 +124,7 @@ internal class TriageRunner(
     internal val requestActive: Boolean get() = inFlight?.isActive == true
 
     /**
-     * 看守期间一直跑;被取消(锁屏不取消它,关掉功能、完全退出才取消)时计时和请求随之取消,正在发的那批照旧待判定。
+     * 看守期间一直跑;被取消(锁屏不取消它,关掉功能、关闭 Mika 才取消)时计时和请求随之取消,正在发的那批照旧待判定。
      * [readLocked] 每次从系统读一次锁屏状态(发请求前也读一次,不只看 [locked] 的旧值)。
      */
     suspend fun watch(locked: StateFlow<Boolean>, readLocked: () -> Boolean) {
@@ -236,7 +230,6 @@ internal class TriageRunner(
         val now = clock()
         planner.sync(inbox.state.value, now)
         if (!on()) return stopAndPublish(TriageStatus.Off)
-        if (suspended()) return stopAndPublish(TriageStatus.Suspended)
         if (readLocked()) return stopAndPublish(TriageStatus.Locked)
         when (TriageGate.of(true, consent(), hooks.target())) {
             TriageGate.NoModel -> return stopAndPublish(TriageStatus.NoModel)
@@ -244,7 +237,7 @@ internal class TriageRunner(
             else -> {}
         }
         // 连不上模型、正停着:到点再看(钟被往回拨了、剩下的比最长的一级还长的不算;换了服务商或模型的不再停)
-        if (unreachable > 0 && unreachableTarget?.covers(hooks.target()) != true) reachableAgain()
+        if (unreachable > 0 && unreachableTarget?.isFor(hooks.target()) != true) reachableAgain()
         val offlineFor = unreachableUntilMs - now
         if (unreachable > 0 && offlineFor > 0 && offlineFor <= TriagePlanner.BACKOFF_MS.last()) {
             timer = scope.launch {
@@ -326,7 +319,6 @@ internal class TriageRunner(
                     log("triage result dropped: consent or switch changed")
                 } else when (result) {
                     is TriageResult.Judged -> {
-                        planner.surfaceCap = surfaceCap()
                         planner.finish(result.verdicts, now)
                         reachableAgain()
                     }

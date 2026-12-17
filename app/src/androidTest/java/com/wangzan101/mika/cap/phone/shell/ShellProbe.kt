@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import java.util.concurrent.CopyOnWriteArrayList
 import com.wangzan101.mika.shell.ShellProbeActivity
+import com.wangzan101.mika.cap.phone.a11y.DeviceSupport
+import com.wangzan101.mika.core.tool.LinkPolicy
 
 /** 探针页发来的一条记录。 */
 data class ProbeEvent(
@@ -64,8 +66,19 @@ class ShellProbe(private val context: Context) : AutoCloseable {
 
     companion object {
         const val BROADCAST = ShellProbeActivity.BROADCAST
-        const val COMPONENT = "com.wangzan101.mika.test/com.wangzan101.mika.shell.ShellProbeActivity"
+        val COMPONENT get() = "${DeviceSupport.TEST_PACKAGE}/com.wangzan101.mika.shell.ShellProbeActivity"
+        /**
+         * 探针页接的链接(清单里只认协议)。并排装着的另一份测试包(`-PdevInstall` 的 .dev.test)也接,
+         * 不指定 App 时外壳拿到两个候选,系统弹出「用哪一个」,探针页起不来:要打开它就带上 [DeviceSupport.TEST_PACKAGE]。
+         */
         const val LINK = "mika-parity://probe"
+
+        /**
+         * 外壳该拒绝的链接:[LinkPolicy] 拦的每种协议各一条,加上没指定 App 的网页链接。
+         * 以 [LinkPolicy] 为准生成,不在测试里另写一份;电话、短信这类通信链接是放行的,不在其中。
+         */
+        val REFUSED_LINKS: List<String> get() =
+            LinkPolicy.BLOCKED_SCHEMES.sorted().map { "$it:mika-refused" } + "https://example.com/"
 
         const val RESUMED = ShellProbeActivity.RESUMED
         const val FOCUSED = ShellProbeActivity.FOCUSED

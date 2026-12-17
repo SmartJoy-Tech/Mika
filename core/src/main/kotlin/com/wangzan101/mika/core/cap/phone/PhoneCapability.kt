@@ -39,7 +39,6 @@ internal class PhoneCapability(
     appTempo: (String) -> AppTempo = { AppTempo.NORMAL },
     appCapped: (String) -> Boolean = { false },
     idle: IdleScroll? = null,
-    val smsLogin: com.wangzan101.mika.core.cap.phone.sms.SmsLoginPort? = null,
 ) : Capability {
     val dwell = AppDwell(pacing, appTempo, appCapped, idle)
 
@@ -68,7 +67,7 @@ internal class PhoneCapability(
         val access = screen.appAccess.current()
         return listOfNotNull(
             env.gate(Prompts.capability(PHONE)),
-            Prompts.capability(APP_ACCESS).takeIf { !access.available || access.blocked.isNotEmpty() },
+            Prompts.capability(APP_ACCESS).takeIf { access.blocked.isNotEmpty() },
         )
     }
 

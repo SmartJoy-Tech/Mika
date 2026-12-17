@@ -12,7 +12,6 @@ import com.wangzan101.mika.core.screen.observation.Untrusted
 import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,7 +61,7 @@ class NoticeNotesTest {
         val r = NoticeNotes.parse(raw, 2)!!
         assertEquals(listOf(
             NoteSignal(listOf(0), "快递到了"),
-            NoteSignal(listOf(1), "订单 … 已发货,详情 … 或 …"),
+            NoteSignal(listOf(1), "订单 20261110123456789 已发货,详情 https://t.cn/abc 或 shop.example.com/x"),
             NoteSignal(listOf(1), "到账 3500 元,10 点前回复"),
         ), r.notes)
         // 引用了不认识的 id 的整句不要(哪怕同时引用了认识的)
@@ -97,12 +96,5 @@ class NoticeNotesTest {
         assertEquals(NotesResult.Failed(), note(Fake { throw ModelError.Server(500) }))
         assertEquals(NotesResult.Failed(), note(Fake { "I cannot." }))
         assertEquals(NotesResult.BudgetExhausted, note(Fake { throw ModelError.ProactiveBudgetExceeded(1, 1) }))
-    }
-
-    @Test fun maskingKeepsAmountsAndTimes() {
-        assertEquals("到账 3500 元,尾号 …,10:30 前", LearnText.maskLinksAndLongNumbers("到账 3500 元,尾号 6222021234567,10:30 前", 6))
-        assertEquals("看 … 和 …", LearnText.maskLinksAndLongNumbers("看 https://a.b/c?d=1 和 www.x.cn/y", 6))
-        assertEquals("Node.js 和 Vue.js", LearnText.maskLinksAndLongNumbers("Node.js 和 Vue.js", 6))
-        assertFalse("１３８１２３４５６７８" in LearnText.maskLinksAndLongNumbers("电话 １３８１２３４５６７８", 6))
     }
 }

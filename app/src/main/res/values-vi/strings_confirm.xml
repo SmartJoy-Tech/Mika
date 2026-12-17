@@ -12,4 +12,5 @@
     <string name="confirm_in_app">Trong %1$s</string>
     <string name="confirm_target">Tới: %1$s</string>
     <string name="confirm_content">Nội dung: %1$s</string>
+    <string name="confirm_allow_task">Cho phép trong tác vụ này</string>
 </resources>

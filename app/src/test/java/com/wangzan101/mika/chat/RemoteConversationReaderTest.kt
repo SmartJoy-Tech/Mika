@@ -12,12 +12,14 @@ import org.junit.rules.TemporaryFolder
 class RemoteConversationReaderTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    private lateinit var dir: java.io.File
     private lateinit var store: ConversationStore
     private lateinit var reader: RemoteConversationReader
 
     @org.junit.Before
     fun setUp() {
-        store = ConversationStore(tmp.newFolder("c"))
+        dir = tmp.newFolder("c")
+        store = ConversationStore(dir)
         reader = RemoteConversationReader(store) { emptyList() }
     }
 
@@ -25,9 +27,11 @@ class RemoteConversationReaderTest {
         val a = store.newConversation()
         val b = store.newConversation()
         store.append(a, Turn("第一句 A", "回答 A", "succeeded"))
-        Thread.sleep(5)
         store.append(b, Turn("第一句 B", "回答 B", "failed", note = "原因"))
         store.append(b, Turn("第二句 B", "回答 B2", "succeeded"))
+        // 对话按文件修改时间排序;直接定下两个时间,不靠真的等
+        java.io.File(dir, "$a.json").setLastModified(1_000_000)
+        java.io.File(dir, "$b.json").setLastModified(2_000_000)
         store.setPinned(a, true, at = 123)
 
         val list = reader.conversations(10)

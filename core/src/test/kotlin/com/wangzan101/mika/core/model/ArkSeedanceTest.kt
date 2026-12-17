@@ -24,7 +24,8 @@ class ArkSeedanceTest {
 
     @Test fun registryFindsTheBackendByAddressAndId() {
         assertSame(ArkSeedance, VideoBackends.forBaseUrl("https://ark.cn-beijing.volces.com/api/v3"))
-        assertNull(VideoBackends.forBaseUrl("https://api.openai.com/v1"))
+        assertSame(OpenAiVideos, VideoBackends.forBaseUrl("https://api.openai.com/v1"))
+        assertNull(VideoBackends.forBaseUrl("https://api.deepseek.com"))
         assertSame(ArkSeedance, VideoBackends.of("ark-seedance"))
         assertNull(VideoBackends.of("later-protocol"))
     }

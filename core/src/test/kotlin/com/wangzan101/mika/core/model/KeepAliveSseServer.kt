@@ -31,6 +31,9 @@ internal class KeepAliveSseServer(private val script: Sink.() -> Unit) : Closeab
         /** SSE 注释行:网关在等上游时发的保活(OpenRouter 的 `: OPENROUTER PROCESSING`)。 */
         fun comment(): Boolean = line(": OPENROUTER PROCESSING")
 
+        /** 数据为空白的事件:有的网关用空的 `data:` 行保活;[spaced] 为真时写成 `data: `(带一个空格)。 */
+        fun blankEvent(spaced: Boolean = false): Boolean = line(if (spaced) "data: " else "data:") && line("")
+
         /** 一件事件:每个元素是一行 `data:` 的内容,最后加一个空行。 */
         fun event(vararg data: String): Boolean = data.fold(true) { ok, text -> ok && line("data: $text") } && line("")
 

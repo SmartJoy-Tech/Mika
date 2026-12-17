@@ -211,4 +211,32 @@ class HistoryReadTest {
         val kept = com.wangzan101.mika.core.run.record.Redactor.result(com.wangzan101.mika.core.tool.Verb.HistoryRead, plain.content)
         assertEquals(JsonPrimitive("没找到"), kept["outcome"])
     }
+
+    // emoji 占两个单元:切点落在它中间时不留半个(模型读到的是问号),退一格
+    @Test fun aLongUserMessageIsNotCutInsideAnEmoji() {
+        val said = "字".repeat(198) + "🎉" + "后面还有"
+        val prior = listOf(Turn(said, said, "succeeded", runId = "run-unrecorded"))
+        val listed = runBlocking {
+            tools(FakeRecords(emptyMap()), prior).execute(Part.ToolCall("h", HISTORY_READ, "{}"), ActionPass())
+        }.content
+        val first = (listed["turns"] as JsonArray)[0] as JsonObject
+        assertEquals("字".repeat(198) + "…", first["said"]!!.jsonPrimitive.content)
+        assertEquals("字".repeat(198) + "…", first["outcome"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun steersAndRecordedItemsAreNotCutInsideAnEmoji() {
+        val note = "字".repeat(1_998) + "🎉" + "后面还有"
+        val read = "词".repeat(1_998) + "🎉" + "后面还有"
+        val events = listOf(
+            RunEvent.ModelReply(2, 1, note, "web_navigate", "{}", null, null, null),
+            RunEvent.Observed(3, 1, read, id = 1, source = "web", title = "菜单", untrusted = true),
+        )
+        val prior = listOf(Turn("查一下", "办好了", "succeeded", runId = "run-a", steers = listOf("字".repeat(198) + "🎉" + "后面")))
+        val r = runBlocking {
+            tools(FakeRecords(mapOf("run-a" to events)), prior).execute(Part.ToolCall("h", HISTORY_READ, """{"turn":1}"""), ActionPass())
+        }.content
+        assertEquals(listOf("字".repeat(198) + "…"), (r["userAddedDuringTask"] as JsonArray).map { it.jsonPrimitive.content })
+        assertEquals(listOf("字".repeat(1_998) + "…", Untrusted.OPEN + "\n" + "词".repeat(1_998) + "…\n" + Untrusted.CLOSE),
+            (r["items"] as JsonArray).map { (it as JsonObject)["text"]!!.jsonPrimitive.content })
+    }
 }

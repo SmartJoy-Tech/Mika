@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.remote
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -85,7 +86,7 @@ class CompanionApi(private val companion: RemoteCompanion) {
                 page.turns.forEach { t ->
                     add(buildJsonObject {
                         put("index", t.index)
-                        put("user_text", t.userText)
+                        put("user_text", PageValues.plain(t.userText))
                         put("outcome", t.outcome)
                         put("status", t.status)
                         t.note?.let { put("note", it) }

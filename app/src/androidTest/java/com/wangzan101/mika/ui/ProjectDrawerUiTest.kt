@@ -3,6 +3,7 @@ package com.wangzan101.mika.ui
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -11,12 +12,14 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.wangzan101.mika.R
 import com.wangzan101.mika.ChineseUi
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.chat.DeleteImpact
@@ -33,6 +36,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,15 +68,15 @@ class ProjectDrawerUiTest {
 
     private val actions = object : TaskActions {
         override fun start(goal: String, conversationId: String) {}
-        override fun cancel() {}
-        override fun resume() {}
-        override fun takeOver() {}
-        override fun handBack() {}
-        override fun finishedMyself() {}
-        override fun skip() {}
-        override fun answer(text: String) {}
-        override fun approve(key: Int) {}
-        override fun decline(key: Int) {}
+        override fun cancelIn(conversationId: String) {}
+        override fun resumeIn(conversationId: String) {}
+        override fun takeOverIn(conversationId: String) {}
+        override fun handBackIn(conversationId: String) {}
+        override fun finishedMyselfIn(conversationId: String) {}
+        override fun skipIn(conversationId: String) {}
+        override fun answerIn(conversationId: String, text: String) {}
+        override fun approveIn(conversationId: String, key: Int) {}
+        override fun declineIn(conversationId: String, key: Int) {}
     }
 
     private fun vm(
@@ -112,11 +117,22 @@ class ProjectDrawerUiTest {
         compose.waitForIdle()
     }
 
+    // 下面会展开「更多」,这个状态存在本机;前后都清掉,不影响别的侧栏测试
+    @Before @After fun resetDrawerNav() {
+        context.getSharedPreferences("drawer_nav", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     @Test fun createProjectShowsPillAndSupportsQuickNewChatFromHeader() {
         val vm = vm()
         show(vm, drawerOpen = true)
 
+        // 没有项目时侧栏没有「项目」段;新建入口在「更多」里(收着就先展开)
+        compose.onNodeWithTag("drawer-projects-new").assertDoesNotExist()
+        if (compose.onAllNodesWithTag("drawer-new-project").fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag("drawer-all-features").performClick()
+        }
         compose.onNodeWithTag("drawer-new-project").performClick()
+        compose.onNodeWithText("项目里的对话共用一份文件", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("project-name-field").performTextReplacement("Mika 研发")
         compose.onNodeWithTag("confirm-create-project").performClick()
         compose.waitForIdle()
@@ -128,6 +144,9 @@ class ProjectDrawerUiTest {
 
         compose.onNodeWithContentDescription("菜单").performClick()
         compose.onNode(hasTestTag("project-header") and hasText("Mika 研发")).assertExists()
+        // 有了项目,「更多」里不再有新建项目,入口是「项目」标题旁的「+」
+        compose.onNodeWithTag("drawer-new-project").assertDoesNotExist()
+        compose.onNodeWithTag("drawer-projects-new").assertExists()
         compose.onNode(hasTestTag("project-new-chat") and hasAnyAncestor(hasTestTag("drawer"))).performClick()
         compose.waitForIdle()
 
@@ -148,6 +167,20 @@ class ProjectDrawerUiTest {
 
         val vm = vm(projectImpact = ProjectDeleteImpact(conversations = 2, runningTasks = 1, schedules = 2))
         show(vm, drawerOpen = true)
+
+        // 侧栏左边只有两条线:24 放普通对话,60 放导航文字、项目名、项目里的对话;右边一条线离边 24
+        fun bounds(node: androidx.compose.ui.test.SemanticsMatcher) = compose.onAllNodes(node, useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
+        val drawer = bounds(hasTestTag("drawer"))
+        fun fromLeft(node: androidx.compose.ui.test.SemanticsMatcher) = (bounds(node).left - drawer.left).value
+        val navText = context.getString(R.string.recommendations_title)
+        val second = fromLeft(hasTestTag("project-name"))
+        assertEquals(60f, second, 0.5f)
+        assertEquals(second, fromLeft(hasText(navText) and hasAnyAncestor(hasTestTag("drawer-saved-tasks"))), 0.5f)
+        assertEquals(second, fromLeft(hasText("成员聊天") and hasAnyAncestor(hasTestTag("conversation-row"))), 0.5f)
+        assertEquals(24f, fromLeft(hasText("独立对话") and hasAnyAncestor(hasTestTag("conversation-row"))), 0.5f)
+        compose.onAllNodes(hasTestTag("conversation-time"), useUnmergedTree = true).fetchSemanticsNodes().forEach {
+            assertEquals(24f, (drawer.right - androidx.compose.ui.unit.Dp(it.boundsInRoot.right / context.resources.displayMetrics.density)).value, 0.5f)
+        }
 
         // 展开/收起项目会隐藏和重新显示成员对话
         compose.onNode(hasTestTag("conversation-row") and hasText("成员聊天")).assertExists()

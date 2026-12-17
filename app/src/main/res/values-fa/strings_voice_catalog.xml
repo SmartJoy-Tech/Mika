@@ -20,7 +20,7 @@
     <string name="voice_catalog_access_key">کلید دسترسی</string>
     <string name="voice_catalog_service_name">نام سرویس</string>
     <string name="voice_catalog_model_id">شناسه مدل</string>
-    <string name="voice_catalog_model_id_hint">مثلاً gpt-4o-transcribe یا یک شناسه سفارشی</string>
+    <string name="voice_catalog_model_id_hint">مثلاً gpt-transcribe یا یک شناسه سفارشی</string>
     <string name="voice_catalog_display_name">نام نمایشی</string>
     <string name="voice_catalog_capabilities">قابلیت‌ها</string>
     <string name="voice_catalog_cap_stt">گفتار به متن</string>
@@ -43,7 +43,6 @@
     <string name="voice_catalog_testing">در حال آزمایش…</string>
     <string name="voice_catalog_listening">گوش می‌دهم، چیزی بگویید…</string>
     <string name="voice_catalog_no_speech">صدایی شناسایی نشد</string>
-    <string name="voice_catalog_incomplete">ابتدا جزئیات حساب مورد نیاز را وارد کنید.</string>
     <string name="voice_catalog_protocol_stt_android_system">سیستم Android</string>
     <string name="voice_catalog_protocol_stt_audio_transcriptions">رونوشت صدا</string>
     <string name="voice_catalog_protocol_stt_chat_input_audio">صدای ورودی چت</string>
@@ -56,7 +55,21 @@
     <string name="voice_catalog_system_tts_name">تولید گفتار سیستم Android</string>
     <string name="voice_catalog_protocol_tts_openai_speech">گفتار OpenAI</string>
     <string name="voice_catalog_protocol_tts_gemini_tts">Gemini TTS</string>
+    <string name="voice_catalog_protocol_tts_chat_completions_audio">صدای Chat Completions</string>
     <string name="voice_catalog_protocol_realtime_volc_duplex">Volc دوطرفه</string>
     <string name="voice_catalog_protocol_realtime_openai_realtime">OpenAI بلادرنگ</string>
     <string name="voice_catalog_tts_sample">سلام، این یک آزمایش صوتی است.</string>
+    <string name="voice_catalog_provider_id_placeholder">مثلاً openai-main</string>
+    <string name="voice_catalog_account_owned_placeholder">مثلاً صدای زنده Volc</string>
+    <string name="voice_catalog_api_key_placeholder">sk-…</string>
+    <string name="voice_catalog_app_id_placeholder">مثلاً 123456789</string>
+    <string name="voice_catalog_access_key_placeholder">کلید دسترسی را وارد کنید</string>
+    <string name="voice_catalog_service_name_placeholder">مثلاً Whisper محلی</string>
+    <string name="voice_catalog_display_name_placeholder">نامی که در فهرست مدل‌ها می‌آید (اختیاری)</string>
+    <string name="voice_catalog_endpoint_placeholder">نشانی https:// یا wss://</string>
+    <string name="voice_catalog_provider_id_required">شناسه ارائه‌دهنده را وارد کنید.</string>
+    <string name="voice_catalog_account_name_required">نام حساب را وارد کنید.</string>
+    <string name="voice_catalog_service_name_required">نام سرویس را وارد کنید.</string>
+    <string name="voice_catalog_model_id_required">شناسه مدل را وارد کنید.</string>
+    <string name="voice_catalog_delete_model_body">«%1$s» و همه توانایی‌هایش از این دستگاه حذف می‌شود و برگشت‌پذیر نیست.</string>
 </resources>

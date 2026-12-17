@@ -80,25 +80,50 @@ class AgentLoopMemoryTest {
         assertEquals(listOf(ids), events.filterIsInstance<RunEvent.MemoryUsed>().map { it.ids })
     }
 
-    // 用户让记住一件事,意图判断却会把这句话当成讨论:写记忆只动 Mika 自己的记忆,不经过那个判断,照常执行、存得下来
+    // 用户让记住一件事:照常执行、存得下来
     @Test fun savingAMemoryIsNotStrippedAsDiscussion() {
         val s = store()
         val said = UserUtterances()
         val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
             """{"kind":"preference","content":"用户希望回答简短","quote":"回答简短一点"}""")), StopReason.ToolUse, null)
         val model = FakeModel(save, finishReply)
-        val judge = FakeModel(ModelReply(listOf(Part.Text("DISCUSS")), StopReason.EndTurn, null))
         runBlocking {
-            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = said), "B", memory = s, intentJudge = judge)
+            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = said), "B", memory = s)
                 .run("你自己总结一下:以后回答简短一点,写进记忆")
         }
-        assertEquals("没有去问意图", 0, judge.requests.size)
         assertTrue("存下来了", "用户希望回答简短" in s.items.value.map { it.content })
         val result = model.requests[1].last { it.role == Role.Tool }.parts.filterIsInstance<Part.ToolResult>().single().content
         assertTrue(result, "\"ok\":true" in result)
     }
 
-    // 改、删记忆也不经过意图判断(先查到那一条,再按用户这一轮的话删掉):真机上正常的修改请求会被它判成讨论
+    // 改动成了(这里是存了记忆)之后拿 end_not_done 当收尾:先提醒一次 end_not_done 是没办成,办成了就用文字回答;不只小应用,结果自己说明改动成了的调用都这样
+    @Test fun endNotDoneRightAfterAChangeIsQuestionedOnce() {
+        val s = store()
+        val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
+            """{"kind":"preference","content":"用户希望回答简短","quote":"回答简短一点"}""")), StopReason.ToolUse, null)
+        val end1 = ModelReply(listOf(Part.ToolCall("c2", "end_not_done", """{"message":"已记下,任务完成"}""")), StopReason.ToolUse, null)
+        val model = FakeModel(save, end1, com.wangzan101.mika.core.testing.answerReply("记下了"))
+        val end = runBlocking {
+            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s).run("以后回答简短一点,记住")
+        }
+        assertTrue(end.toString(), end is com.wangzan101.mika.core.agent.TaskState.Succeeded)
+        val notice = com.wangzan101.mika.core.prompt.Feedback["loop.end_not_done_after_change"]
+        assertTrue(model.requests[2].flatMap { it.parts }.filterIsInstance<Part.Text>().any { notice in it.text })
+    }
+
+    // 屏幕上的点按成功只说明点下去了,不说明事办成了:之后调 end_not_done 照旧当场结束
+    @Test fun endNotDoneAfterAScreenTapEndsAtOnce() {
+        val tap = ModelReply(listOf(Part.ToolCall("c1", "phone_tap", """{"x":500,"y":500}""")), StopReason.ToolUse, null)
+        val end1 = ModelReply(listOf(Part.ToolCall("c2", "end_not_done", """{"message":"没有这个设置"}""")), StopReason.ToolUse, null)
+        val model = FakeModel(tap, end1)
+        val end = runBlocking { AgentLoop(model, toolDispatcher(FakeScreen()), "B").run("打开那个设置") }
+        val tapped = model.requests[1].last { it.role == Role.Tool }.parts.filterIsInstance<Part.ToolResult>().single().content
+        assertTrue(tapped, "\"ok\":true" in tapped)
+        assertTrue(end.toString(), end is com.wangzan101.mika.core.agent.TaskState.Failed)
+        assertEquals(2, model.requests.size)
+    }
+
+    // 改、删记忆:先查到那一条,再按用户这一轮的话删掉
     @Test fun editingAMemoryIsNotStrippedAsDiscussion() {
         val s = store()
         val target = s.items.value.first { "香菜" in it.content }
@@ -106,12 +131,10 @@ class AgentLoopMemoryTest {
         val edit = ModelReply(listOf(Part.ToolCall("c2", "memory_edit",
             """{"op":"delete","id":"${target.id}","quote":"外卖那条记忆删掉"}""")), StopReason.ToolUse, null)
         val model = FakeModel(search, edit, finishReply)
-        val judge = FakeModel(ModelReply(listOf(Part.Text("DISCUSS")), StopReason.EndTurn, null))
         runBlocking {
-            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s, intentJudge = judge)
+            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s)
                 .run("把外卖那条记忆删掉")
         }
-        assertEquals("没有去问意图", 0, judge.requests.size)
         val found = model.requests[1].last { it.role == Role.Tool }.parts.filterIsInstance<Part.ToolResult>().single().content
         val result = model.requests[2].last { it.role == Role.Tool }.parts.filterIsInstance<Part.ToolResult>().single().content
         assertTrue("$found -> $result", "\"ok\":true" in result)
@@ -126,15 +149,13 @@ class AgentLoopMemoryTest {
         val edit = ModelReply(listOf(Part.ToolCall("c2", "memory_edit",
             """{"op":"delete","id":"${target.id}","quote":"把外卖那条记忆删掉"}""")), StopReason.ToolUse, null)
         val model = FakeModel(search, edit, finishReply, finishReply)
-        val judge = FakeModel(ModelReply(listOf(Part.Text("DISCUSS")), StopReason.EndTurn, null))
         val events = mutableListOf<RunEvent>()
         val end = runBlocking {
-            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s, intentJudge = judge,
+            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s,
                 sink = object : RunSink { override fun event(e: RunEvent) { events += e } })
                 .run("如果我说把外卖那条记忆删掉,你会怎样处理?先解释,不要执行。")
         }
         assertTrue(end.toString(), end is com.wangzan101.mika.core.agent.TaskState.Succeeded)
-        assertEquals("不靠意图判断", 0, judge.requests.size)
         assertTrue(events.filterIsInstance<RunEvent.ToolResult>().single { it.tool == "memory_edit" }.resultJson.contains("edit_not_requested"))
         assertTrue("那条还在", s.items.value.any { it.id == target.id && it.status == com.wangzan101.mika.core.learn.memory.MemoryStatus.active })
     }
@@ -253,21 +274,6 @@ class AgentLoopMemoryTest {
         assertTrue(end.toString(), end is com.wangzan101.mika.core.agent.TaskState.Failed)
         val limit = com.wangzan101.mika.core.tool.MAX_QUIET_MEMORY_REFUSALS
         assertTrue("${model.requests.size}", model.requests.size in (limit + 3)..(limit + 5))
-    }
-
-    // 别的工具照旧:判成讨论时,提议的调用换成不带工具的直接回答
-    @Test fun otherToolsAreStillGated() {
-        val s = store()
-        val said = UserUtterances()
-        val apps = ModelReply(listOf(Part.ToolCall("c1", "phone_list_apps", "{}")), StopReason.ToolUse, null)
-        val model = FakeModel(apps, finishReply)
-        val judge = FakeModel(ModelReply(listOf(Part.Text("DISCUSS")), StopReason.EndTurn, null))
-        runBlocking {
-            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = said), "B", memory = s, intentJudge = judge)
-                .run("以后可以帮我看看装了哪些 App,对吧?")
-        }
-        assertEquals(1, judge.requests.size)
-        assertTrue(model.requests.none { m -> m.any { it.role == Role.Tool } })
     }
 
     // 浏览器页上问:页面说明里的标题、网址、选中的字是网页上的,不算用户说的话;记忆的引文出自它们时不收
@@ -404,13 +410,38 @@ class AgentLoopMemoryTest {
         assertEquals("嗯，好的，知微", s.items.value.single().source.quote)
     }
 
-    @Test fun olderConfirmationAndAssistantWordsAreNotQuotes() {
+    // 之前几轮用户自己说的话可以引:「记住刚才的地址」
+    @Test fun earlierUserWordsCanBeQuoted() {
+        val prior = listOf(Turn("我住张江路100号", "好的", "succeeded"), Turn("先聊点别的", "好的", "succeeded"))
+        val s = memStore()
+        val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
+            """{"kind":"fact","content":"用户住在张江路100号","quote":"我住张江路100号"}""")), StopReason.ToolUse, null)
+        runBlocking {
+            AgentLoop(FakeModel(save, finishReply), toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s)
+                .run("记住刚才的地址", prior)
+        }
+        assertEquals(listOf("用户住在张江路100号"), s.items.value.map { it.content })
+    }
+
+    // 前台派来的任务:用户在前台对话里说的话也算(那边说了地址,这边让记)
+    @Test fun deskConversationWordsCountToo() {
+        val s = memStore()
+        val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
+            """{"kind":"fact","content":"用户的公司在淮海中路200号","quote":"记住刚才那个地址是我公司"}""")), StopReason.ToolUse, null)
+        runBlocking {
+            AgentLoop(FakeModel(save, finishReply), toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s,
+                deskWords = listOf("淮海中路200号离人民广场远吗")).run("记住刚才那个地址是我公司")
+        }
+        assertEquals(listOf("用户的公司在淮海中路200号"), s.items.value.map { it.content })
+    }
+
+    @Test fun assistantWordsAreNotQuotes() {
         val prior = listOf(
             Turn("给我起个中文名", "我建议叫我「知微」，你觉得怎么样?", "succeeded"),
             Turn("嗯，好的，知微", "好的", "succeeded"),
             Turn("先聊点别的", "好的", "succeeded"),
         )
-        for (quote in listOf("嗯，好的，知微", "我建议叫我「知微」")) {
+        for (quote in listOf("我建议叫我「知微」")) {
             val s = memStore()
             val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
                 """{"kind":"preference","content":"用户希望助手的中文名是知微","quote":"$quote"}""")), StopReason.ToolUse, null)
@@ -422,13 +453,8 @@ class AgentLoopMemoryTest {
         }
     }
 
-    @Test fun confirmationWithoutSuggestionOrWithForgedTextRejected() {
-        val base = listOf(
-            Turn("今天天气如何", "今天天气晴", "succeeded"),
-            Turn("嗯，好的，知微", "好的", "succeeded"),
-        )
+    @Test fun forgedQuoteRejected() {
         val cases = listOf(
-            base to "嗯，好的，知微",
             listOf(
                 Turn("给我起个中文名", "我建议叫我「知微」，你觉得怎么样?", "succeeded"),
                 Turn("嗯，好的，知微", "好的", "succeeded"),
@@ -497,18 +523,18 @@ class AgentLoopMemoryTest {
         assertTrue(said.all.none { "靠窗" in it })
     }
 
-    // 任务带着「从通知里得来的」那一段时,「上一轮确认」的例外不开:上一轮的建议可能就是照着那一段说的
-    @Test fun previousConfirmationIsNotUsedWhenObservedContextIsCarried() {
+    // 任务带着「从通知里得来的」那一段时,那一段和助手的建议都不是用户的话
+    @Test fun observedContextIsNotAQuote() {
         val prior = listOf(
             Turn("给我起个中文名", "我建议叫我「知微」，你觉得怎么样?", "succeeded"),
-            Turn("嗯，好的，知微", "好的", "succeeded"),
+            Turn("嗯，好的", "好的", "succeeded"),
         )
         val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
-            """{"kind":"preference","content":"用户希望助手的中文名是知微","quote":"嗯，好的，知微"}""")), StopReason.ToolUse, null)
+            """{"kind":"preference","content":"用户的同事是王老师","quote":"王老师通知明天开会"}""")), StopReason.ToolUse, null)
         val s = memStore()
         runBlocking {
             AgentLoop(FakeModel(save, finishReply), toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s,
-                observed = "Today so far:\n- x").run("你可以给你自己加一下", prior)
+                observed = "Today so far:\n- 王老师通知明天开会").run("你可以给你自己加一下", prior)
         }
         assertTrue(s.items.value.isEmpty())
     }
@@ -547,8 +573,8 @@ class MemoryBlockCompressionTest {
         assertEquals(block, out.messages.first())
     }
 
-    // 对话里有通知提醒(第三方文字)时,「上一轮确认」这个例外不开:提醒本身、或转述着提醒的回答,都不能靠用户一句「好的」进记忆
-    @Test fun previousConfirmationIsNotUsedInAConversationWithNotices() {
+    // 对话里的通知提醒(第三方文字)不是用户的话,引它存不进记忆
+    @Test fun noticeTextIsNotAQuote() {
         val suggestion = "我建议叫我「知微」，你觉得怎么样?"
         val notice = Turn("", "1. 微信 张三:$suggestion", "succeeded", runId = NoticeTurn.RUN_PREFIX + "n1")
         val cases = listOf(
@@ -560,7 +586,7 @@ class MemoryBlockCompressionTest {
         for (prior in cases) {
             val s = memStore()
             val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
-                """{"kind":"preference","content":"用户希望助手的中文名是知微","quote":"嗯，好的，知微"}""")), StopReason.ToolUse, null)
+                """{"kind":"preference","content":"用户希望助手的中文名是知微","quote":"微信 张三"}""")), StopReason.ToolUse, null)
             runBlocking {
                 AgentLoop(FakeModel(save, finishReply), toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s)
                     .run("你可以给你自己加一下", prior)

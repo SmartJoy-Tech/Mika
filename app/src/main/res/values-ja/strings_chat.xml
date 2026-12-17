@@ -17,13 +17,12 @@
     <string name="chat_example_replace_action">下書きを置き換える</string>
     <string name="recommendations_title">保存したタスク</string>
     <string name="recommendations_drag">ドラッグして順序を変更</string>
-    <string name="recommendations_drag_hint">ハンドルをドラッグして表示順を変更できます。</string>
+    <string name="recommendations_drag_hint">右のハンドルをドラッグして並べ替え、左のマイナスで削除します。</string>
     <string name="recommendations_move_up">上に移動</string>
     <string name="recommendations_move_down">下に移動</string>
     <string name="recommendations_add">タスクを追加</string>
     <string name="recommendations_edit">タスクを編集</string>
     <string name="recommendations_empty">おすすめタスクはまだありません</string>
-    <string name="recommendations_empty_sub">追加すると新しいチャットのホームに表示されます</string>
     <string name="recommendations_title_label">タイトル</string>
     <string name="recommendations_prompt_label">プロンプト</string>
     <string name="recommendations_delete">削除</string>
@@ -37,7 +36,7 @@
     <string name="recommendations_unreadable">保存したおすすめタスクを読み取れないため、まだ変更できません。</string>
     <string name="recommendations_reset">消去して最初から始める</string>
     <string name="recommendations_reset_body">読み取れないファイルは空のリストに置き換えられます。</string>
-    <string name="recommendations_footer">新しいチャットのホームでタスクをタップすると、プロンプトが入力欄に入ります。自動では送信されません。</string>
+    <string name="recommendations_footer">タップすると新しいチャットを開いて入力欄に入れます。確認してから送信してください。変更・削除・並べ替えは右上の「編集」から。</string>
     <string name="share_draft_replace_body">共有された内容で現在の下書きが置き換えられます。</string>
     <string name="chat_working_on">%1$s で作業中</string>
     <string name="chat_working">作業中</string>
@@ -46,10 +45,6 @@
     <string name="chat_waiting_for_you">あなたの対応を待っています</string>
     <string name="chat_paused">一時停止中</string>
     <string name="chat_queued">待機中</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="other">これまでの %1$d ステップ</item>
-    </plurals>
-    <string name="chat_background_note">バックグラウンドで実行中です。そのままスマホを使えます。小さな表示をタップすると拡大します。</string>
     <string name="chat_placeholder_busy">補足や変更を入力…</string>
     <string name="chat_placeholder_answer">Mika の質問に答える</string>
     <string name="chat_placeholder_more">さらにひとこと…</string>
@@ -57,21 +52,13 @@
     <string name="chat_missing">不足: %1$s</string>
     <string name="chat_go_settings">設定を開く</string>
     <string name="chat_menu">メニュー</string>
-    <string name="drawer_personal">パーソナルアシスタント</string>
+    <string name="personal_history_title">パーソナルアシスタント</string>
     <string name="chat_new">新しいチャット</string>
-    <string name="chat_expand_steps">ステップを表示</string>
     <string name="chat_view_process">経過を見る</string>
     <string name="chat_unlock_body">スマホがロックされています。ロックを解除すると、Mika が続きを進めます。</string>
-    <string name="chat_input_body">%1$s\n選択肢をタップするか、下に入力してください。%2$s</string>
     <string name="chat_refuse">拒否</string>
     <string name="chat_allow_once">今回だけ許可</string>
     <string name="chat_continue">続ける</string>
-    <string name="chat_not_done">未完了</string>
-    <string name="chat_stopped">停止しました。</string>
-    <string name="chat_resume_checkpoint">中断箇所から続ける</string>
-    <string name="chat_restart_task">最初からやり直す</string>
-    <string name="chat_resume_request">中断箇所から続ける：%1$s</string>
-    <string name="chat_restart_request">最初からやり直す：%1$s</string>
     <string name="chat_open">開く</string>
     <string name="chat_stop">停止</string>
     <string name="chat_send">送信</string>
@@ -82,14 +69,23 @@
     <string name="drawer_phone_not_ready">スマホの操作の準備ができていません</string>
     <string name="all_ready">準備完了</string>
     <string name="drawer_plans">スケジュールされたタスク</string>
-    <string name="memory_and_skills">メモリとスキル</string>
     <string name="drawer_browser">ブラウザ</string>
+    <string name="drawer_all_features">その他</string>
+    <string name="drawer_nav_pinned_hint">サイドバーに表示</string>
+    <string name="drawer_nav_more_hint">その他にしまう</string>
+    <string name="drawer_nav_move_up">上へ移動</string>
+    <string name="drawer_nav_move_down">下へ移動</string>
+    <string name="drawer_nav_pin">サイドバーに表示</string>
+    <string name="drawer_nav_unpin">サイドバーから外す</string>
     <string name="drawer_recent">最近</string>
     <string name="drawer_delete_title">このチャットを削除しますか？</string>
     <string name="drawer_delete_body">「%1$s」とその中のファイルが削除されます。</string>
     <string name="drawer_delete_running">実行中のタスクは停止します。</string>
     <plurals name="drawer_delete_schedules">
         <item quantity="other">このチャットのスケジュールされたタスク %1$d 件は保持されます。</item>
+    </plurals>
+    <plurals name="drawer_delete_children">
+        <item quantity="other">このチャットが作業のために開いた %1$d 件のチャットは残り、削除後はサイドバーに表示されます。</item>
     </plurals>
     <string name="drawer_select">選択</string>
     <string name="drawer_selected_count">%1$d 件選択中</string>
@@ -104,6 +100,9 @@
     </plurals>
     <plurals name="drawer_delete_many_schedules">
         <item quantity="other">その中のスケジュールされたタスク %1$d 件は保持されます。</item>
+    </plurals>
+    <plurals name="drawer_delete_many_children">
+        <item quantity="other">これらのチャットが作業のために開いた %1$d 件のチャットは残り、削除後はサイドバーに表示されます。</item>
     </plurals>
     <plurals name="drawer_delete_progress">
         <item quantity="other">%1$d 件のチャットを削除しています…</item>
@@ -162,9 +161,6 @@
     <string name="step_declined_not_requested">このメッセージでは覚えるよう頼まれていないため、書き込みませんでした</string>
     <string name="step_number">ステップ %1$d</string>
     <string name="source_label">ソース</string>
-    <plurals name="screenshots">
-        <item quantity="other">スクリーンショット %1$d 枚</item>
-    </plurals>
     <string name="attach_add">添付を追加</string>
     <string name="attach_blocked_running">タスク実行中は添付を追加できません。先に待機モードに切り替えてください</string>
     <string name="attach_camera">カメラ</string>
@@ -181,6 +177,7 @@
     <string name="attach_grant_hint">上の「写真」をタップして、システムの写真ピッカーを使うこともできます</string>
     <string name="attach_full">一度に添付できるのは %1$d 件までです</string>
     <string name="attach_no_camera">使えるカメラアプリがありません</string>
+    <string name="attach_camera_denied">カメラが許可されていないため、写真を撮れません</string>
     <string name="attach_gone">この添付ファイルは見つかりません</string>
     <string name="attach_importing">添付を追加しています…</string>
     <string name="attach_remove">%1$s を削除</string>
@@ -244,7 +241,6 @@
     <string name="chat_usage_view_details">トークン使用量を表示</string>
     <string name="chat_task_cost_estimate">約 %1$s</string>
     <string name="chat_task_cost_partial">%1$s（一部）</string>
-    <string name="chat_task_cost_unavailable">費用を見積もれません</string>
     <string name="follow_up_steer">ガイド</string>
     <string name="follow_up_queue">待機</string>
     <string name="follow_up_queue_hint">現在のタスクが終わると自動で開始します</string>
@@ -270,9 +266,9 @@
     <string name="chat_example_schedule_title">毎日のリマインダーを設定</string>
     <string name="chat_example_pdf">送った PDF を短い要約にまとめて</string>
     <string name="chat_example_schedule">毎朝 8 時に今日の天気を確認するようリマインドして</string>
-    <string name="chat_empty_value">ひとこと言えば、スマホの操作は任せて</string>
     <string name="saved_task_save">タスクとして保存</string>
-    <string name="task_field_add">入力項目を追加</string>
+    <string name="task_field_add">毎回入れる空欄</string>
+    <string name="task_field_hint">たとえば「都市」：このタスクを使うたびに、まず何を入れるか聞きます。</string>
     <string name="task_field_name">項目名</string>
     <string name="task_field_name_invalid">名前は1〜40文字で、波括弧や改行は使えません。</string>
     <string name="task_field_insert">挿入</string>
@@ -286,9 +282,6 @@
     <string name="plus_skills_empty">個人スキルはまだありません。やり遂げたタスクから Mika が覚えたスキルがここに表示されます。</string>
     <string name="plus_clipboard_empty">クリップボードに貼り付けられる文字がありません</string>
     <string name="plus_skill_directive">「%1$s」スキルを使う：</string>
-    <string name="plus_reuse">よく使う</string>
-    <string name="plus_reuse_hint">フレーズ · リスト · フロー</string>
-    <string name="plus_reuse_phrases">よく使うフレーズ</string>
     <string name="drawer_calls">AI 電話</string>
     <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
     <string name="chat_idea_maps">一番近いカフェまでナビして</string>
@@ -301,12 +294,27 @@
     <string name="chat_idea_screenshot">最近のスクリーンショットを探して</string>
     <string name="chat_idea_meeting">明日15時に会議の予定を入れて</string>
     <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">オープンソースの Mika を応援</string>
-    <string name="chat_example_follow_blurb">作者をフォローしてチャットに参加</string>
-    <string name="chat_example_group_summary_blurb">今日の未読をひとことでまとめる</string>
     <string name="chat_example_share_title">Mika を友だちにシェア</string>
-    <string name="chat_example_share_blurb">役立ちそうな友だちに紹介</string>
     <string name="chat_example_share">Mika のプロジェクトリンク https://github.com/wangzan101/mika を友だちにシェアして、スマホを代わりに操作してくれると伝えて</string>
     <string name="chat_video">動画</string>
     <string name="chat_video_play">再生</string>
+    <string name="chat_editing_message">メッセージを編集中</string>
+    <string name="chat_edit_cancel">編集をキャンセル</string>
+    <string name="chat_edit_save_title">編集したメッセージを保存</string>
+    <string name="chat_edit_resend_warning_later">再送信すると、この返信と以降のすべてのメッセージが削除されます。</string>
+    <string name="chat_edit_resend_warning_reply">再送信すると、現在の返信が置き換わります。</string>
+    <string name="chat_edit_save_and_resend">保存して再送信</string>
+    <string name="chat_edit_save_only">保存のみ</string>
+    <string name="chat_edited_badge">編集済み</string>
+    <string name="chat_edited_resend">再送信</string>
+    <string name="chat_resend_edited_title">編集したメッセージを再送信</string>
+    <string name="chat_hide_edits">編集を非表示</string>
+    <string name="recommendations_edit_list">編集</string>
+    <string name="drawer_nav_drag_hint">長押しで並べ替え</string>
+    <string name="drawer_update">更新</string>
+    <string name="plus_no_attach">この端末では画像やファイルを送れません（Mika がファイルを扱うランタイムは 64 ビット ARM 端末のみ対応）。</string>
+    <string name="chat_source_mcp">パソコンから</string>
+    <string name="chat_source_via">%1$s 経由</string>
+    <string name="chat_source_channel">チャネルから</string>
+    <string name="chat_source_trigger">スケジュールされたタスク</string>
 </resources>

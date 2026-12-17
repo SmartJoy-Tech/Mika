@@ -24,7 +24,6 @@
     <string name="capsule_stopped">متوقف شد</string>
     <string name="capsule_stop">توقف این کار</string>
     <string name="capsule_expand">باز کردن نمای این کار</string>
-    <string name="capsule_talk">گفتگو با میکا</string>
     <string name="capsule_swap_side">انتقال به طرف دیگر</string>
     <string name="capsule_desc_needs">%1$s، برای رسیدگی بزنید</string>
     <string name="capsule_desc_running">میکا در حال انجام کار است: %1$s، برای جزئیات بزنید</string>
@@ -50,4 +49,22 @@
     <string name="and_more">" و موارد دیگر"</string>
     <string name="capsule_hide">خاموش کردن کپسول</string>
     <string name="capsule_hidden_hint">کپسول شناور خاموش شد. می‌توانید آن را در %1$s › %2$s دوباره روشن کنید.</string>
+    <string name="capsule_hidden_hint_tile">کپسول شناور خاموش شد. می‌توانید آن را در %1$s › %2$s یا با زدن کاشی «%3$s» در تنظیمات سریع دوباره روشن کنید.</string>
+    <string name="region_capture_action">گرفتن یک ناحیه</string>
+    <string name="region_capture_cancel">لغو</string>
+    <string name="region_capture_undo">واگرد</string>
+    <string name="region_capture_done">تمام</string>
+    <string name="region_capture_redraw">دوباره</string>
+    <string name="region_capture_edit">ویرایش</string>
+    <string name="region_capture_mosaic">موزاییک</string>
+    <string name="region_capture_mark">علامت</string>
+    <string name="region_capture_box">مربع</string>
+    <string name="region_capture_circle">دایره</string>
+    <string name="region_capture_arrow">پیکان</string>
+    <string name="region_capture_text">متن</string>
+    <string name="region_capture_text_hint">متن را بنویسید</string>
+    <string name="region_capture_frozen">صفحه ثابت شده است</string>
+    <string name="region_capture_rotated">صفحه چرخید، پس این گرفتن ناحیه لغو شد</string>
+    <string name="capsule_look_group">ظاهر</string>
+    <string name="capsule_assistant_group">فراخواندن Mika بدون کپسول</string>
 </resources>

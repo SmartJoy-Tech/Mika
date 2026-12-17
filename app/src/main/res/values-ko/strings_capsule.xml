@@ -23,7 +23,6 @@
     <string name="capsule_stopped">중지됨</string>
     <string name="capsule_stop">이 작업 중지</string>
     <string name="capsule_expand">이 작업 펼치기</string>
-    <string name="capsule_talk">Mika에게 말하기</string>
     <string name="capsule_swap_side">반대쪽으로 이동</string>
     <string name="capsule_desc_needs">%1$s, 눌러서 처리</string>
     <string name="capsule_desc_running">Mika가 작업 중: %1$s, 눌러서 자세히 보기</string>
@@ -48,4 +47,22 @@
     <string name="and_more">" 외"</string>
     <string name="capsule_hide">캡슐 끄기</string>
     <string name="capsule_hidden_hint">플로팅 캡슐을 껐어요. %1$s › %2$s에서 다시 켤 수 있어요</string>
+    <string name="capsule_hidden_hint_tile">플로팅 캡슐을 껐어요. %1$s › %2$s에서 다시 켜거나 빠른 설정의 “%3$s” 타일을 누르면 돼요</string>
+    <string name="region_capture_action">영역 캡처</string>
+    <string name="region_capture_cancel">취소</string>
+    <string name="region_capture_undo">실행 취소</string>
+    <string name="region_capture_done">완료</string>
+    <string name="region_capture_redraw">다시 그리기</string>
+    <string name="region_capture_edit">편집</string>
+    <string name="region_capture_mosaic">모자이크</string>
+    <string name="region_capture_mark">표시</string>
+    <string name="region_capture_box">사각형</string>
+    <string name="region_capture_circle">원</string>
+    <string name="region_capture_arrow">화살표</string>
+    <string name="region_capture_text">텍스트</string>
+    <string name="region_capture_text_hint">텍스트 입력</string>
+    <string name="region_capture_frozen">고정된 화면</string>
+    <string name="region_capture_rotated">화면이 회전되어 영역 캡처를 취소했습니다</string>
+    <string name="capsule_look_group">모양</string>
+    <string name="capsule_assistant_group">캡슐 없이 Mika 부르기</string>
 </resources>

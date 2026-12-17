@@ -26,9 +26,11 @@ class ReportPolicyTest {
         events.forEach { assertTrue(it.toString(), policy.shouldReport(it)) }
     }
 
+    // 用户自己停下的:有交代才带回聊天,没有就不说
     @Test
-    fun cancelledIsNotReported() {
+    fun cancelledIsReportedOnlyWithNote() {
         assertFalse(policy.shouldReport(DeskEvent.Cancelled("t1")))
+        assertTrue(policy.shouldReport(DeskEvent.Cancelled("t2", "搜到了 3 家,还没比价")))
     }
 
     @Test
@@ -73,12 +75,13 @@ class ReportPolicyTest {
             DeskEvent.NeedsAnswer("t1", "选哪家?", null),
             DeskEvent.NeedsAction("t1", ActionKind.Confirm),
             DeskEvent.NeedsAction("t1", ActionKind.Takeover),
+            // 是用户自己停的:交代只写回会话,不发通知
+            DeskEvent.Cancelled("t1"), DeskEvent.Cancelled("t1", "做到一半"),
         )
         val loud = listOf(
             DeskEvent.NeedsAction("t1", ActionKind.Prerequisite),
             DeskEvent.Succeeded("t1", "好了"),
             DeskEvent.Failed("t1", "没成"),
-            DeskEvent.Cancelled("t1"),
         )
         quiet.forEach { assertFalse(it.toString(), ReportPolicy.notifies(it)) }
         loud.forEach { assertTrue(it.toString(), ReportPolicy.notifies(it)) }

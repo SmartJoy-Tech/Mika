@@ -128,12 +128,12 @@ class SkillSaveTest {
         assertTrue(s.store.list().isEmpty())
     }
 
-    @Test fun refusesSensitiveContent() {
+    // 用户亲口让存的技能里有密码也照存:用户的要求就是依据
+    @Test fun savesWhatTheUserAskedForEvenWithSecrets() {
         val s = setup()
         val r = s.tools.call("skill_save", save(md(steps = "1. 输入密码 123456 登录")))
-        assertEquals("sensitive", r.s("error"))
-        assertFalse(r.s("message").isBlank())
-        assertTrue(s.store.list().isEmpty())
+        assertEquals("true", r.s("ok"))
+        assertEquals(1, s.store.list().size)
     }
 
     @Test fun quoteMustBeTheUsersOwnWords() {

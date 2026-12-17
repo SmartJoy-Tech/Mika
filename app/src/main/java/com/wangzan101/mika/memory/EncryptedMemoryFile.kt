@@ -15,7 +15,8 @@ import java.security.KeyStoreException
 import java.security.ProviderException
 
 /**
- * 整份记忆加密成 `memory/memory.bin`(AES-GCM,密钥由调用方给,正式用 `KeystoreKeyCipher("mika-memory")`)。
+ * 整份记忆存成 `memory/memory.bin`,经 [cipher] 读写;正式用 `PlainData.codec("mika-memory")`:明文,随系统备份换机带走
+ * (旧的密文读一次后改写成明文,见 [com.wangzan101.mika.backup.PlainData])。
  * 写临时文件后原子改名,文件要么是完整密文要么不变。
  * 解不开(密钥丢了)或内容坏了:不覆盖,改名另存,从空开始,[brokenNotice] 给界面提示用。
  */

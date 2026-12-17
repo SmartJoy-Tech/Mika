@@ -1,10 +1,10 @@
 package com.wangzan101.mika.about
 
+import com.wangzan101.mika.diag.MikaLog
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -22,7 +22,8 @@ import kotlinx.coroutines.withContext
 internal class AutomaticUpdates(context: Context, private val updater: ApkUpdater) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val prefs = context.getSharedPreferences("automatic-updates", Context.MODE_PRIVATE)
-    private val _enabled = MutableStateFlow(prefs.getBoolean("enabled", false))
+    // 默认开着:连着 Wi-Fi 时后台下好,装前照样问;自己关过的人存着 false,保持关闭
+    private val _enabled = MutableStateFlow(prefs.getBoolean("enabled", true))
     val enabled = _enabled.asStateFlow()
     private val _ready = MutableStateFlow<ReleaseInfo?>(null)
     val ready = _ready.asStateFlow()
@@ -33,6 +34,9 @@ internal class AutomaticUpdates(context: Context, private val updater: ApkUpdate
         _enabled.value = enabled
         if (!enabled) _ready.value = null
     }
+
+    /** 自动更新开着、这一版也没被删过:连上 Wi-Fi 会自己下。 */
+    fun willFetch(release: ReleaseInfo): Boolean = enabled.value && release.apkUrl != dismissedUrl
 
     fun dismiss(release: ReleaseInfo) {
         dismissedUrl = release.apkUrl
@@ -62,7 +66,7 @@ internal class AutomaticUpdates(context: Context, private val updater: ApkUpdate
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w("MikaAutoUpdate", "Could not download update ${release.version}", e)
+                MikaLog.w("MikaAutoUpdate", "Could not download update ${release.version}", e)
             }
         }
     }

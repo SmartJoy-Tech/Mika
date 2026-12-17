@@ -1,7 +1,7 @@
 package com.wangzan101.mika.task
 
 import android.graphics.Bitmap
-import com.wangzan101.mika.chat.SharedFile
+import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.remote.RemoteSteer
@@ -66,8 +66,8 @@ class SteerJoin {
     }
 }
 
-/** 进程内 TaskCenter 的展示状态，由 App 容器持有，Service 只是写入它的宿主。 */
-class TaskCenterState {
+/** 进程内 TaskCenter 的展示状态，由 App 容器持有，Service 只是写入它的宿主。[lowRam] 是低内存设备，任务总数上限按它定。 */
+class TaskCenterState(lowRam: Boolean) {
     val shownLock = Any()
     @Volatile var shownRun: TaskRun? = null
 
@@ -78,10 +78,19 @@ class TaskCenterState {
     val _shownTask = MutableStateFlow<Pair<String, TaskState>?>(null)
     val shownTask: StateFlow<Pair<String, TaskState>?> = _shownTask.asStateFlow()
     fun run(conversationId: String): TaskRun? = _runs.value.firstOrNull { it.conversationId == conversationId }
+    /**
+     * 渠道里 [threadId] 这段对话回过来的话交给谁:先找在这段对话里等机主回答的任务(定时任务的提问发到机主私聊,
+     * 和它自己的对话不是一个),没有就按对话找。
+     */
+    fun asking(threadId: String): TaskRun? =
+        _runs.value.firstOrNull { it.askThread == threadId && it.activeAsk != null } ?: run(threadId)
     fun show(conversationId: String) { run(conversationId)?.show() }
 
-    /** 任务总数上限(不是手机座位数),任务服务每次决定开始还是排队时写入;前台据此预判派出的活开始还是排队。 */
-    val _parallelLimit = MutableStateFlow(ParallelLimit(1, null))
+    /**
+     * 任务总数上限(不是手机座位数):一建好就是这台设备的上限([TaskCapacity]),任务服务每次决定开始还是排队时照样写入;
+     * 前台据此预判派出的活开始还是排队,任务服务还没登记过任务时也是这个数。
+     */
+    val _parallelLimit = MutableStateFlow(ParallelLimit(TaskCapacity.max(lowRam), null))
     val parallelLimit: StateFlow<ParallelLimit> = _parallelLimit.asStateFlow()
 
     val _state = MutableStateFlow<TaskState>(TaskState.Idle)
@@ -104,6 +113,8 @@ class TaskCenterState {
     /** 显示中的任务到此刻生成的视频;结束时随这一轮存进对话。 */
     val _videos = MutableStateFlow<List<com.wangzan101.mika.core.agent.GeneratedVideo>>(emptyList())
     val videos: StateFlow<List<com.wangzan101.mika.core.agent.GeneratedVideo>> = _videos.asStateFlow()
+    val _miniapps = MutableStateFlow<List<com.wangzan101.mika.core.miniapp.MiniAppMark>>(emptyList())
+    val miniapps: StateFlow<List<com.wangzan101.mika.core.miniapp.MiniAppMark>> = _miniapps.asStateFlow()
     val _endedRunId = MutableStateFlow<String?>(null)
     val endedRunId: StateFlow<String?> = _endedRunId.asStateFlow()
     val _endedRunIds = MutableStateFlow<Map<String, String?>>(emptyMap())
@@ -117,6 +128,12 @@ class TaskCenterState {
     /** 停止之后正在写交代的那几次运行(运行编号);写好记进对话、或写不成,就拿掉。 */
     val _summarizing = MutableStateFlow<Set<String>>(emptySet())
     val summarizing: StateFlow<Set<String>> = _summarizing.asStateFlow()
+    /**
+     * 收尾后还在补写交代(停下的交代、没办成前的进度)的会话。收尾前登记、写好或写不成再拿掉,
+     * 前台据此等交代写好再带回所属的聊天([com.wangzan101.mika.frontdesk.AppDeskTaskPort.closingNote])。
+     */
+    val _closing = MutableStateFlow<Set<String>>(emptySet())
+    val closing: StateFlow<Set<String>> = _closing.asStateFlow()
     val _frames = MutableStateFlow<Bitmap?>(null)
     val frames: StateFlow<Bitmap?> = _frames.asStateFlow()
     /** 显示中任务的小窗输入口:只有建了虚拟屏、开着「直接操作」开关时才有,屏释放后回到 null。 */

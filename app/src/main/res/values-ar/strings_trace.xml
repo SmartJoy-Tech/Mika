@@ -1,8 +1,8 @@
 <resources>
     <string name="trace_switch">تسجيل التتبّع التفصيلي</string>
-    <string name="trace_switch_detail">لعمليات التشغيل الجديدة. قد يحتوي نص الطلب على معلومات خاصة. يؤدي إيقاف هذا الخيار إلى وقف التسجيل فورًا.</string>
+    <string name="trace_switch_detail">يتضمن نص الطلبات وقد يكون خاصًا</string>
     <string name="trace_storage_limit">حد تخزين التتبّع</string>
-    <string name="trace_storage_hint">تُحذف آثار التتبّع الأقدم المكتملة عند الحاجة إلى مساحة.</string>
+    <string name="trace_storage_hint">عند الامتلاء يُحذف الأقدم</string>
     <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">التتبّع التفصيلي</string>
     <string name="trace_partial">سجل جزئي</string>

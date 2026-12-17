@@ -30,9 +30,6 @@ import com.wangzan101.mika.core.device.shell.RecoveryPermissions
 import com.wangzan101.mika.core.device.shell.RecoveryPolicy
 import com.wangzan101.mika.core.device.shell.RestoreOutcome
 import com.wangzan101.mika.core.device.shell.ShellCommandRunner
-import com.wangzan101.mika.core.device.shell.ShellTransport
-import com.wangzan101.mika.settings.MikaPause
-import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.RecoverySettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,8 +62,7 @@ class BuiltinShellRecovery(
 
     val permissions: RecoveryPermissions by lazy {
         // 助手在运行(不论怎么起的)或配对过,命令就有路可走
-        RecoveryPermissions({ runner.takeIf { control.status.value == BuiltinShellStatus.Running || control.paired } }, settings, app.packageName,
-            paused = MikaPause.get(app)::paused)
+        RecoveryPermissions({ runner.takeIf { control.status.value == BuiltinShellStatus.Running || control.paired } }, settings, app.packageName)
     }
 
     /**
@@ -77,8 +73,6 @@ class BuiltinShellRecovery(
         restart = { gap -> if (canWriteSecure()) restartDirectly(gap) else permissions.restartAccessibility(gap) },
         consent = { settings.consent.value },
         direct = ::canWriteSecure,
-        allowed = { !FeatureFlags.get(app).quitRequested() },
-        paused = MikaPause.get(app)::paused,
     )
 
     private fun canWriteSecure() =
@@ -99,8 +93,6 @@ class BuiltinShellRecovery(
                 write(AccessibilityList.without(current, me))
                 withContext(NonCancellable) {
                     delay(gapMs)
-                    // 去掉之后、加回之前用户暂停了 Mika:不加回,暂停本来就要无障碍关着
-                    if (MikaPause.get(app).paused()) return@withContext
                     // 加回失败时把原来的列表(连同总开关)写回,不让 Mika 从列表里消失;这次仍按加回失败报
                     try {
                         write(AccessibilityList.with(read(), me))
@@ -110,10 +102,9 @@ class BuiltinShellRecovery(
                     }
                 }
             } else {
-                if (MikaPause.get(app).paused()) return@withContext PermissionResult.Failed("paused")
                 write(AccessibilityList.with(current, me))
             }
-            if (MikaPause.get(app).paused()) PermissionResult.Failed("paused") else PermissionResult.Done
+            PermissionResult.Done
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -130,9 +121,7 @@ class BuiltinShellRecovery(
     fun start() {
         if (started) return
         started = true
-        // 完全退出或暂停了 Mika 期间都不动系统设置;恢复时这两个流会重新判断
-        val active = combine(FeatureFlags.get(app).quitChanges(), MikaPause.get(app).state) { quit, paused -> !quit && !paused }
-        scope.launch { permissions.applyWhenRunning(control.status, active) }
+        scope.launch { permissions.applyWhenRunning(control.status) }
         val service = accessibility
         // 启动时看一眼:被强行停止后系统会把服务从列表里拿掉,或者在列表里却迟迟不绑定;记下来给诊断信息
         val initial = service.value
@@ -144,7 +133,7 @@ class BuiltinShellRecovery(
             }
         }
         scope.launch { service.collect { if (it.connected) settings.accessibilitySeen = true } }
-        scope.launch { accessibilityRepair.watch(service, control.status, userUnlocked, active) }
+        scope.launch { accessibilityRepair.watch(service, control.status, userUnlocked) }
     }
 
     /**
@@ -184,24 +173,11 @@ class BuiltinShellRecovery(
             .stateIn(scope, SharingStarted.Eagerly, A11yObservation(enabled(), ScreenAccessibility.instance.value != null))
     }
 
-    /** 解除配对:先趁连接还在收回授权,再删配对。 */
-    suspend fun unpair() {
-        val a11yApplied = settings.consent.value.isApplied(RecoveryCapability.Accessibility)
-        val result = permissions.revokeAll()
-        // 连接已经不在时,无障碍服务至少能自己关掉;电池白名单和修改系统设置的授权只能靠连接收回
-        if (result != PermissionResult.Done && a11yApplied) {
-            runCatching { ScreenAccessibility.instance.value?.disableSelf() }
-        }
-        control.unpair()
-    }
-
     /** 开机后按已生效的「重启后自动恢复」重新打开无线调试并重起助手;不需要动手时返回 null。 */
     suspend fun restoreAfterBoot(): RestoreOutcome? {
-        // 用户暂停了 Mika:开机也不替他打开无线调试、不重起助手
-        if (MikaPause.get(app).paused()) return null
         // 没配对过(助手是电脑经 USB 起的):Mika 自己起不来助手,不去动无线调试;
-        // 用 root 启动、Shizuku 模式或 Shizuku 已就绪时,也不去动无线调试
-        if (!control.paired || control.rootStart || control.shizukuStart || control.transport == ShellTransport.Shizuku) return null
+        // 用 root 启动或 Shizuku 已就绪时,也不去动无线调试
+        if (!control.paired || control.rootStart || control.shizukuStart) return null
         val holds = app.checkSelfPermission(PermissionCommands.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
         when (BootRestore.gate(Build.VERSION.SDK_INT, settings.consent.value, holds)) {
             BootRestore.Gate.Skip -> return null

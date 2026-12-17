@@ -11,7 +11,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -30,6 +34,33 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
+
+/**
+ * App 内统一的底部面板:上面两个圆角([MikaShapes.SheetTop])、卡片底色、默认直接展开到内容高度。
+ * 页面不直接用 Material 的 ModalBottomSheet;列表式的选项面板用 [ActionSheet],其余内容放进这里。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MikaSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor: Color = MikaTheme.colors.surface,
+    dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
+    scrimColor: Color = BottomSheetDefaults.ScrimColor,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        containerColor = containerColor,
+        shape = MikaShapes.SheetTop,
+        dragHandle = dragHandle,
+        scrimColor = scrimColor,
+        content = content,
+    )
+}
 
 /** 操作面板里一行行尾的小按钮(例如试听):点它只做这件事,不选这一行、不关面板。[description] 给读屏念。 */
 class SheetTrailing(
@@ -73,12 +104,7 @@ fun ActionSheet(title: String?, actions: List<SheetAction>, searchHint: String? 
     val searching = searchHint != null && actions.size >= SHEET_SEARCH_MIN
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(actions, query, searching) { if (searching) filterSheetActions(actions, query) else actions }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = MikaShapes.SheetTop,
-    ) {
+    MikaSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
             if (!title.isNullOrEmpty()) {
                 Text(

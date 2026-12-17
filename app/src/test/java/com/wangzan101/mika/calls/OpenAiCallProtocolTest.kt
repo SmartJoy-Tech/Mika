@@ -1,10 +1,13 @@
 package com.wangzan101.mika.calls
 
+import com.wangzan101.mika.core.model.Pcm16
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.mockwebserver.MockResponse
@@ -15,23 +18,31 @@ import org.junit.Test
 class OpenAiCallProtocolTest {
     @Test fun streamingConversionIsIndependentOfChunkBoundaries() {
         val input = ByteArray(640) { (it * 17).toByte() }
-        val whole = CallPcm16To24().convert(input, input.size)
-        val stream = CallPcm16To24()
+        val whole = Pcm16.Upsampler16To24().convert(input, input.size)
+        val stream = Pcm16.Upsampler16To24()
         val pieces = input.toList().chunked(10).flatMap {
             stream.convert(it.toByteArray(), it.size).toList()
         }
         assertEquals(960, whole.size)
         assertArrayEquals(whole, pieces.toByteArray())
         assertArrayEquals(byteArrayOf(10, 0, 30, 0, 50, 0),
-            CallPcm16To24().convert(byteArrayOf(30, 0, 60, 0), 4))
+            Pcm16.Upsampler16To24().convert(byteArrayOf(30, 0, 60, 0), 4))
     }
 
     @Test fun connectUrlFollowsTheConfiguredEndpoint() {
-        assertEquals("https://api.openai.com/v1/realtime?model=gpt-realtime",
-            OpenAiCallProtocol.url(OpenAiCallProtocol.ENDPOINT, "gpt-realtime").toString())
+        assertEquals("https://api.openai.com/v1/realtime?model=gpt-realtime-2.1",
+            OpenAiCallProtocol.url(OpenAiCallProtocol.ENDPOINT, "gpt-realtime-2.1").toString())
         // 地址自带 model 的照用,不再追加
         assertEquals("https://token-plan.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-audio-3.0-realtime-plus",
             OpenAiCallProtocol.url("wss://token-plan.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-audio-3.0-realtime-plus", "gpt-realtime").toString())
+    }
+
+    @Test fun compatibleServersKeepTheirOwnTranscriptionModel() {
+        fun transcription(endpoint: String) = Json.parseToJsonElement(OpenAiCallProtocol.configure(VolcRealtimeConfig(),
+            OpenAiCallProtocol.transcriptionModel(OpenAiCallProtocol.url(endpoint, "m")))).jsonObject["session"]!!
+            .jsonObject["audio"]!!.jsonObject["input"]!!.jsonObject["transcription"]!!.jsonObject
+        assertEquals(OpenAiCallProtocol.TRANSCRIBE_MODEL, transcription(OpenAiCallProtocol.ENDPOINT)["model"]?.jsonPrimitive?.content)
+        assertEquals(JsonObject(emptyMap()), transcription("wss://localai.example.com/v1/realtime"))
     }
 
     @Test fun openAiStringErrorCodesUseTheExistingCredentialAndQuotaMessages() {
@@ -81,7 +92,7 @@ class OpenAiCallProtocolTest {
                 peer.send("""{"type":"session.updated"}""")
                 val session = connection.await()
                 val request = server.takeRequest(1, TimeUnit.SECONDS)!!
-                assertEquals("/v1/realtime?model=gpt-realtime", request.path)
+                assertEquals("/v1/realtime?model=gpt-realtime-2.1", request.path)
                 assertEquals("Bearer test-only", request.getHeader("Authorization"))
                 assertNull(request.getHeader("X-Api-Key"))
                 assertTrue(session.setMuted(true))
@@ -109,6 +120,10 @@ class OpenAiCallProtocolTest {
                 assertEquals(960, Base64.getDecoder().decode(messages.receive()["audio"]!!.jsonPrimitive.content).size)
                 peer.send("""{"type":"input_audio_buffer.speech_started","item_id":"u"}""")
                 peer.send("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"u","transcript":"hello"}""")
+                // Tool calls are taken from response.done only: answering earlier would send response.create
+                // while this response is still active and OpenAI rejects that with an error that ends the call.
+                peer.send("""{"type":"response.function_call_arguments.done","response_id":"r","call_id":"c","name":"send_dtmf","arguments":"{\"digits\":\"1\"}"}""")
+                peer.send("""{"type":"error","error":{"type":"invalid_request_error","code":"invalid_item_id","message":"Item to truncate not found"}}""")
                 peer.send("""{"type":"response.output_audio_transcript.delta","response_id":"r","delta":"OK"}""")
                 peer.send("""{"type":"response.output_audio.delta","response_id":"r","item_id":"answer","content_index":0,"delta":"YWI="}""")
                 peer.send("""{"type":"response.done","response":{"id":"r","status":"completed","output":[{"type":"function_call","name":"send_dtmf","call_id":"c","arguments":"{\"digits\":\"1\"}"}]}}""")
@@ -126,6 +141,23 @@ class OpenAiCallProtocolTest {
                 // A result can finish after the caller has interrupted its originating turn.
                 peer.send("""{"type":"response.done","response":{"id":"second","status":"completed","output":[{"type":"function_call","name":"send_dtmf","call_id":"c2","arguments":"{\"digits\":\"2\"}"}]}}""")
                 assertEquals("c2", (observed.receive() as VolcRealtimeEvent.FunctionCall).callId)
+                // LocalAI sends a whole reply as one delta: larger than a Volc frame, published in one-second chunks.
+                val reply = ByteArray(VolcRealtimeProtocol.MAX_OUTPUT_BYTES * 5 / 2) { it.toByte() }
+                peer.send("""{"type":"response.output_audio.delta","response_id":"second","item_id":"long","content_index":0,"delta":"${Base64.getEncoder().encodeToString(reply)}"}""")
+                val chunks = mutableListOf<VolcRealtimeEvent.Audio>()
+                while (chunks.size < 3) (observed.receive() as? VolcRealtimeEvent.Audio)?.let(chunks::add)
+                assertEquals(listOf(48_000, 48_000, 24_000), chunks.map { it.pcm.size })
+                assertArrayEquals(reply, chunks.fold(ByteArray(0)) { all, chunk -> all + chunk.pcm })
+                // LocalAI omits item_id on speech_started; the committed item names the turn, so its transcript can authorize tools.
+                peer.send("""{"type":"input_audio_buffer.speech_started"}""")
+                assertEquals(VolcRealtimeEvent.UserSpeaking, observed.receive())
+                peer.send("""{"type":"input_audio_buffer.committed","item_id":"local-turn","previous_item_id":"TODO"}""")
+                assertEquals(VolcRealtimeEvent.InputAudioCommitted, observed.receive())
+                peer.send("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"local-turn","transcript":"Wetter in Klagenfurt"}""")
+                val local = observed.receive() as VolcRealtimeEvent.UserTranscript
+                assertEquals("Wetter in Klagenfurt", local.text)
+                assertTrue(local.isCompleteFinal && local.isCurrentTurn && !local.hasUnresolvedPriorTurn)
+                assertEquals(VolcRealtimeEvent.UserSpeechEnded, observed.receive())
                 peer.send("""{"type":"input_audio_buffer.speech_started","item_id":"next-caller-turn"}""")
                 assertEquals(VolcRealtimeEvent.UserSpeaking, observed.receive())
                 assertTrue(session.sendToolResult("c2", buildJsonObject { put("ok", true) }))
@@ -135,6 +167,61 @@ class OpenAiCallProtocolTest {
                 session.close()
                 session.awaitClosed()
                 collector.join()
+            }
+        } finally {
+            server.shutdown()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
+    // OpenAI 方言:speech_started(不带 item_id)和带 item_id 的转写开始是同一轮的两个开始标记,
+    // 不能把它当成「被顶掉的匿名轮」——否则之后每一轮都登记不了转写,工具永远被拒(#1192)
+    @Test fun anonymousSpeechStartNamedByTheTranscriptionStartNeverBlocksLaterTurns() = runBlocking {
+        val frames = (1..3).flatMap {
+            listOf(
+                """{"type":"input_audio_buffer.speech_started"}""",
+                """{"type":"conversation.item.input_audio_transcription.started","item_id":"u$it"}""",
+                """{"type":"conversation.item.input_audio_transcription.completed","item_id":"u$it","transcript":"turn $it"}""",
+            )
+        }
+        val finals = observeOpenAi(frames).filterIsInstance<VolcRealtimeEvent.UserTranscript>()
+        assertEquals(listOf("turn 1", "turn 2", "turn 3"), finals.map { it.text })
+        assertTrue(finals.all { it.isCompleteFinal && it.isCurrentTurn && !it.hasUnresolvedPriorTurn })
+    }
+
+    private suspend fun observeOpenAi(frames: List<String>): List<VolcRealtimeEvent> {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""{"type":"session.created"}""")
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (Json.parseToJsonElement(text).jsonObject["type"]?.jsonPrimitive?.content != "session.update") return
+                webSocket.send("""{"type":"session.updated"}""")
+                frames.forEach { webSocket.send(it) }
+                webSocket.send("""{"type":"input_audio_buffer.committed"}""")
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, null)
+            }
+        }))
+        server.start()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            chain.proceed(request.newBuilder().url(server.url(request.url.encodedPath + "?" + request.url.encodedQuery)).build())
+        }.build()
+        try {
+            return withTimeout(6000) {
+                val session = VolcRealtimeClient(http, OpenAiCallProtocol.ENDPOINT).connect(
+                    VolcRealtimeCredentials(apiKey = "test-only"),
+                    VolcRealtimeConfig("hello", "marin", "gpt-realtime", true, protocol = CallVoiceProtocol.OPENAI_REALTIME))
+                try {
+                    session.events.takeWhile { it != VolcRealtimeEvent.InputAudioCommitted }.toList()
+                } finally {
+                    session.close()
+                    session.awaitClosed()
+                }
             }
         } finally {
             server.shutdown()

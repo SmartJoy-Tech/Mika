@@ -1,6 +1,7 @@
 package com.wangzan101.mika.core.learn.skills
 
 import com.wangzan101.mika.core.learn.memory.NumberText
+import com.wangzan101.mika.core.miniapp.PageValues
 
 /**
  * 沉淀技能时去掉这一次的具体值:目标与回答里引号内的内容、2 位以上的数字串、金额;
@@ -19,7 +20,11 @@ object SkillRedactor {
     /** 草稿头部的这些行是标识,不扫数字(运行编号、包名);只在头部内豁免。 */
     private val KEEP_LINES = Regex("^(?:name|apps|packages|domains|learned_from|source):")
 
-    fun norm(s: String): String = NumberText.collapse(s)
+    /**
+     * 比对用的键:按原字(去掉小应用页面值的标记,见 [PageValues]),引号里的值、模型抄去的那份才认得是同一个。
+     * 只用来算键;[redact]、[scrubNumbers] 交回的字(起草请求要交给模型)保留标记,页面值出口处照样包成数据。
+     */
+    fun norm(s: String): String = PageValues.plain(NumberText.collapse(s))
 
     fun literals(goal: String, criteria: List<String>): Set<String> {
         val out = LinkedHashSet<String>()
@@ -38,12 +43,15 @@ object SkillRedactor {
     fun textLiterals(texts: List<String>): Set<String> =
         keep(texts.map(::norm).flatMap { t -> listOf(t.trim()) + numbers(t) + t.split(PIECE_SPLIT) })
 
-    /** 长的先换,免得短值把长值拆开;纯数字只换整段数字(「12」不动「12306」)。 */
+    /**
+     * 长的先换,免得短值把长值拆开;纯数字只换整段数字(「12」不动「12306」)。
+     * 按原字找、在带标记的字里换([PageValues.replace]):占位符是 Mika 自己的字,别的页面值照样标着。
+     */
     fun redact(md: String, literals: Set<String>): String {
-        var out = norm(md)
+        var out = NumberText.collapse(md)
         for (lit in keep(literals.map(::norm)).sortedByDescending { it.length }) {
-            out = if (ONLY_DIGITS.matches(lit)) Regex("(?<!\\d)" + lit + "(?!\\d)").replace(out, PLACEHOLDER)
-            else out.replace(lit, PLACEHOLDER)
+            val re = if (ONLY_DIGITS.matches(lit)) Regex("(?<!\\d)" + lit + "(?!\\d)") else Regex(Regex.escape(lit))
+            out = PageValues.replace(out, re, ours = true) { PLACEHOLDER }
         }
         return out
     }
@@ -53,11 +61,13 @@ object SkillRedactor {
      * [keepDigits] 是 App 名字里自带的数字(内置技能的名字、别名里出现的),保留。
      */
     fun scrubNumbers(md: String, keepDigits: Set<String>): String {
-        val lines = norm(md).lines()
-        val frontEnd = if (lines.firstOrNull()?.trimEnd() == "---") (1 until lines.size).firstOrNull { lines[it].trimEnd() == "---" } ?: -1 else -1
+        // 按原字认行、找数字,在带标记的字里换(见 [redact])
+        val lines = NumberText.collapse(md).lines()
+        val words = lines.map(PageValues::plain)
+        val frontEnd = if (words.firstOrNull()?.trimEnd() == "---") (1 until words.size).firstOrNull { words[it].trimEnd() == "---" } ?: -1 else -1
         return lines.mapIndexed { i, line ->
-            if (i in 1 until frontEnd && KEEP_LINES.containsMatchIn(line)) line
-            else DIGITS.replace(AMOUNT.replace(line) { m -> if (m.value.filter(Char::isDigit) in keepDigits) m.value else PLACEHOLDER }) { m ->
+            if (i in 1 until frontEnd && KEEP_LINES.containsMatchIn(words[i])) line
+            else PageValues.replace(PageValues.replace(line, AMOUNT, ours = true) { m -> if (m.value.filter(Char::isDigit) in keepDigits) m.value else PLACEHOLDER }, DIGITS, ours = true) { m ->
                 if (m.value in keepDigits) m.value else PLACEHOLDER
             }
         }.joinToString("\n")

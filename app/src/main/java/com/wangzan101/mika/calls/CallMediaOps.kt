@@ -2,6 +2,7 @@ package com.wangzan101.mika.calls
 
 import android.media.AudioManager
 import android.os.Binder
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
@@ -33,9 +34,13 @@ internal suspend fun CallRuntime.probeAudio(): Boolean {
     val ready = probe?.getBoolean("ready") == true
     if (epoch == probeEpoch) {
         audioReady = ready
-        audioDetail = if (ready) app.getString(R.string.calls_audio_probe_ready)
-            else probe?.getString("reason")?.take(160)?.takeIf { it.isNotBlank() }
+        // root 助手做不了通话音讯:给用户指路,别只留「Call audio must run as Android shell」这句英文。
+        audioDetail = CallText.raw(when {
+            ready -> app.getString(R.string.calls_audio_probe_ready)
+            probe?.getBoolean("needsShell") == true -> app.getString(R.string.calls_audio_needs_shell)
+            else -> probe?.getString("reason")?.take(160)?.takeIf { it.isNotBlank() }
                 ?: app.getString(R.string.calls_audio_probe_unavailable)
+        })
         publish()
     }
     return ready
@@ -50,18 +55,20 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
         if (greeting.isBlank()) R.string.calls_notification_connected_waiting else R.string.calls_notification_connected,
     )
     if (!notifications.show(w.id, app.getString(R.string.calls_notification_connecting_audio), ringing = false)) {
-        throw CallProblem("电话通知不可用，已交还系统")
+        throw CallProblem(CallMsg.NOTIFICATION_UNAVAILABLE())
     }
     // Capture is never started while ringing, dialing, held, or in a different call.
-    val target = w.track ?: throw CallProblem("通话已结束")
+    val target = w.track ?: throw CallProblem(CallMsg.ENDED())
     if (!sameActiveMuteTarget(w, target) || target.suppressed || shell !== helper) {
-        throw CallProblem("通话状态已变更，AI 未接入音频")
+        throw CallProblem(CallMsg.STATE_CHANGED_NO_AUDIO())
     }
+    // 开场白趁拿静音、开音频这段时间先合成好,接通后不必再等朗读模型。
+    if (greeting.isNotBlank()) session.prepareSpeech(greeting)
     w.mediaStage = MediaStage.MUTE_ACQUIRE
     val mute = acquireTelecomMute(w, target, helper)
     if (!sameActiveMuteTarget(w, target) || target.suppressed || shell !== helper ||
         !settings.state.value.enabled || !mute.isConfirmed(target.service.telecomMuted, microphoneMuted())) {
-        throw CallProblem("通话状态或静音已变更，AI 未接入音频")
+        throw CallProblem(CallMsg.STATE_OR_MUTE_CHANGED_NO_AUDIO())
     }
     w.mediaStage = MediaStage.SHELL_OPEN
     w.audioHelper = helper
@@ -82,7 +89,8 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
             val result = helper.openCallAudio(w.config.audioMode.wire, w.audioOwner)
             if (result?.getBoolean("ready") != true) {
                 if (result?.getString("errorCode") == "cellular_audio_not_ready") return@withContext null
-                throw CallProblem(result?.getString("reason")?.take(160)?.takeIf { it.isNotBlank() } ?: "此设备未建立双向电话音频")
+                // 原因里带着每条后端失败时的收发设备与采样率,留够长度别把路由截掉
+                throw CallProblem(result?.getString("reason")?.take(OPEN_FAILURE_MAX_CHARS)?.takeIf { it.isNotBlank() }?.let(CallText::raw) ?: CallMsg.NO_TWO_WAY_AUDIO())
             }
             val down = result.fd("downlink")
             val up = result.fd("uplink")
@@ -91,7 +99,7 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
                 result.getInt("playRate") != session.outputSampleRate) {
                 runCatching { down?.close() }
                 runCatching { up?.close() }
-                throw CallProblem("内置助手的电话音频格式不兼容")
+                throw CallProblem(CallMsg.AUDIO_FORMAT_INCOMPATIBLE())
             }
             val capture = ParcelFileDescriptor.AutoCloseInputStream(down)
             val playback = ParcelFileDescriptor.AutoCloseOutputStream(up)
@@ -104,7 +112,7 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
     }
     if (!sameActiveMuteTarget(w, target) || target.suppressed || shell !== helper ||
         !settings.state.value.enabled || !mute.isConfirmed(target.service.telecomMuted, microphoneMuted())) {
-        throw CallProblem("通话状态或静音已变更，未发送语音")
+        throw CallProblem(CallMsg.STATE_CHANGED_NO_VOICE())
     }
     // 0 = 不限时长:超时长按「永不触发」给(库对 Long.MAX_VALUE 的等待有特判,不会排闹钟)
     val remaining = w.config.maxCallSeconds.takeIf { it > 0 }
@@ -121,6 +129,12 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
         canCue = canCue,
         languageTag = languageTag,
     )
+    // 通话录音(#820):设置里开了才录;挂断后在旁边合成加密,不拖住挂断
+    val recorder = if (settings.state.value.recordAudio) {
+        CallRecorder(recordings, w.id, session.inputSampleRate, session.outputSampleRate).also { recorder ->
+            scope.launch { recorder.record() }.invokeOnCompletion { recorder.releaseRecording() }
+        }
+    } else null
     try {
         withTimeoutOrNull(remaining ?: Long.MAX_VALUE) {
             coroutineScope {
@@ -146,28 +160,28 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
                             runCatching { helper.callAudioStats(w.audioOwner) }.getOrNull()
                         }
                         if (stats?.getBoolean("active") != true) {
-                            throw CallMediaFailure(shellAudioStopDiagnostic(stats?.getString("reason"))
-                                ?: "设备已停止双向音频，电话由系统处理")
+                            throw CallMediaFailure(shellAudioStopMessage(stats, CallMsg.DEVICE_STOPPED_AUDIO())
+                                ?: CallMsg.DEVICE_STOPPED_AUDIO())
                         }
                         val bytes = stats.getLong("downBytes")
                         if (!w.aiActive) {
-                            if (callAudioHasStarted(greeting, bytes, stats.getLong("upBytes"))) {
+                            if (callAudioHasStarted(greeting, bytes, stats.getLong("upBytes"), w.mediaCounters.heardOther())) {
                                 if (!notifications.show(w.id, notification, ringing = false)) {
-                                    throw CallProblem("电话通知不可用，已交还系统")
+                                    throw CallProblem(CallMsg.NOTIFICATION_UNAVAILABLE())
                                 }
                                 w.aiActive = true
-                                detail = notification
+                                detail = CallText.raw(notification)
                                 if (w.direction == CallDirection.INCOMING) {
-                                    w.result.complete(ok(if (greeting.isBlank()) "Android 已接听，AI 正在等待对方说话"
-                                        else "Android 已接听，双向音频桥已开始传输"))
+                                    w.result.complete(ok(if (greeting.isBlank()) CallMsg.ANSWERED_WAITING()
+                                        else CallMsg.ANSWERED_BRIDGING()))
                                 }
                                 publish()
                             } else if (SystemClock.elapsedRealtime() - w.activeElapsed >= 7_000) {
-                                throw CallMediaFailure("双向音频未能及时建立，电话由系统处理")
+                                throw CallMediaFailure(CallMsg.BRIDGE_TIMEOUT())
                             }
                         } else {
                             stalled = if (lastBytes == bytes) stalled + 1 else 0
-                            if (stalled >= 2) throw CallMediaFailure("运营商音频输入无进展，电话由系统处理")
+                            if (stalled >= 2) throw CallMediaFailure(CallMsg.CARRIER_INPUT_STALLED())
                         }
                         lastBytes = bytes
                     }
@@ -184,6 +198,7 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
                         },
                         sendDtmf = { digits -> onMain { sendCallDtmf(target, digits, owner = w) } },
                         desk = desk::execute,
+                        recorder = recorder,
                         onFinalTranscript = { role, text ->
                             if (work === w && w.stopReason.value == null && target.phase == CallPhase.ACTIVE &&
                                 liveCalls().singleOrNull() === target && liveTranscriptCallId == target.id &&
@@ -198,6 +213,16 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
                                     (stats.getLong("upPlaybackHeadFrames") - stats.getLong("upPlaybackPrimeFrames"))
                                         .coerceIn(0L, stats.getLong("upPlaybackEpochDataBytes") / 2L)
                                 } else 0L
+                            }
+                        },
+                        playedFramesInEpoch = { epoch ->
+                            withContext(Dispatchers.IO) {
+                                val stats = runCatching { helper.callAudioStats(w.audioOwner) }.getOrNull()
+                                if (stats?.getBoolean("upPlaybackHeadFresh") == true && stats.getBoolean("upPlaybackRouteReady") &&
+                                    stats.getLong("upPlaybackEpoch", -1L) == epoch) {
+                                    (stats.getLong("upPlaybackHeadFrames") - stats.getLong("upPlaybackPrimeFrames"))
+                                        .coerceIn(0L, stats.getLong("upPlaybackEpochDataBytes") / 2L)
+                                } else null
                             }
                         },
                         awaitFarewellDrain = { fence ->
@@ -221,6 +246,7 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
             }
         }
     } finally {
+        recorder?.finish()
         // 通话结束:撤掉待回的问题和通知,迟到的回复不再转进来
         desk.close()
     }
@@ -228,7 +254,7 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
     if (w.stopReason.value == FAREWELL_ENDING) return
     // 不限时长:桥正常返回只可能是自然结束(上面已接住),到这里就是异常之外的兜底,别谎报时长上限
     if (w.config.maxCallSeconds <= 0) return
-    val ending = "已达到 AI 通话时长上限"
+    val ending = CallMsg.MAX_DURATION_REACHED()
     if (!w.stopReason.record(ending)) return
     w.mediaStage = MediaStage.RELEASE
     w.session?.close()
@@ -243,8 +269,8 @@ internal suspend fun CallRuntime.runAudio(w: Work, helper: IMikaShell, session: 
         ended = runCatching { target.call.disconnect() }.isSuccess &&
             (waitFor(CallPolicy.CONTROL_TIMEOUT_MS) { confirmedEnded(target) } || confirmedEnded(target))
     }
-    w.stopReason.refine(ending, if (ended) CallEndText.MAX_DURATION_ENDED
-        else "达到时长上限，Android 未确认挂断，已交还系统")
+    w.stopReason.refine(ending, if (ended) CallMsg.MAX_DURATION_ENDED()
+        else CallMsg.MAX_DURATION_UNCONFIRMED())
 }
 
 internal suspend fun CallRuntime.awaitFarewellPlayback(helper: IMikaShell, w: Work, fence: CallFarewellFence): Boolean {
@@ -268,8 +294,9 @@ internal suspend fun CallRuntime.awaitFarewellPlayback(helper: IMikaShell, w: Wo
 }
 
 internal fun CallRuntime.appendTranscript(lines: MutableList<CallTranscriptLine>, role: String, text: String): Boolean {
-    val line = CallTranscriptLine(role, text.trim().take(CallHistory.MAX_LINE_LENGTH))
-    if (line.text.isEmpty() || lines.lastOrNull() == line) return false
+    val line = CallTranscriptLine(role, text.trim().take(CallHistory.MAX_LINE_LENGTH), System.currentTimeMillis())
+    val last = lines.lastOrNull()
+    if (line.text.isEmpty() || last != null && last.role == line.role && last.text == line.text) return false
     if (lines.size >= CallHistory.MAX_LINES) lines.removeAt(0)
     lines.add(line)
     return true
@@ -295,14 +322,14 @@ internal suspend fun CallRuntime.acquireTelecomMute(w: Work, target: Tracked, he
         // unmute if the acknowledgement times out while this exact call remains active.
         lease.markMuteRequested()
         if (!service.requestMute(target.call, true)) {
-            throw CallProblem("Android 未接受本次通话静音请求")
+            throw CallProblem(CallMsg.MUTE_REJECTED())
         }
     }
     val confirmed = awaitMute {
         sameActiveMuteTarget(w, target) && !target.suppressed &&
             lease.isConfirmed(service.telecomMuted, microphoneMuted())
     }
-    if (!confirmed) throw CallProblem("Android 未确认通话麦克风静音，AI 未接入音频")
+    if (!confirmed) throw CallProblem(CallMsg.MUTE_UNCONFIRMED())
     return lease
 }
 
@@ -322,10 +349,20 @@ internal suspend fun CallRuntime.awaitMute(ready: () -> Boolean): Boolean = with
     true
 } == true
 
-internal suspend fun CallRuntime.shellAudioFailure(w: Work): String? = withContext(Dispatchers.IO) {
+internal suspend fun CallRuntime.shellAudioFailure(w: Work): CallText? = withContext(Dispatchers.IO) {
     val helper = w.audioHelper ?: return@withContext null
     val stats = runCatching { helper.callAudioStats(w.audioOwner) }.getOrNull() ?: return@withContext null
-    if (stats.getBoolean("active")) null else shellAudioStopDiagnostic(stats.getString("reason"))
+    if (stats.getBoolean("active")) null else shellAudioStopMessage(stats, null)
+}
+
+private const val OPEN_FAILURE_MAX_CHARS = 600
+
+/** 停止原因按白名单翻译,再附上助手最后看到的收发设备类型和采集格式(只取数值字段),看得出走了哪条路由。 */
+internal fun shellAudioStopMessage(stats: Bundle?, fallback: CallText?): CallText? {
+    val text = shellAudioStopDiagnostic(stats?.getString("reason")) ?: fallback ?: return null
+    if (stats == null) return text
+    return CallMsg.WITH_ROUTE(text, shellAudioRoute(stats.getInt("mode", -1), stats.getInt("rxDevice", -1), stats.getInt("txDevice", -1),
+        stats.getInt("deviceRate", -1), stats.getInt("deviceChannels", -1)))
 }
 
 internal suspend fun CallRuntime.restoreAudio(w: Work): Boolean {
@@ -390,17 +427,17 @@ internal fun CallRuntime.debugMediaException(w: Work, error: Throwable) {
 internal fun CallRuntime.validateSessionTarget(w: Work, helper: IMikaShell) {
     prerequisite(ignoreWork = true)?.let { throw CallProblem(it) }
     if (shell !== helper || w.config.audioMode != settings.state.value.audioMode) {
-        throw CallProblem("通话音频设置或内置助手已变化，AI 未接入")
+        throw CallProblem(CallMsg.SETUP_CHANGED_NOT_JOINED())
     }
     if (w.direction == CallDirection.INCOMING) {
         validateTarget(w)
     } else {
         requireOutgoingForegroundService(w)
-        val target = w.track ?: throw CallProblem("外呼通话已结束，AI 未接入")
+        val target = w.track ?: throw CallProblem(CallMsg.OUTGOING_ENDED_NOT_JOINED())
         val account = target.call.details?.accountHandle
         if (!sameActiveMuteTarget(w, target) || target.suppressed || !carrierCall(target.call) ||
             target.direction != CallDirection.OUTGOING || account == null || account != w.sim?.handle) {
-            throw CallProblem("外呼通话已变化，AI 未接入")
+            throw CallProblem(CallMsg.OUTGOING_CHANGED_NOT_JOINED())
         }
     }
 }
@@ -410,21 +447,21 @@ internal fun CallRuntime.validateTarget(w: Work) {
         val t = w.track
         if (t == null || !isCurrentCall(t, w.expectedCallId) || t.phase != CallPhase.RINGING ||
             t.direction != CallDirection.INCOMING || t.suppressed || !t.service.tracks(t.call) || !carrierCall(t.call)) {
-            throw CallProblem("来电已变化，AI 未接听")
+            throw CallProblem(CallMsg.INCOMING_CHANGED_NOT_ANSWERED())
         }
         if (w.automatic) {
-            if (!canAutomaticallyAnswerHere()) throw CallProblem("后台待命不可用，本次来电由系统电话处理")
+            if (!canAutomaticallyAnswerHere()) throw CallProblem(CallMsg.STANDBY_UNAVAILABLE_SYSTEM_HANDLES())
             val config = settings.state.value
             val initial = t.initialRingPolicy
             if (autoPauseWriting || initial == null ||
                 !CallPolicy.callerAllowed(initial, t.number, t.ringObservedWallMs, t.type, confirmedStranger(t)) ||
                 !CallPolicy.callerAllowed(config, t.number, type = t.type, isStranger = confirmedStranger(t)) || config.audioMode != w.config.audioMode ||
                 SystemClock.elapsedRealtime() - t.ringObservedAt > CallPolicy.AUTO_ANSWER_WINDOW_MS) {
-                throw CallProblem("来电已超时或不再符合自动接听规则")
+                throw CallProblem(CallMsg.INCOMING_NO_LONGER_ELIGIBLE())
             }
         }
     } else {
-        if (liveCalls().isNotEmpty()) throw CallProblem("已有通话，未拨号")
+        if (liveCalls().isNotEmpty()) throw CallProblem(CallMsg.BUSY_NOT_DIALED_SHORT())
         validateLockedDial(w)
     }
 }

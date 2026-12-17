@@ -38,7 +38,7 @@ class VoiceBriefingAudioGateTest {
             }
             submitted = true
         } catch (failure: VoiceBriefingFailure) {
-            reason = failure.safeMessage
+            reason = failure.safeMessage.model
         }
         assertFalse(submitted)
         assertEquals("语音交代已停止，未拨号", reason)

@@ -38,7 +38,7 @@ class IncomingCallNotificationTest {
         assertFalse(read(dialer, "快递", number, Notification.CATEGORY_CALL))
         assertNull(evidence.typeFor(number))
         assertTrue(read(dialer, "+86$number", "被12人标记为快递", Notification.CATEGORY_CALL))
-        val config = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true, audioVerified = true,
+        val config = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true,
             incomingScope = IncomingScope.TYPES, allowedCallTypes = setOf(IncomingCallType.PARCEL))
         assertTrue(CallPolicy.canStartAutoAnswer(config, config, number, 300, type = evidence.typeFor(number)))
         assertTrue(read(dialer, number, "广告推销", Notification.CATEGORY_CALL))

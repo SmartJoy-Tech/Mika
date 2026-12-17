@@ -10,13 +10,13 @@
 
 整批图片成功导入后，先原子写入微信 pending 账本，再交给任务，最后推进游标。重放 pending 使用原来的工作区路径，不重复下载；任务持久登记后才确认消息。下载或导入失败会写入独立的失败通知，消息不会退化为缺图的文字任务。暂停、换绑或停止期间的旧导入会回滚本批文件。
 
-Mika 的本地资源限额：每条消息最多 8 张图片，每张下载图片最多 10 MiB；这是客户端限额，不是微信服务端的限制。入站图片需可由 Android 解码，原始像素最多 64 MiPixels，解码时有界采样；交给任务的图片最多 5 MiB、最长边 4096 像素。普通 PNG/JPEG/WebP 在无需调整时保留原字节；GIF 作为静态图片导入。微信媒体引用和密钥不写入任务提示词，CDN 请求不带 Bot 鉴权。
+Mika 的本地资源限额：每条消息最多 10 张图片，每张下载图片最多 10 MiB（附件大小上限更小时按它，规则见 `ChannelImagePolicy`，四个渠道共用）；这是客户端限额，不是微信服务端的限制。入站图片需可由 Android 解码，原始像素最多 64 MiPixels，解码时有界采样；交给任务的图片最多 5 MiB、最长边 4096 像素。普通 PNG/JPEG/WebP 在无需调整时保留原字节；GIF 作为静态图片导入。微信媒体引用和密钥不写入任务提示词，CDN 请求不带 Bot 鉴权。
 
 ## 回复
 
-用户要求回传的截图可用 `phone_screenshot` / `web_screenshot` 的 `savePath` 保存为工作区内的 PNG，再调用现有 `share_file` 导出。无视觉能力的主模型也可保存截图；截图保护和屏幕访问门禁与原工具一致。
+用户要求回传的截图可用 `phone_screenshot` / `web_screenshot` 的 `savePath` 保存为工作区内的 PNG，再调用 `share_file` 交给用户。无视觉能力的主模型也可保存截图；截图保护和屏幕访问门禁与原工具一致。
 
-`TaskService` 从本次运行真实的 `SharedFile` 导出记录中挑选图片，不解析最终回答中的任意文件路径。`ResultDelivery` 先持久化文字和每张图片的独立送达记录，再逐项发送。`WechatChannel` 只读取 MediaStore 导出 URI，核对大小和已有 SHA-256，随后调用 `getuploadurl`、上传加密图片、重新验证绑定状态，并通过 `sendmessage` 发送 `image_item`。
+`TaskService` 从本次运行真实的 `SharedFile` 导出记录中挑选图片，不解析最终回答中的任意文件路径。`ResultDelivery` 先持久化文字和每张图片的独立送达记录，再逐项发送。`WechatChannel` 只读取 MediaStore 导出 URI 或放在对话里的文件地址(`attachfiles` 提供方的 `/kept/` 下)，核对大小和已有 SHA-256，随后调用 `getuploadurl`、上传加密图片、重新验证绑定状态，并通过 `sendmessage` 发送 `image_item`。
 
 上传失败记为 Failed；图片消息已经发出但响应不确定时记为 Uncertain。恢复时只发送 Pending 项，不重复发送 Delivered 或 Uncertain 项；任一图片失败或不确定都不会把整批结果记为全部送达。图片本身每张最多 10 MiB；有效图片格式按内容签名检查。
 

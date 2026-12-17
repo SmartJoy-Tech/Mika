@@ -7,6 +7,7 @@ import com.wangzan101.mika.core.learn.replay.Route
 import com.wangzan101.mika.core.learn.replay.RouteCodec
 import com.wangzan101.mika.core.learn.replay.RouteStore
 import com.wangzan101.mika.core.learn.replay.replacing
+import com.wangzan101.mika.core.learn.replay.sameTemplate
 import com.wangzan101.mika.core.learn.replay.withCurrentToolNames
 import com.wangzan101.mika.core.assembly.knownTools
 import com.wangzan101.mika.core.assembly.legacyNames
@@ -34,7 +35,7 @@ class FileRouteStore(
 
     override fun putReplacing(r: Route) = synchronized(lock) {
         val existing = load()
-        val old = existing.filter { it.second.template == r.template }
+        val old = existing.filter { sameTemplate(it.second, r) }
         putLocked(replacing(r, old.map { it.second }), existing)
         old.filter { it.second.id != r.id }.forEach { it.first.delete() }
         pruneEmptyDirs()

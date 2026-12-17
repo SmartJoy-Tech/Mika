@@ -1,10 +1,9 @@
 package com.wangzan101.mika.cap.sandbox
 
+import com.wangzan101.mika.diag.MikaLog
 import android.content.Context
 import android.net.ConnectivityManager
-import android.util.Log
 import com.wangzan101.mika.cap.OutputCollector
-import com.wangzan101.mika.chat.SharedFile
 import com.wangzan101.mika.core.cap.sandbox.CommandResult
 import com.wangzan101.mika.core.workspace.GatedFile
 import com.wangzan101.mika.core.workspace.WorkspaceFileGate
@@ -15,6 +14,7 @@ import com.wangzan101.mika.core.cap.sandbox.SandboxPort
 import com.wangzan101.mika.core.cap.sandbox.SandboxProcess
 import com.wangzan101.mika.core.cap.sandbox.SandboxShell
 import com.wangzan101.mika.core.cap.sandbox.PhoneCommandHandler
+import com.wangzan101.mika.core.cap.sandbox.SANDBOX_WORKSPACE_MAX_BYTES
 import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.core.learn.knowledge.ScriptEntry
 import com.wangzan101.mika.core.learn.knowledge.ScriptManifest
@@ -108,6 +108,8 @@ class AndroidSandbox internal constructor(
     private val version: String = "",
     /** 存到「下载/Mika」:(已过关口核实的文件, 保存名) → 导出的文件;为空时不能导出。 */
     private val exporter: (suspend (GatedFile, String) -> SharedFile)? = null,
+    /** 放进对话:(已过关口核实的文件, 保存名) → 对话里的文件;为空(没有对话)时交文件一律存到「下载/Mika」。 */
+    private val keeper: (suspend (GatedFile, String) -> SharedFile)? = null,
     /** 导出成功后告诉任务(文件卡片)。 */
     private val onShared: (SharedFile) -> Unit = {},
     /** 每次运行前做的准备(把技能目录核对成打包的那份)。 */
@@ -123,19 +125,37 @@ class AndroidSandbox internal constructor(
     /** APK 内的桥客户端；已有运行环境也要随 APK 更新。 */
     private val clientScript: () -> ByteArray? = { null },
     override val folderFiles: com.wangzan101.mika.core.cap.sandbox.FolderFiles? = null,
+    /** 每个工作区最多占多少(设置 › 任务运行 › 单个工作区上限);命令能写的单个文件也按它算。每次运行现取。 */
+    private val workspaceMax: () -> Long = { SANDBOX_WORKSPACE_MAX_BYTES },
+    /** 这个工作区里的命令都带上的环境变量(项目级,见 [com.wangzan101.mika.chat.ProjectEnvStore]);只经进程环境进沙箱。 */
+    private val workspaceEnv: (workspace: String) -> Map<String, String> = { emptyMap() },
 ) : SandboxPort {
     override val tree get() = dirs.tree
 
-    constructor(context: Context, state: SandboxState, onShared: (SharedFile) -> Unit = {}) : this(
+    /** [keeper] 把交给用户的文件放进任务所在的对话;不给时存到「下载/Mika」。 */
+    constructor(
+        context: Context, state: SandboxState,
+        keeper: (suspend (GatedFile, String) -> SharedFile)? = null,
+        onShared: (SharedFile) -> Unit = {},
+    ) : this(
         SandboxDirs(context), { state.status.value }, { dns(context) }, bridges = true, version = versionOf(context),
-        exporter = ShareExporter(context)::export, onShared = onShared, sync = { SkillsSync.sync(SandboxDirs(context)) { state.status.value is SandboxStatus.Ready } },
+        exporter = ShareExporter(context)::export,
+        keeper = keeper,
+        onShared = onShared, sync = { SkillsSync.sync(SandboxDirs(context)) { state.status.value is SandboxStatus.Ready } },
         skillFiles = { SkillsSync.bundled },
         startPreparing = { RuntimePreparer.ensure(context, retryFailed = true) },
         allowNetwork = { state.networkAllowed },
         proxy = { NetProxyStore.get(context).get() },
         clientScript = { context.assets.open("sandbox/mika").use { it.readBytes() } },
         folderFiles = GrantedFolderFiles(context.applicationContext),
+        workspaceEnv = { ws -> (context.applicationContext as? com.wangzan101.mika.MikaApp)?.workspaceEnv(ws).orEmpty() },
     )
+
+    override fun workspaceMaxBytes(): Long =
+        runCatching { workspaceMax() }.getOrDefault(SANDBOX_WORKSPACE_MAX_BYTES).coerceAtLeast(1L)
+
+    /** 启动器的 RLIMIT_FSIZE(单个文件上限,MB);和工作区上限一致,一个文件最大能占满整个工作区。 */
+    private fun maxFileMb(): Long = (workspaceMaxBytes() shr 20).coerceIn(1L, 1_048_576L)
 
     private val quota = ShareQuota()
 
@@ -143,6 +163,9 @@ class AndroidSandbox internal constructor(
     private val sizes = ConcurrentHashMap<String, SizeEntry>()
 
     private fun dir(workspace: String): File = dirs.workspace(WorkspaceKey.parse(workspace))
+
+    /** 工作区自带的环境变量;读不出来时不带,不挡命令。 */
+    private fun envOf(workspace: String): Map<String, String> = runCatching { workspaceEnv(workspace) }.getOrDefault(emptyMap())
 
     override fun status(): SandboxStatus = currentStatus()
 
@@ -182,11 +205,11 @@ class AndroidSandbox internal constructor(
                     if (network) writeResolvConf()
                 }
             }
-            val cmd = ProcRunner.argv(dirs, ws, rel, timeoutSec, network, standIns(), argv)
+            val cmd = ProcRunner.argv(dirs, ws, rel, timeoutSec, network, standIns(), argv, maxFileMb = maxFileMb())
             // 命令结束(含超时、被杀、取消)就关掉桥:旧的名字和令牌不再能用
             val session = if (bridges) bridgeFor(workspace, network, onProgress, phone).open() else null
             try {
-                launch(cmd, ProcRunner.env(dirs, session?.name, session?.token, workspace, if (network) proxy() else ""), timeoutSec * 1000L + FALLBACK_GRACE_MS)
+                launch(cmd, ProcRunner.env(dirs, session?.name, session?.token, workspace, if (network) proxy() else "", extra = envOf(workspace)), timeoutSec * 1000L + FALLBACK_GRACE_MS)
             } finally {
                 session?.close()
             }
@@ -236,8 +259,8 @@ class AndroidSandbox internal constructor(
                         if (network) writeResolvConf()
                     }
                 }
-                val cmd = ProcRunner.argv(dirs, ws, rel, 3600, network, standIns(), argv)
-                val env = ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", extra = environment)
+                val cmd = ProcRunner.argv(dirs, ws, rel, 3600, network, standIns(), argv, maxFileMb = maxFileMb())
+                val env = ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", extra = envOf(workspace) + environment)
                 val p = withContext(launcherThread + NonCancellable) {
                     sandboxProcess(cmd, env, mergeStderr = false).start()
                 }
@@ -294,9 +317,9 @@ class AndroidSandbox internal constructor(
                 }
                 val cmd = ProcRunner.argv(
                     dirs, ws, "", 0, network, standIns(), listOf("/bin/sh"),
-                    pty = true, ptyCols = c, ptyRows = r, ptySizePath = sizeFile,
+                    pty = true, ptyCols = c, ptyRows = r, ptySizePath = sizeFile, maxFileMb = maxFileMb(),
                 )
-                val env = ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", pty = true)
+                val env = ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", pty = true, extra = envOf(workspace))
                 val p = withContext(launcherThread + NonCancellable) {
                     sandboxProcess(cmd, env, mergeStderr = true).start().also(started::set)
                 }
@@ -332,9 +355,9 @@ class AndroidSandbox internal constructor(
 
     override val files: WorkspaceFileGate get() = dirs.gate
 
-    // 只有写(调用方持有 SandboxTree 的许可)才建工作区目录:读和查路径不持有许可,建了会和重置的删除撞上
+    // 工作区目录不在这里建:关口的新建/写入路径自己会建根目录(调用方那时持有 SandboxTree 的许可),读和查路径不建
     override fun hostRoot(workspace: String, normalized: String, forWrite: Boolean): Pair<File, String>? = when {
-        SandboxPaths.isWritable(normalized) -> dir(workspace).also { if (forWrite) it.mkdirs() } to normalized.removePrefix(SandboxPaths.WORKSPACE).trimStart('/')
+        SandboxPaths.isWritable(normalized) -> dir(workspace) to normalized.removePrefix(SandboxPaths.WORKSPACE).trimStart('/')
         forWrite -> null
         else -> dirs.skills to normalized.removePrefix(SandboxPaths.SKILLS).trimStart('/')
     }
@@ -358,8 +381,9 @@ class AndroidSandbox internal constructor(
      * [file] 已由 ShareRules 按工作区检查过;导出时经关口打开一次(根目录是它所在的那个工作区),额度按句柄上的大小算,
      * 复制也从这个句柄读。意外的错误只记在 Mika 这边,交出去的只有错误码和一句话,不带 Mika 的私有路径。
      */
-    override suspend fun share(file: File, name: String): String {
-        val export = exporter ?: throw SandboxError("share_unavailable", "Saving files to Downloads is not available in this version.")
+    override suspend fun share(file: File, name: String, download: Boolean): String {
+        val keep = keeper.takeIf { !download }
+        val export = keep ?: exporter ?: throw SandboxError("share_unavailable", "Saving files to Downloads is not available in this version.")
         val (within, rel) = withContext(Dispatchers.IO) { workspaceOf(file) }
             ?: throw SandboxError("path_outside_workspace", "Only files inside /workspace can be shared.", recoverable = true)
         val opened = withContext(Dispatchers.IO) { files.openRead(within, rel) }
@@ -374,7 +398,7 @@ class AndroidSandbox internal constructor(
             }
             quota.settle(reserved, shared.size)
             onShared(shared)
-            shared.savedAs
+            if (keep != null) shared.name else shared.savedAs
         }
     }
 
@@ -382,7 +406,7 @@ class AndroidSandbox internal constructor(
         is CancellationException, is SandboxError -> e
         is FileTooLarge -> SandboxError("file_too_large", "At most ${ShareRules.MAX_BYTES shr 20} MB can be shared.", recoverable = true)
         is Exception -> {
-            Log.w(TAG, "export to Downloads failed", e)
+            MikaLog.w(TAG, "export to Downloads failed", e)
             SandboxError("share_failed", "Saving to Downloads failed.", recoverable = true)
         }
         else -> e
@@ -399,6 +423,13 @@ class AndroidSandbox internal constructor(
     override fun freeBytes(): Long = dirs.root.takeIf { it.exists() }?.usableSpace ?: dirs.root.parentFile?.usableSpace ?: 0L
 
     fun workspaceBytes(key: WorkspaceKey): Long = workspaceBytes(key.wire)
+
+    /**
+     * 这个工作区还放不放得下 [incoming] 字节:手机至少留 [Attachments.MIN_FREE],工作区不超过当前档位([workspaceMaxBytes])。
+     * 渠道图片、电脑传来的文件都按它判断余量;单个文件多大由各自的定额管。
+     */
+    fun hasRoom(key: WorkspaceKey, incoming: Long = 0): Boolean =
+        freeBytes() - incoming >= Attachments.MIN_FREE && workspaceBytes(key) + incoming <= workspaceMaxBytes()
 
     /** 不跟随链接地累加;缓存一分钟,本工作区跑过命令后作废。 */
     override fun workspaceBytes(workspace: String): Long {
@@ -436,7 +467,7 @@ class AndroidSandbox internal constructor(
     }
 
     override suspend fun prepare() {
-        try { sync() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "skill sync failed", e) }
+        try { sync() } catch (e: CancellationException) { throw e } catch (e: Exception) { MikaLog.w(TAG, "skill sync failed", e) }
     }
 
     private val bundledClient: ByteArray? by lazy(clientScript)
@@ -465,7 +496,8 @@ class AndroidSandbox internal constructor(
         onProgress = onProgress,
         onShare = { path, name ->
             val (f, n) = withContext(Dispatchers.IO) { ShareRules.check(this@AndroidSandbox, workspace, path, name) }
-            share(f, n)
+            // `mika share` 照旧存到「下载/Mika」(脚本和技能按这个写的)
+            share(f, n, download = true)
         },
         info = {
             buildJsonObject { put("version", version); put("network", network); put("workspace", SandboxPaths.WORKSPACE) }

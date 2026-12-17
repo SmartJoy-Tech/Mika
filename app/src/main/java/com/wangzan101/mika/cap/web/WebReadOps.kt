@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.web
 
+import android.webkit.WebSettings
 import com.wangzan101.mika.core.cap.web.PageText
 import com.wangzan101.mika.core.cap.web.PageDigest
 import com.wangzan101.mika.core.cap.web.PageRead
@@ -8,11 +9,11 @@ import com.wangzan101.mika.core.cap.web.WebDialogOpen
 import com.wangzan101.mika.core.cap.web.WebTabCrashed
 import com.wangzan101.mika.core.cap.web.WebUrlPolicy
 import com.wangzan101.mika.core.cap.web.SettlePolicy
+import com.wangzan101.mika.core.cap.web.segment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlin.math.min
 import com.wangzan101.mika.cap.web.WebScreen.Companion.QUIET_MS
 import com.wangzan101.mika.cap.web.WebScreen.Companion.CAP_MS
 import com.wangzan101.mika.cap.web.WebScreen.Companion.CONTENT_POLL_MS
@@ -52,11 +53,10 @@ internal suspend fun WebScreen.digestTab(tab: WebTab, req: PageRead): PageText {
         val status = tab.httpErrorStatus
         val pageUrl = d.url.ifEmpty { url(tab).orEmpty() }
         val check = WebBarrier.classify(PageDigest.barrierFacts(d, status, WebUrlPolicy.host(pageUrl)))
-        val start = req.offset.coerceIn(0, r.text.length)
-        val end = min(r.text.length, start + req.maxChars)
+        val seg = req.segment(r.text)
         return PageText(
-            url = pageUrl, title = d.title, text = r.text.substring(start, end), links = r.links, images = d.images,
-            truncated = end < r.text.length, nextOffset = end.takeIf { it < r.text.length },
+            url = pageUrl, title = d.title, text = seg.text, links = r.links, images = d.images,
+            truncated = seg.truncated, nextOffset = seg.nextOffset,
             quality = PageDigest.quality(d, r, check, status),
         )
     } finally {
@@ -77,7 +77,13 @@ internal suspend fun WebScreen.readInBackground(req: PageRead, url: String): Pag
     val pool = pool ?: throw UnsupportedOperationException(NO_POOL)
     val task = taskId!!
     return backgroundReads.withPermit {
-        val tab = withContext(Dispatchers.Main) { pool.openBackground(task, host.width, host.height) }
+        val tab = withContext(Dispatchers.Main) {
+            pool.openBackground(task, host.width, host.height).also {
+                // 按网址读要的是这一刻的数据:主文档每次加载都先问服务器(WebTab.load),页面脚本另外拉的价格、库存
+                // 也可能拿到没写明有效期的旧副本,数据来源就把旧价当现价写进库。临时标签读完就关,整页不走缓存只多下载一遍
+                it.view.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+        }
         fun failed(error: String) = PageText(url, "", "", emptyList(), emptyList(), false, null, netError = error)
         try {
             tab.load(url, NAVIGATE_TIMEOUT_MS)

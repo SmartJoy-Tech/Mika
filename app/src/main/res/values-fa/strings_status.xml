@@ -11,25 +11,14 @@
     <string name="payment_address">نشانی: %1$s</string>
     <string name="state_on">روشن</string>
     <string name="state_off">خاموش</string>
-    <string name="state_not_running">در حال اجرا نیست</string>
     <string name="stop_summarizing">در حال جمع‌بندی کارهای انجام‌شده…</string>
-    <string name="notifications_title">اعلان‌ها</string>
     <string name="channel_progress">پیشرفت کار</string>
     <string name="channel_computer">اتصال رایانه</string>
-    <string name="notif_normal">معمولی</string>
     <plurals name="notif_lowered">
         <item quantity="one">%1$d مورد به‌صورت پاپ‌آپ نمایش داده نمی‌شود</item>
         <item quantity="other">%1$d مورد به‌صورت پاپ‌آپ نمایش داده نمی‌شود</item>
     </plurals>
     <string name="state_turned_off">خاموش</string>
-    <string name="notif_heads_up">به‌صورت پاپ‌آپ</string>
-    <string name="notif_quiet">فقط در فهرست اعلان‌ها</string>
-    <string name="notif_app_on">میکا می‌تواند اعلان ارسال کند</string>
-    <string name="notif_app_off">میکا نمی‌تواند اعلان ارسال کند، بنابراین پیشرفت یا هشدارها را نخواهید دید</string>
-    <string name="notif_attention_when">وقتی باید کار را به دست بگیرید، تأیید کنید یا پاسخ دهید</string>
-    <string name="notif_result_when">وقتی کاری تمام می‌شود</string>
-    <string name="notif_progress_when">هنگام اجرای کار؛ همیشه در فهرست اعلان‌ها</string>
-    <string name="notif_footer">در اندروید فقط شما می‌توانید در تنظیمات سیستم تعیین کنید هر نوع اعلان به‌صورت پاپ‌آپ نمایش داده شود یا صدا داشته باشد. برای باز کردن تنظیمات هر مورد، روی آن بزنید. مسیر: تنظیمات › برنامه‌ها › میکا › اعلان‌ها</string>
     <string name="channel_result">نتایج کار</string>
     <string name="heads_up_action">روشن کردن</string>
     <string name="heads_up_title">اعلان‌های «%1$s» به‌صورت پاپ‌آپ ظاهر نمی‌شوند</string>

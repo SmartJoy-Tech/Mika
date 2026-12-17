@@ -593,22 +593,30 @@ internal class InputFields(val names: List<String>, val focused: String?)
 internal data class TreeRead(val tree: TreeCheck, val ocr: List<VisibleTextLine>?, val ocrStatus: String?)
 
 /** 读屏的元素文字,一行一个;第一行是前台 App。没有文字时为空串。密码框里的字不记。 */
-internal fun screenText(s: ScreenSnapshot): String {
+internal fun screenText(s: ScreenSnapshot): String = (elementLines(s) + linkLines(s)).joinToString("\n").take(MAX_READ_CHARS)
+
+/** 这一屏的位置、网页标题 / 弹框和元素文字;什么文字都没有时为空。 */
+private fun elementLines(s: ScreenSnapshot): List<String> {
     val names = s.elements.filter { it.meaningful && it.name.isNotBlank() && !it.secret }.map { it.name.replace('\n', ' ') }
     // 网页标题不在元素里,也是这一屏的事实(页面给的,和元素文字一样是待核对的材料);没有可读元素的网页也照样留着
     val title = s.web?.title?.takeIf { it.isNotBlank() }?.let { "网页标题:${it.replace('\n', ' ')}" }
     val dialog = s.web?.dialog?.let { "网页弹框(${it.kind}):${it.message.replace('\n', ' ')}" }
-    if (names.isEmpty() && title == null && dialog == null) return ""
+    if (names.isEmpty() && title == null && dialog == null) return emptyList()
     val where = s.web?.let { "当前网页:${it.url}" } ?: "当前 App:${s.packageName ?: "未知"}"
-    return (listOfNotNull(where, title, dialog) + names).joinToString("\n").take(MAX_READ_CHARS)
+    return listOfNotNull(where, title, dialog) + names
 }
 
-/** 无障碍文字仍是主证据；本机 OCR 只追加树里缺失的屏幕文字。 */
+/** 模型读到的网页链接目标(视频号、商品编号常只在这里)也是这一屏的事实;总排在最后,放不下时先截掉它们。 */
+private fun linkLines(s: ScreenSnapshot): List<String> {
+    if (elementLines(s).isEmpty()) return emptyList()
+    return s.elements.mapNotNull { e -> e.href?.takeIf { !e.secret && it.isNotBlank() } }.distinct().map { "链接目标:$it" }
+}
+
+/** 无障碍文字仍是主证据；本机 OCR 只追加树里缺失的屏幕文字,排在链接目标前面。 */
 private fun observationText(s: ScreenSnapshot, ocr: List<VisibleTextLine>): String {
-    val tree = screenText(s)
-    if (ocr.isEmpty()) return tree
-    return listOf(tree, "屏幕可见文字(OCR):", ocr.joinToString("\n") { it.text }).filter(String::isNotEmpty)
-        .joinToString("\n").take(MAX_READ_CHARS)
+    if (ocr.isEmpty()) return screenText(s)
+    val ocrLines = listOf("屏幕可见文字(OCR):") + ocr.map { it.text }
+    return (elementLines(s) + ocrLines + linkLines(s)).joinToString("\n").take(MAX_READ_CHARS)
 }
 
 internal fun toPx(n: Int, size: Int) = (n * (size - 1) / 999.0).roundToInt()

@@ -8,6 +8,8 @@
     <string name="export_format_markdown">Markdown</string>
     <string name="export_format_json">JSON</string>
     <string name="export_format_html">HTML</string>
+    <string name="export_format_pdf">PDF</string>
+    <string name="export_pdf_note">Abre a tela de impressão do sistema. Escolha “Salvar como PDF”.</string>
     <string name="export_include_tool_steps">Etapas de ferramentas</string>
     <string name="export_include_attachments">Anexos</string>
     <string name="export_include_screens">Capturas de tela</string>

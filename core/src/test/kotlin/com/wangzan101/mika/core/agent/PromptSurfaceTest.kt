@@ -37,6 +37,22 @@ class PromptSurfaceTest {
         override fun save(items: List<MemoryItem>) {}
     }
 
+    /** 有小应用能力、但一个小应用都没有:开局只多 miniapp_open 的入口。 */
+    private object NoMiniApps : com.wangzan101.mika.core.miniapp.MiniAppPort {
+        override fun list() = emptyList<com.wangzan101.mika.core.miniapp.IndexApp>()
+        override fun card(id: String): String? = null
+        override fun file(id: String, path: String): String? = null
+        override fun query(id: String, action: String?, sql: String?, params: kotlinx.serialization.json.JsonObject, forModel: Boolean) =
+            com.wangzan101.mika.core.miniapp.ActionResult.Rejected("no_app", id)
+        override suspend fun run(id: String, action: String, params: kotlinx.serialization.json.JsonObject, source: String, allowAsk: Boolean, page: com.wangzan101.mika.core.miniapp.PageCaller?) =
+            com.wangzan101.mika.core.miniapp.ActionResult.Rejected("no_app", id)
+        override fun undo(id: String, batch: Long, source: String) = com.wangzan101.mika.core.miniapp.ActionResult.Rejected("no_app", id)
+        override fun batchOf(id: String, table: String, row: Long): Long? = null
+        override suspend fun save(req: com.wangzan101.mika.core.miniapp.SaveRequest) = com.wangzan101.mika.core.miniapp.SaveOutcome.Invalid(listOf("not here"))
+        override fun boundTo(conversationId: String): String? = null
+        override fun signals(id: String, signals: Set<String>) {}
+    }
+
     private class Combo(val tools: () -> ToolDispatcher, val flags: SpeedFlags = SpeedFlags.OFF, val memory: MemoryStore? = null)
 
     private val bundled = KnowledgeStore(KnowledgeStore.loadBundled())
@@ -67,6 +83,7 @@ class PromptSurfaceTest {
                     childHost = com.wangzan101.mika.core.run.ChildRunHost { spec, _ ->
                         com.wangzan101.mika.core.run.ChildResult(spec.id, com.wangzan101.mika.core.run.ChildPhase.Completed, "") },
                     runRecords = NoRecords,
+                    miniapps = NoMiniApps,
                 )
             }, SpeedFlags(inlineScreen = true, batchSteps = true, deepLinks = true), mem)
         },

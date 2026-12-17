@@ -23,7 +23,6 @@
     <string name="capsule_stopped">停止しました</string>
     <string name="capsule_stop">この作業を止める</string>
     <string name="capsule_expand">このタスクを開く</string>
-    <string name="capsule_talk">Mika と話す</string>
     <string name="capsule_swap_side">反対側に移動</string>
     <string name="capsule_desc_needs">%1$s、タップして対応</string>
     <string name="capsule_desc_running">Mika が作業中: %1$s、タップで詳細</string>
@@ -48,4 +47,22 @@
     <string name="and_more">" など"</string>
     <string name="capsule_hide">カプセルをオフ</string>
     <string name="capsule_hidden_hint">フローティングカプセルをオフにしました。「%1$s › %2$s」でもう一度オンにできます</string>
+    <string name="capsule_hidden_hint_tile">フローティングカプセルをオフにしました。「%1$s › %2$s」か、クイック設定の「%3$s」タイルでもう一度オンにできます</string>
+    <string name="region_capture_action">範囲を切り取る</string>
+    <string name="region_capture_cancel">キャンセル</string>
+    <string name="region_capture_undo">取り消す</string>
+    <string name="region_capture_done">完了</string>
+    <string name="region_capture_redraw">やり直す</string>
+    <string name="region_capture_edit">編集</string>
+    <string name="region_capture_mosaic">モザイク</string>
+    <string name="region_capture_mark">マーク</string>
+    <string name="region_capture_box">四角</string>
+    <string name="region_capture_circle">円</string>
+    <string name="region_capture_arrow">矢印</string>
+    <string name="region_capture_text">文字</string>
+    <string name="region_capture_text_hint">文字を入力</string>
+    <string name="region_capture_frozen">画面を固定しました</string>
+    <string name="region_capture_rotated">画面が回転したため、範囲の切り取りを取り消しました</string>
+    <string name="capsule_look_group">見た目</string>
+    <string name="capsule_assistant_group">カプセルなしで Mika を呼び出す</string>
 </resources>

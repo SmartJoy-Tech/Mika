@@ -10,15 +10,20 @@ class AppAccessStoreTest {
     @get:Rule val temp = TemporaryFolder()
     private fun file() = java.io.File(temp.root, "access.json")
 
-    @Test fun newAppsAndClassificationNeverChangePermission() {
+    @Test fun newAppsAreAllowedAndBlockingPersists() {
         val store = AppAccessStore(file())
         assertNull(store.current().denial("new.bank"))
-        store.classify(mapOf("new.bank" to AppClassification(AppCategory.Finance)))
-        assertNull(store.current().denial("new.bank"))
         store.setBlocked("new.bank", true)
-        store.classify(mapOf("new.bank" to AppClassification(AppCategory.Other)))
         assertEquals("app_blocked", store.current().denial("new.bank")?.code)
         assertEquals(store.current().blocked, AppAccessStore(file()).current().blocked)
+    }
+
+    /** 旧版本存过 AI 分类:读时忽略,禁用名单照样读出来。 */
+    @Test fun oldFileWithClassificationsStillLoads() {
+        file().writeText("""{"version":1,"blocked":["a"],"shareAllowed":[],"classifications":{"a":{"category":"Finance","reason":"","manual":false}}}""")
+        val store = AppAccessStore(file())
+        assertTrue(store.current().available)
+        assertEquals(setOf("a"), store.current().blocked)
     }
 
     @Test fun sharingDoesNotUnblockAndReblockingClearsGrant() {
@@ -36,27 +41,13 @@ class AppAccessStoreTest {
         assertFalse(store.current().canShare("app"))
     }
 
-    @Test fun manualClassificationSurvivesAutomaticUpdates() {
-        val store = AppAccessStore(file())
-        store.classify(mapOf("app" to AppClassification(AppCategory.Game, manual = true)))
-        store.classify(mapOf("app" to AppClassification(AppCategory.Finance)))
-        assertEquals(AppCategory.Game, store.current().classifications["app"]?.category)
-    }
-
-    @Test fun presetsDoNotApplyToFuturePackages() {
-        val store = AppAccessStore(file())
-        store.blockPackages(setOf("old.bank"))
-        assertNull(store.current().denial("new.bank"))
-        store.allowAll()
-        assertTrue(store.current().blocked.isEmpty())
-    }
-
-    @Test fun corruptFileDoesNotAllowEveryApp() {
+    @Test fun corruptFileFallsBackToAllowingAndShowsResetOnThePage() {
         file().writeText("{bad")
         val store = AppAccessStore(file())
-        assertEquals("app_access_unavailable", store.current().denial("app")?.code)
-        store.reset()
+        assertFalse(store.current().available)
         assertNull(store.current().denial("app"))
+        store.reset()
+        assertTrue(store.current().available)
     }
 
     @Test fun livePolicyReferenceSeesChangesAndUnknownTargetIsSeparate() {

@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import com.wangzan101.mika.record.RunStore
+import com.wangzan101.mika.record.RunRecordStore
 import com.wangzan101.mika.task.ui.RunTimelineViewModel
 import com.wangzan101.mika.task.ui.TaskReport
 import com.wangzan101.mika.task.ui.TaskReportViewModel
@@ -17,7 +17,7 @@ class TaskPlaybackActionsTest {
     @get:Rule val texts = ChineseTexts()
 
     @get:Rule val tmp = TemporaryFolder()
-    private val store by lazy { RunStore(tmp.root, { null }, 30, { 1_760_000_000_000L }) { it } }
+    private val store by lazy { RunRecordStore(tmp.root, { null }, 30, { 1_760_000_000_000L }) { it } }
 
     private fun report(events: List<RunEvent>, images: Map<Int, String>): TaskReport {
         val h = store.open("查询帖子")
@@ -131,15 +131,15 @@ class TaskPlaybackActionsTest {
             RunEvent.TaskPlayback(5, 2, "phone_type_text", "same", 5, 6, succeeded = true),
         )
         val steps = TaskReportViewModel.playbackSteps(events)
-        assertEquals("出错:字没输进去", steps[0].failure)
+        assertEquals("出错：字没输进去", steps[0].failure)
         assertEquals("出错：未记录具体原因。", steps[1].failure)
         assertNull(steps[2].failure)
     }
 
     @Test fun errorsUseKnownTranslationThenMessageThenCodeAndTolerateTruncation() {
-        assertEquals("出错:字没输进去", RunTimelineViewModel.failureLabel("""{"ok":false,"error":"action_not_applied","message":"truncated"""))
-        assertEquals("出错:连接已经断开", RunTimelineViewModel.failureLabel("""{"ok":false,"error":"custom_failure","message":"连接已经断开"}"""))
-        assertEquals("出错:custom_failure", RunTimelineViewModel.failureLabel("""{"ok":false,"error":"custom_failure"}"""))
+        assertEquals("出错：字没输进去", RunTimelineViewModel.failureLabel("""{"ok":false,"error":"action_not_applied","message":"truncated"""))
+        assertEquals("出错：连接已经断开", RunTimelineViewModel.failureLabel("""{"ok":false,"error":"custom_failure","message":"连接已经断开"}"""))
+        assertEquals("出错：custom_failure", RunTimelineViewModel.failureLabel("""{"ok":false,"error":"custom_failure"}"""))
         assertNull(RunTimelineViewModel.failureLabel("""{"ok":true,"nested":{"ok":false,"error":"custom_failure"}}"""))
         assertNull(RunTimelineViewModel.failureLabel("broken record"))
     }

@@ -79,14 +79,14 @@ class EvidenceLedgerTest {
         assertEquals(Verdict.CannotVerify, v.verdict)
     }
 
-    // 进账前脱敏:Key、一次性验证码不留原文,也就证不了
-    @Test fun secretsAndCodesAreRedactedBeforeTheyEnter() {
+    // 进账前只遮 Key;验证码照原样留着,用户问「验证码是多少」时证得了
+    @Test fun keysAreRedactedButCodesStay() {
         val key = "sk-" + "a".repeat(30)
         val l = EvidenceLedger().apply { add(1, ObsKind.Read, null, 1, "短信:您的验证码 482913,5 分钟内有效\n密钥 $key") }
         val t = l.all.single().text
-        assertFalse(t, "482913" in t || key in t)
-        assertTrue(t, "验证码 ${Redactor.MASK}" in t)
-        assertFalse(Grounding.check("我的验证码是多少", "验证码是 482913", l.forAnswer("我的验证码是多少", "验证码是 482913").map { it.text }).found == true)
+        assertFalse(t, key in t)
+        assertTrue(t, "482913" in t)
+        assertTrue(l.forAnswer("我的验证码是多少", "验证码是 482913").any { "482913" in it.text })
     }
 
     @Test fun boundedByTotalSizeOldestFirstAndDeduplicated() {

@@ -108,6 +108,25 @@ class AndroidBranchWorkspace(
 
     override suspend fun checkInboxAttachments(targetId: String, paths: List<String>): List<RetryAttachmentResult> =
         dirs.tree.shared { withContext(Dispatchers.IO) { checkRetryAttachments(dirs.workspace(resolveWorkspace(targetId)), paths, dirs.gate) } }
+
+    /**
+     * 复制源工作区 inbox/ 里的全部文件,规则和上限同 [copyInboxForRetry];返回每个文件的结果(同一目录里按名字排序)。
+     * 源和目标是同一个工作区时不复制,只检查这些文件现在读不读得到。
+     */
+    suspend fun copyWholeInbox(
+        sourceId: String,
+        targetId: String,
+        maxBytes: Long = BranchWorkspace.DEFAULT_MAX_BYTES,
+    ): List<RetryAttachmentResult> = dirs.tree.shared {
+        withContext(Dispatchers.IO) {
+            val src = resolveWorkspace(sourceId)
+            val dst = resolveWorkspace(targetId)
+            val context = currentCoroutineContext()
+            val paths = inboxPaths(dirs.workspace(src)) { context.ensureActive() }
+            if (src == dst) return@withContext checkRetryAttachments(dirs.workspace(dst), paths, dirs.gate)
+            copyRetryAttachments(dirs.workspace(src), dirs.workspace(dst), paths, maxBytes, dirs.gate) { context.ensureActive() }
+        }
+    }
 }
 
 private const val INBOX = "inbox"
@@ -135,14 +154,9 @@ internal fun checkRetryAttachments(workspace: File, paths: List<String>, gate: W
         }
     }
 
-/** 优先复制请求项，再复制其余历史附件；每个目标文件独立提交，失败仅删除本次创建的文件。 */
-internal fun copyRetryAttachments(
-    source: File, target: File, paths: List<String>, maxBytes: Long, gate: WorkspaceFileGate,
-    ensureActive: () -> Unit = {},
-): List<RetryAttachmentResult> {
-    val requested = paths.distinct()
-    val all = LinkedHashSet(requested)
-    val inbox = File(source, INBOX)
+/** [workspace]/inbox 下全部普通文件的沙箱路径,同一目录里按名字排序;不跟随符号链接。 */
+private fun inboxPaths(workspace: File, ensureActive: () -> Unit): List<String> {
+    val all = mutableListOf<String>()
     fun collect(dir: File, prefix: String) {
         ensureActive()
         if (Files.isSymbolicLink(dir.toPath())) return
@@ -153,7 +167,18 @@ internal fun copyRetryAttachments(
             else if (child.isFile && retryRelative(path) != null) all.add(path)
         }
     }
-    collect(inbox, INBOX_PREFIX)
+    collect(File(workspace, INBOX), INBOX_PREFIX)
+    return all
+}
+
+/** 优先复制请求项，再复制其余历史附件；每个目标文件独立提交，失败仅删除本次创建的文件。 */
+internal fun copyRetryAttachments(
+    source: File, target: File, paths: List<String>, maxBytes: Long, gate: WorkspaceFileGate,
+    ensureActive: () -> Unit = {},
+): List<RetryAttachmentResult> {
+    val requested = paths.distinct()
+    val all = LinkedHashSet(requested)
+    all.addAll(inboxPaths(source, ensureActive))
     var remaining = maxBytes.coerceAtLeast(0)
     val results = mutableMapOf<String, RetryAttachmentResult>()
     for (path in all) {
@@ -225,6 +250,7 @@ private fun copyTree(source: File, target: File, sub: String, maxBytes: Long, tm
     if (!target.isDirectory && !target.mkdirs()) return null
     val dest = File(target, sub)
     if (dest.exists() || Files.isSymbolicLink(dest.toPath())) return BranchCopyResult(copied = 0, skipped = 1)
+    // 新分支的工作区还没有 out/,不先建的话最后改名会失败
     dest.parentFile?.let { mkdirs(it.toPath()) }
     val tmp = File(target, "$tmpPrefix${UUID.randomUUID()}")
     if (!tmp.mkdirs()) return null
@@ -290,82 +316,10 @@ private fun copyTree(source: File, target: File, sub: String, maxBytes: Long, tm
 }
 
 internal fun copyGeneratedAudioTree(source: File, target: File, maxBytes: Long): BranchCopyResult? =
-    copyGeneratedTree(source, target, "out/audio", "audio", maxBytes)
+    copyTree(source, target, "out/audio", maxBytes, ".audio-tmp-")
 
 internal fun copyGeneratedVideoTree(source: File, target: File, maxBytes: Long): BranchCopyResult? =
-    copyGeneratedTree(source, target, "out/video", "video", maxBytes)
-
-private fun copyGeneratedTree(source: File, target: File, outDir: String, tag: String, maxBytes: Long): BranchCopyResult? {
-    val sourceInbox = File(source, outDir)
-    if (!sourceInbox.isDirectory || Files.isSymbolicLink(sourceInbox.toPath())) return null
-    val sourceRoot = sourceInbox.canonicalFile.toPath()
-    if (!target.isDirectory && !target.mkdirs()) return null
-    val dest = File(target, outDir)
-    if (dest.exists() || Files.isSymbolicLink(dest.toPath())) return BranchCopyResult(copied = 0, skipped = 1)
-    // 新分支的工作区还没有 out/,不先建的话最后改名会失败
-    dest.parentFile?.let { mkdirs(it.toPath()) }
-    val tmp = File(target, ".$tag-tmp-${UUID.randomUUID()}")
-    if (!tmp.mkdirs()) return null
-    val tmpRoot = tmp.canonicalFile.toPath()
-    var copied = 0
-    var skipped = 0
-    var bytes = 0L
-    var truncated = false
-
-    fun walk(dir: File, rel: Path) {
-        val children = dir.listFiles() ?: throw IOException("cannot list: $dir")
-        for (child in children.sortedBy { it.name }) {
-            if (truncated) return
-            if (Files.isSymbolicLink(child.toPath())) {
-                skipped++
-                continue
-            }
-            val real = child.canonicalFile.toPath()
-            if (!real.startsWith(sourceRoot)) {
-                skipped++
-                continue
-            }
-            val dst = tmpRoot.resolve(rel.resolve(child.name)).normalize()
-            if (!dst.startsWith(tmpRoot)) {
-                skipped++
-                continue
-            }
-            when {
-                child.isDirectory -> {
-                    mkdirs(dst)
-                    walk(child, rel.resolve(child.name))
-                }
-                child.isFile -> {
-                    val written = copyFile(child, dst, maxBytes - bytes)
-                    if (written == null) {
-                        truncated = true
-                        return
-                    }
-                    bytes += written
-                    copied++
-                }
-                // 管道、套接字等用户附件没有的东西不复制
-                else -> skipped++
-            }
-        }
-    }
-
-    try {
-        walk(sourceInbox, Paths.get(""))
-    } catch (e: Exception) {
-        tmp.deleteRecursively()
-        return null
-    }
-    if (truncated) {
-        tmp.deleteRecursively()
-        return BranchCopyResult(copied = 0, truncated = true)
-    }
-    if (!tmp.renameTo(dest)) {
-        tmp.deleteRecursively()
-        return null
-    }
-    return BranchCopyResult(copied, skipped)
-}
+    copyTree(source, target, "out/video", maxBytes, ".video-tmp-")
 
 /** 复制一个普通文件,最多写 [max] 字节;超了返回 null(临时目录由调用方整个删掉)。 */
 private fun copyFile(source: File, dest: Path, max: Long): Long? {

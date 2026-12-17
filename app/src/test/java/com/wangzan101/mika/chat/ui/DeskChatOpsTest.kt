@@ -3,6 +3,7 @@ package com.wangzan101.mika.chat.ui
 import com.wangzan101.mika.cap.sandbox.ImportResult
 import com.wangzan101.mika.chat.BranchCopyResult
 import com.wangzan101.mika.chat.BranchWorkspace
+import com.wangzan101.mika.chat.ConversationDeleter
 import com.wangzan101.mika.chat.ConversationSettings
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.chat.RetryAttachmentResult
@@ -10,6 +11,8 @@ import com.wangzan101.mika.chat.RetryAttachmentStatus
 import com.wangzan101.mika.chat.SharedDraft
 import com.wangzan101.mika.chat.SharedDraftStore
 import com.wangzan101.mika.core.agent.DeskTurn
+import com.wangzan101.mika.core.agent.FailKind
+import com.wangzan101.mika.core.agent.GateReason
 import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.Turn
@@ -28,6 +31,8 @@ import com.wangzan101.mika.core.frontdesk.FrontDesk
 import com.wangzan101.mika.core.frontdesk.LlmBrain
 import com.wangzan101.mika.core.frontdesk.ReplyContext
 import com.wangzan101.mika.core.frontdesk.ReportPolicy
+import com.wangzan101.mika.core.miniapp.MiniAppMark
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.model.Capabilities
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelReply
@@ -62,6 +67,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -85,16 +91,15 @@ class DeskChatOpsTest {
             calls += "queue:$text"
             return true
         }
-        override fun cancel() { calls += "cancel" }
-        override fun resume() {}
-        override fun takeOver() {}
-        override fun handBack() {}
-        override fun finishedMyself() {}
-        override fun skip() {}
-        override fun answer(text: String) { calls += "answer:$text" }
+        override fun cancelIn(conversationId: String) { calls += "cancel" }
+        override fun resumeIn(conversationId: String) {}
+        override fun takeOverIn(conversationId: String) {}
+        override fun handBackIn(conversationId: String) {}
+        override fun finishedMyselfIn(conversationId: String) {}
+        override fun skipIn(conversationId: String) {}
         override fun answerIn(conversationId: String, text: String) { calls += "answer@$conversationId:$text" }
-        override fun approve(key: Int) {}
-        override fun decline(key: Int) {}
+        override fun approveIn(conversationId: String, key: Int) {}
+        override fun declineIn(conversationId: String, key: Int) {}
     }
 
     private val ready = SystemStatus(34, BuiltinShellStatus.Running, AccessibilityState.On, notificationsAllowed = true)
@@ -107,7 +112,7 @@ class DeskChatOpsTest {
         val answered = mutableListOf<Pair<String, String>>()
         val cancelled = mutableListOf<String>()
 
-        override fun dispatch(words: String, note: String, parentConversation: String): DispatchOutcome {
+        override fun dispatch(words: String, note: String, parentConversation: String, resultOf: String?): DispatchOutcome {
             val id = "child-${states.size + 1}"
             states[id] = MutableStateFlow(TaskState.Running(1, ""))
             dispatched += words
@@ -159,6 +164,8 @@ class DeskChatOpsTest {
         io: CoroutineContext = StandardTestDispatcher(testScheduler),
         mainModels: MainModelCatalog? = null,
         sharedDrafts: SharedDraftStore? = null,
+        autoRead: StateFlow<Boolean> = MutableStateFlow(false),
+        speakText: suspend (String) -> Unit = {},
     ): Harness {
         val port = FakePort()
         val sunk = mutableListOf<Pair<String, DeskReport>>()
@@ -181,7 +188,9 @@ class DeskChatOpsTest {
         )
         val vm = ChatViewModel(backgroundScope, MutableStateFlow(TaskState.Idle), MutableStateFlow(Takeover.Stage.None), actions, store,
             io = io, desk = deps, sandboxReady = MutableStateFlow(true), mainModels = mainModels,
-            sharedDrafts = sharedDrafts, importAttachments = importAttachments, branchWorkspace = branchWorkspace).also { runCurrent() }
+            removeConversation = deleter(store)::delete,
+            sharedDrafts = sharedDrafts, importAttachments = importAttachments, branchWorkspace = branchWorkspace,
+            autoRead = autoRead, speakText = speakText).also { runCurrent() }
         return Harness(vm, store, port, sunk) { entry(it).first }
     }
 
@@ -407,6 +416,91 @@ class DeskChatOpsTest {
         assertEquals("child-2", h.sunk.single().second.event.taskId)
     }
 
+    // 后台任务存了小应用、往小应用里写了一批:页面开着时那一行汇报也带上小应用卡片和「已记进…」(和在子对话里看到的一样)
+    @Test fun reportRowCarriesTheTasksMiniApps() = runTest {
+        val brain = ScriptBrain({ text, ctx -> ctx.callTool(DeskTools.DISPATCH, dispatch(text, "记账")) })
+        val h = harness(brain)
+        h.vm.pageShown(true)
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("午饭 35", ok))
+        runCurrent()
+        val marks = listOf(MiniAppMark("ledger-3f9a", "账本"), MiniAppMark("ledger-3f9a", "账本", 3L))
+        h.store.append("child-1", Turn("午饭 35", "记好了", "succeeded", miniapps = marks))
+        h.port.states.getValue("child-1").value = TaskState.Succeeded("记好了")
+        runCurrent()
+        assertEquals(marks, h.vm.ui.value.exchanges.last().miniapps)
+        assertEquals(marks, h.store.turns("c").last().miniapps)
+    }
+
+    // 每条回答自动朗读:前台说完的那一句读一次,流式片段不读;后台结果写成的那一行、没办成时前台说的那一句也读
+    @Test fun autoReadReadsEachFinishedDeskAnswerOnce() = runTest {
+        val more = CompletableDeferred<Unit>()
+        val brain = ScriptBrain(
+            { text, ctx ->
+                ctx.callTool(DeskTools.DISPATCH, dispatch(text, "订日料"))
+                ctx.say("好,")
+                more.await()
+                ctx.say("我让后面去订。")
+            },
+            { _, ctx -> ctx.say("没订上。") },
+        )
+        val spoken = mutableListOf<String>()
+        val h = harness(brain, autoRead = MutableStateFlow(true), speakText = { spoken += it })
+        h.vm.pageShown(true)
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("帮我订明天的日料", ok))
+        runCurrent()
+        assertEquals("好,", h.vm.ui.value.exchanges.single().deskReply)
+        assertEquals(emptyList<String>(), spoken)
+        more.complete(Unit)
+        runCurrent()
+        assertTrue(h.vm.ui.value.exchanges.single().status is ExchangeStatus.Done)
+        assertEquals(listOf("好,我让后面去订。"), spoken)
+        h.port.states.getValue("child-1").value = TaskState.Succeeded("明早 8 点")
+        runCurrent()
+        assertEquals(listOf("好,我让后面去订。", "明早 8 点"), spoken)
+        // 同一行再交给朗读(任务路径每次状态更新都会对同一行再调一次):按同一个去重键不再读
+        h.vm.live.maybeAutoRead(h.vm.ui.value.exchanges.last())
+        runCurrent()
+        assertEquals(listOf("好,我让后面去订。", "明早 8 点"), spoken)
+        assertTrue(h.vm.send("再帮我订后天的", ok))
+        runCurrent()
+        h.port.states.getValue("child-2").value = TaskState.Failed("没有空位", FailKind.GaveUp)
+        runCurrent()
+        assertEquals(listOf("好,我让后面去订。", "明早 8 点", "好,我让后面去订。", "没订上。"), spoken)
+    }
+
+    @Test fun autoReadOffReadsNoDeskAnswer() = runTest {
+        val spoken = mutableListOf<String>()
+        val h = harness(ScriptBrain({ _, ctx -> ctx.say("好的。") }), speakText = { spoken += it })
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("你好", ok))
+        runCurrent()
+        assertTrue(h.vm.ui.value.exchanges.single().status is ExchangeStatus.Done)
+        assertTrue(spoken.isEmpty())
+    }
+
+    // 停下的回答不读:和任务路径一样,停止的任务是 Cancelled,不自动朗读
+    @Test fun autoReadSkipsAStoppedDeskAnswer() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val spoken = mutableListOf<String>()
+        val h = harness(ScriptBrain({ _, ctx -> ctx.say("partial"); gate.await() }),
+            autoRead = MutableStateFlow(true), speakText = { spoken += it })
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("work", ok))
+        runCurrent()
+        h.vm.stopAll()
+        runCurrent()
+        val stopped = h.vm.ui.value.exchanges.single()
+        assertEquals("partial", stopped.deskReply)
+        assertTrue(stopped.status is ExchangeStatus.Done)
+        assertTrue(spoken.isEmpty())
+    }
+
     @Test fun noModelShowsBlockedWithGuide() = runTest {
         val h = harness(brain = null)
         h.vm.openConversation("c")
@@ -418,6 +512,27 @@ class DeskChatOpsTest {
         assertTrue(h.vm.ui.value.exchanges.isEmpty())
         assertEquals("帮我订明天的日料", h.vm.ui.value.input)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun resendingAnEditedMessageWithoutADeskModelKeepsTheOriginalHistory() = runTest {
+        val store = ConversationStore(tmp.newFolder())
+        val original = Turn("原问题", "原回答", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "1", atMs = 1L)
+        val later = Turn("后续问题", "后续回答", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "2", atMs = 2L)
+        store.append("c", original)
+        store.append("c", later)
+        val h = harness(brain = null, store = store)
+        h.vm.openConversation("c")
+        runCurrent()
+
+        assertTrue(h.vm.startEditMessage(0))
+        h.vm.input("改好的话")
+        assertFalse(h.vm.saveEditAndResend(ok))
+
+        assertEquals(listOf(original, later), store.turns("c"))
+        assertEquals(listOf(original.userText, later.userText), h.vm.ui.value.exchanges.map { it.goal })
+        assertEquals(listOf<Problem>(Problem.NoModel), h.vm.ui.value.blocked)
+        assertEquals(0, h.vm.ui.value.editing?.turnIndex)
+        assertEquals("改好的话", h.vm.ui.value.input)
     }
 
     @Test fun pendingCallQuestionTakesTheMessageBeforeTheDeskEvenWithAttachments() = runTest {
@@ -460,8 +575,10 @@ class DeskChatOpsTest {
             executor = { id, words -> made += "executor:$id"; DeskToolExecutor(port, DeskLedger(), words, { 0L }, id) },
             brain = { _, _ -> brain },
         )
-        val store = ConversationStore(tmp.newFolder())
-        store.setDeskParent("child-1", "c")
+        // 子会话只在所属聊天已经不在时才会单独打开(否则打开的是所属聊天):这里所属聊天从没存下来,重启后子会话自己露出来
+        val dir = tmp.newFolder()
+        ConversationStore(dir).setDeskParent("child-1", "c")
+        val store = ConversationStore(dir)
         val running = MutableStateFlow<TaskState>(TaskState.Running(1, "working"))
         val vm = ChatViewModel(backgroundScope, MutableStateFlow(TaskState.Idle), MutableStateFlow(Takeover.Stage.None), actions, store,
             io = StandardTestDispatcher(testScheduler), desk = deps, sandboxReady = MutableStateFlow(true),
@@ -555,6 +672,55 @@ class DeskChatOpsTest {
         // 没开老路径的任务,也没交给前台模型去回
         assertTrue(calls.isEmpty())
         assertEquals(listOf("帮我订明天的日料"), brain.replies)
+    }
+
+    // 附件派给后台后,前台能答完下一句。两种分支都会复制第一轮的任务编号,要等它办完。
+    @Test fun completedReplyCannotBranchWhileAnEarlierAttachmentTaskIsPending() = runTest {
+        val file = "/workspace/inbox/合同.pdf"
+        val workspace = object : BranchWorkspace {
+            override suspend fun copyInbox(sourceId: String, targetId: String, maxBytes: Long) = BranchCopyResult(1)
+            override suspend fun copyInboxForRetry(sourceId: String, targetId: String, paths: List<String>, maxBytes: Long) =
+                paths.map { RetryAttachmentResult(it, RetryAttachmentStatus.COPIED, 12L) }
+        }
+        val h = harness(ScriptBrain({ _, ctx -> ctx.say("四") }), branchWorkspace = workspace,
+            importAttachments = { _, _ -> ImportResult(listOf(file to 12L), emptyList()) })
+        val vm = h.vm
+        vm.pageShown(true)
+        vm.openConversation("a")
+        vm.attach(listOf("content://x/合同.pdf"))
+        runCurrent()
+        assertTrue(vm.send("审合同", ok))
+        runCurrent()
+        val task = h.port.states.getValue("child-1")
+        task.value = TaskState.Held(GateReason.queued("排队中"))
+        assertTrue(vm.send("二加二", ok))
+        runCurrent()
+        assertEquals("四", vm.ui.value.exchanges[1].deskReply)
+        assertEquals(listOf("child-1"), h.store.turns("a").first().deskTasks)
+
+        suspend fun checkBlocked(phase: DeskTaskPhase) {
+            assertEquals(phase, vm.ui.value.deskTasks.single().state)
+            assertNull(vm.retryTurn("u1"))
+            assertNull(vm.branchTurn("r1"))
+            assertNull(vm.branchBefore(1))
+            assertNull(vm.branchFrom(1))
+            assertEquals("a", vm.ui.value.conversationId)
+        }
+        checkBlocked(DeskTaskPhase.Queued)
+        task.value = TaskState.Running(1, "读合同")
+        runCurrent()
+        checkBlocked(DeskTaskPhase.Running)
+
+        task.value = TaskState.Succeeded("已审完")
+        runCurrent()
+        assertEquals(1, vm.retryTurn("u1"))
+        assertEquals(1, vm.branchTurn("r1"))
+        val branch = vm.branchFrom(1)!!
+        assertEquals(h.store.turns("a").take(2), h.store.turns(branch))
+        vm.openConversation("a")
+        runCurrent()
+        assertEquals("审合同", vm.branchBefore(0)!!.prefill)
+        assertEquals(file, vm.ui.value.attachments.single().workspacePath)
     }
 
     // 两个 150 MiB 的附件各自不超过单个文件的上限,合计超过分支复制默认的总量:复制进子会话时两个都要收下,任务照样派出
@@ -845,6 +1011,179 @@ class DeskChatOpsTest {
         assertEquals(choice, store.settings(id).main)
     }
 
+    // 编辑后重发和输入框发送走同一条分发:原话带着工作区里的附件时照样派成带文件的后台任务(文件复制进子会话),不交给前台模型
+    @Test fun resendingAnEditedMessageWithAttachmentsDispatchesTheFilesLikeANormalSend() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("好。") })
+        val inbox = "/workspace/inbox/合同.pdf"
+        val copies = mutableListOf<Triple<String, String, List<String>>>()
+        val workspace = object : BranchWorkspace {
+            override suspend fun copyInbox(sourceId: String, targetId: String, maxBytes: Long): BranchCopyResult? = null
+            override suspend fun copyInboxForRetry(sourceId: String, targetId: String, paths: List<String>, maxBytes: Long): List<RetryAttachmentResult> {
+                copies += Triple(sourceId, targetId, paths)
+                return paths.map { RetryAttachmentResult(it, RetryAttachmentStatus.COPIED, 12L) }
+            }
+            override suspend fun checkInboxAttachments(targetId: String, paths: List<String>): List<RetryAttachmentResult> =
+                paths.map { RetryAttachmentResult(it, RetryAttachmentStatus.COPIED, 12L) }
+        }
+        val store = ConversationStore(tmp.newFolder())
+        val original = ChatReduce.withAttachments("看看合同", listOf(inbox to 12L))
+        store.append("c", Turn(original, "", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "1", atMs = 1L))
+        val h = harness(brain, store = store, branchWorkspace = workspace)
+        h.vm.openConversation("c")
+        runCurrent()
+        h.vm.input("草稿里别的话")
+
+        assertTrue(h.vm.startEditMessage(0))
+        assertEquals("看看合同", h.vm.ui.value.input)
+        h.vm.input("把这份合同的付款条款找出来")
+        assertTrue(h.vm.saveEditAndResend(ok))
+        runCurrent()
+
+        // 文件复制进新任务的子会话,交给后台的是改过的话加上文件行;前台模型没回这句
+        assertEquals(listOf(Triple("c", "child-1", listOf(inbox))), copies)
+        val words = h.port.dispatched.single()
+        assertTrue(words, words.startsWith("把这份合同的付款条款找出来") && inbox in words)
+        assertTrue(brain.replies.isEmpty())
+        // 气泡还带着附件,改前的版本留着,重发后不再标「编辑过还没重发」;输入框回到编辑前的草稿
+        val row = h.vm.ui.value.exchanges.single()
+        assertTrue(inbox in row.goal)
+        assertEquals(listOf("child-1"), row.deskTasks)
+        assertEquals(listOf(original), row.editHistory)
+        assertFalse(row.edited)
+        assertEquals("草稿里别的话", h.vm.ui.value.input)
+        val saved = h.store.turns("c").single()
+        assertTrue(inbox in saved.userText)
+        assertEquals(listOf(original), saved.editHistory)
+        assertFalse(saved.edited)
+    }
+
+    // 改的字和输入框发送一样去掉小应用页面值的标记;只保存时标「编辑过」,气泡下点「重发」后标记清掉、改前版本留着
+    @Test fun editedWordsDropPageValueMarksAndResendClearsTheEditedMark() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("好。") })
+        val store = ConversationStore(tmp.newFolder())
+        store.append("c", Turn("查天气", "晴。", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "1", atMs = 1L))
+        val h = harness(brain, store = store)
+        h.vm.openConversation("c")
+        runCurrent()
+
+        assertTrue(h.vm.startEditMessage(0))
+        h.vm.input("查${PageValues.OPEN}北京${PageValues.CLOSE}的天气")
+        assertTrue(h.vm.saveEditOnly())
+        val saved = h.vm.ui.value.exchanges.single()
+        assertEquals("查北京的天气", saved.goal)
+        assertTrue(saved.edited)
+        assertEquals("查北京的天气", h.store.turns("c").single().userText)
+
+        assertTrue(h.vm.resendEditedTurn(0, ok))
+        runCurrent()
+        assertEquals(listOf("查北京的天气"), brain.replies)
+        val row = h.vm.ui.value.exchanges.single()
+        assertFalse(row.edited)
+        assertEquals(listOf("查天气"), row.editHistory)
+        assertFalse(h.store.turns("c").single().edited)
+    }
+
+    // 编辑后重发:原话带的附件已经不在工作区 → 不派任务,这一轮和之后的轮次都还在,前台模型也没回,停在编辑状态、点名文件
+    @Test fun resendingAnEditedMessageWhoseAttachmentIsGoneKeepsTheLaterTurns() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("好。") })
+        val inbox = "/workspace/inbox/合同.pdf"
+        val original = ChatReduce.withAttachments("看看合同", listOf(inbox to 12L))
+        val workspace = object : BranchWorkspace {
+            override suspend fun copyInbox(sourceId: String, targetId: String, maxBytes: Long): BranchCopyResult? = null
+            override suspend fun copyInboxForRetry(sourceId: String, targetId: String, paths: List<String>, maxBytes: Long): List<RetryAttachmentResult> =
+                paths.map { RetryAttachmentResult(it, RetryAttachmentStatus.COPIED, 12L) }
+            override suspend fun checkInboxAttachments(targetId: String, paths: List<String>) =
+                paths.map { RetryAttachmentResult(it, RetryAttachmentStatus.MISSING) }
+        }
+        val store = ConversationStore(tmp.newFolder())
+        store.append("c", Turn(original, "", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "1", atMs = 1L))
+        store.append("c", Turn("后来的一句", "好。", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "2", atMs = 2L))
+        val h = harness(brain, store = store, branchWorkspace = workspace)
+        h.vm.openConversation("c")
+        runCurrent()
+
+        assertTrue(h.vm.startEditMessage(0))
+        h.vm.input("把付款条款找出来")
+        assertTrue(h.vm.saveEditAndResend(ok))
+        runCurrent()
+
+        // 存档和界面都还是原来的两轮;没有派出子任务,前台模型也没回
+        assertEquals(listOf(original, "后来的一句"), h.store.turns("c").map { it.userText })
+        assertEquals(listOf(original, "后来的一句"), h.vm.ui.value.exchanges.map { it.goal })
+        assertTrue(h.port.dispatched.isEmpty())
+        assertTrue(brain.replies.isEmpty())
+        // 还停在编辑状态,输入框上方点名没能添加的文件
+        assertEquals(0, h.vm.ui.value.editing?.turnIndex)
+        assertEquals("把付款条款找出来", h.vm.ui.value.input)
+        assertEquals(listOf("合同.pdf"), h.vm.ui.value.rejectedAttachments.map { it.name })
+    }
+
+    // 只保存后从气泡下点「重发」是同一个入口:附件不在了同样不发,改过的字和后面的轮次都留着
+    @Test fun resendingFromTheBubbleWhoseAttachmentIsGoneKeepsTheSavedEdit() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("好。") })
+        val inbox = "/workspace/inbox/合同.pdf"
+        val workspace = object : BranchWorkspace {
+            override suspend fun copyInbox(sourceId: String, targetId: String, maxBytes: Long): BranchCopyResult? = null
+            override suspend fun checkInboxAttachments(targetId: String, paths: List<String>) =
+                paths.map { RetryAttachmentResult(it, RetryAttachmentStatus.MISSING) }
+        }
+        val store = ConversationStore(tmp.newFolder())
+        store.append("c", Turn(ChatReduce.withAttachments("看看合同", listOf(inbox to 12L)), "", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "1", atMs = 1L))
+        store.append("c", Turn("后来的一句", "好。", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "2", atMs = 2L))
+        val h = harness(brain, store = store, branchWorkspace = workspace)
+        h.vm.openConversation("c")
+        runCurrent()
+
+        assertTrue(h.vm.startEditMessage(0))
+        h.vm.input("把付款条款找出来")
+        assertTrue(h.vm.saveEditOnly())
+        assertTrue(h.vm.resendEditedTurn(0, ok))
+        runCurrent()
+
+        val edited = ChatReduce.withAttachments("把付款条款找出来", listOf(inbox to 12L))
+        assertEquals(listOf(edited, "后来的一句"), h.store.turns("c").map { it.userText })
+        assertEquals(listOf(edited, "后来的一句"), h.vm.ui.value.exchanges.map { it.goal })
+        assertTrue(h.port.dispatched.isEmpty())
+        assertTrue(brain.replies.isEmpty())
+        assertEquals(listOf("合同.pdf"), h.vm.ui.value.rejectedAttachments.map { it.name })
+    }
+
+    // 编辑前输入框里已经有一个附件:带附件的一轮重发成功后,编辑前的字和附件原样放回
+    @Test fun resendingAnEditedMessageKeepsTheAttachmentTypedBeforeTheEdit() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("好。") })
+        val inbox = "/workspace/inbox/合同.pdf"
+        val typed = "/workspace/inbox/草稿.txt"
+        val workspace = object : BranchWorkspace {
+            override suspend fun copyInbox(sourceId: String, targetId: String, maxBytes: Long): BranchCopyResult? = null
+            override suspend fun copyInboxForRetry(sourceId: String, targetId: String, paths: List<String>, maxBytes: Long): List<RetryAttachmentResult> =
+                paths.map { RetryAttachmentResult(it, RetryAttachmentStatus.COPIED, 12L) }
+            override suspend fun checkInboxAttachments(targetId: String, paths: List<String>) =
+                paths.map { RetryAttachmentResult(it, RetryAttachmentStatus.COPIED, 12L) }
+        }
+        val store = ConversationStore(tmp.newFolder())
+        store.append("c", Turn(ChatReduce.withAttachments("看看合同", listOf(inbox to 12L)), "", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "1", atMs = 1L))
+        val h = harness(brain, store = store, branchWorkspace = workspace,
+            importAttachments = { _, _ -> ImportResult(listOf(typed to 3L), emptyList()) })
+        h.vm.openConversation("c")
+        runCurrent()
+        h.vm.attach(listOf("content://x/草稿.txt"))
+        runCurrent()
+        val typedAttachments = h.vm.ui.value.attachments
+        assertEquals(1, typedAttachments.size)
+        h.vm.input("草稿里别的话")
+
+        assertTrue(h.vm.startEditMessage(0))
+        assertTrue(h.vm.ui.value.attachments.isEmpty())
+        h.vm.input("把这份合同的付款条款找出来")
+        assertTrue(h.vm.saveEditAndResend(ok))
+        runCurrent()
+
+        assertEquals(1, h.port.dispatched.size)
+        assertEquals("草稿里别的话", h.vm.ui.value.input)
+        assertEquals(typedAttachments, h.vm.ui.value.attachments)
+        assertNull(h.vm.ui.value.editing)
+    }
+
     // 前台摘了一段(去掉了「不要」):交给后台的还是用户打的整句,不是那段
     @Test fun aFragmentReachesTheBackendAsTheWholeMessage() = runTest {
         val brain = ScriptBrain({ _, ctx ->
@@ -913,6 +1252,52 @@ class DeskChatOpsTest {
         assertEquals(listOf("child-1"), h.port.cancelled)
     }
 
+    @Test fun deletingConversationDiscardsStreamingAndQueuedReplies() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val brain = ScriptBrain({ _, ctx -> ctx.say("partial"); gate.await(); ctx.say(" done") })
+        val h = harness(brain)
+        h.store.append("c", Turn("prior", "ok", DeskTurn.STATUS))
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("first", ok))
+        runCurrent()
+        assertEquals("partial", h.vm.ui.value.exchanges.last().deskReply)
+        assertTrue(h.vm.send("queued", ok))
+        assertEquals(listOf("first"), brain.replies)
+
+        h.vm.deleteConversation("c")
+        runCurrent()
+        assertTrue(h.store.turns("c").isEmpty())
+        gate.complete(Unit)
+        runCurrent()
+
+        assertTrue(h.store.turns("c").isEmpty())
+        assertTrue(h.store.list().none { it.id == "c" })
+    }
+
+    @Test fun lateReplyDoesNotMixWithNewHistoryAndSwitchingAwayStillSaves() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(ScriptBrain({ _, ctx -> gate.await(); ctx.say("done") }))
+        h.store.append("c", Turn("prior", "ok", DeskTurn.STATUS))
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("old", ok))
+        runCurrent()
+        h.vm.deleteConversation("c")
+        runCurrent()
+
+        // 定时任务在原编号下重新留下结果,用户接着说了一句就切走。
+        h.store.append("c", Turn("scheduled", "ok", "succeeded"), runEpoch = h.store.epoch("c"))
+        runCurrent()
+        h.vm.openConversation("c")
+        assertTrue(h.vm.send("new", ok))
+        h.vm.openConversation("other")
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("scheduled", "new"), h.store.turns("c").map { it.userText })
+    }
+
     @Test fun stoppingQueuedRepliesKeepsSentMessagesInOrder() = runTest {
         val gate = CompletableDeferred<Unit>()
         val brain = ScriptBrain({ _, ctx -> ctx.say("partial"); gate.await() })
@@ -975,13 +1360,79 @@ class DeskChatOpsTest {
         assertEquals(h.vm.ui.value.exchanges.single().runId, saved.runId)
     }
 
-    // 用户只看得到 Mika:通知、小画面、旧链接要打开 Mika 办事用的子对话时,打开的是它所属的那条聊天
+    // 父对话首轮尚未落盘时，任务入口也应回到发起任务的对话。
     @Test fun openingAChildConversationOpensItsParent() = runTest {
         val h = harness(ScriptBrain({ _, _ -> }))
         h.store.setDeskParent("child-9", "c")
         h.vm.openConversation("child-9")
         runCurrent()
         assertEquals("c", h.vm.ui.value.conversationId)
+    }
+
+    private fun completedDeskTask(store: ConversationStore) {
+        store.setDeskParent("child", "parent")
+        store.append("parent", Turn("查一下车次", "我让后台去查了", DeskTurn.STATUS, deskTasks = listOf("child")))
+        store.append("child", Turn("查询明早车次", "最早一班七点发车", "succeeded"))
+    }
+
+    private fun deleter(store: ConversationStore) = ConversationDeleter(
+        store, MutableStateFlow(emptyList()), cancelTasks = {}, schedulesOf = { emptyList() },
+        deleteWorkspace = {}, io = EmptyCoroutineContext,
+    )
+
+    private suspend fun deleteParent(store: ConversationStore) {
+        val deleter = deleter(store)
+        assertEquals(1, deleter.impact("parent").keptChildren)
+        deleter.delete("parent")
+        assertEquals("parent", store.deskParent("child"))
+    }
+
+    @Test fun retainedChildOpensItsSavedHistoryFromTheDrawer() = runTest {
+        val h = harness(null)
+        completedDeskTask(h.store)
+        deleteParent(h.store)
+        val row = h.store.list().single()
+        assertEquals("child", row.id)
+        assertEquals("最早一班七点发车", h.store.turns(row.id).single().outcome)
+
+        h.vm.openConversation(row.id)
+
+        assertEquals("child", h.vm.ui.value.conversationId)
+        val exchange = h.vm.ui.value.exchanges.single()
+        assertEquals("查询明早车次", exchange.goal)
+        assertEquals("最早一班七点发车", (exchange.status as ExchangeStatus.Done).answer)
+    }
+
+    @Test fun retainedChildBodyHitOpensAtItsMessageAfterRestart() = runTest {
+        val dir = tmp.newFolder()
+        val store = ConversationStore(dir)
+        completedDeskTask(store)
+        deleteParent(store)
+        val h = harness(null, store = ConversationStore(dir))
+        val hit = h.store.search.search("七点发车", h.store.list(includeArchived = true)).hits.single()
+        assertEquals("child", hit.id)
+        assertFalse(hit.inTitle)
+        assertEquals(ChatTarget.Status(0), hit.target)
+
+        h.vm.openConversationAt(hit.id, requireNotNull(hit.target))
+
+        assertEquals("child", h.vm.ui.value.conversationId)
+        assertEquals("child", h.vm.jump.value?.conversationId)
+        assertEquals(hit.target, h.vm.jump.value?.target)
+        val exchange = h.vm.ui.value.exchanges.single()
+        assertEquals("最早一班七点发车", (exchange.status as ExchangeStatus.Done).answer)
+    }
+
+    @Test fun completedChildStillNavigatesToItsSavedParentAfterRestart() = runTest {
+        val dir = tmp.newFolder()
+        completedDeskTask(ConversationStore(dir))
+        val h = harness(null, store = ConversationStore(dir))
+        assertEquals(listOf("parent"), h.store.list().map { it.id })
+
+        h.vm.openConversation("child")
+
+        assertEquals("parent", h.vm.ui.value.conversationId)
+        assertEquals("查一下车次", h.vm.ui.value.exchanges.single().goal)
     }
 
     @Test fun deskReplyAndNoticeMeterTokensAndContextIntoConversation() = runTest {

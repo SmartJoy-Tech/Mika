@@ -1,6 +1,7 @@
 package com.wangzan101.mika.voice.model.adapters
 
 import android.content.Context
+import com.wangzan101.mika.calls.OpenAiCallProtocol
 import com.wangzan101.mika.core.model.GeminiTtsModel
 import com.wangzan101.mika.core.model.OpenAiSpeechModel
 import com.wangzan101.mika.core.model.StreamingTtsModel
@@ -17,6 +18,7 @@ import com.wangzan101.mika.voice.model.TtsProtocol
 import com.wangzan101.mika.voice.model.VoiceCapability
 import com.wangzan101.mika.voice.model.VoiceModelError
 import com.wangzan101.mika.voice.model.VoiceVoices
+import com.wangzan101.mika.voice.vendors.OpenAiRealtimeSpeechModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -125,6 +127,31 @@ internal fun withDefaultVoice(delegate: TtsModel, voice: String): TtsModel {
             override val capabilities: TtsCapabilities get() = delegate.capabilities
             override suspend fun synthesize(request: TtsRequest): TtsResponse = delegate.synthesize(request.filled())
         }
+    }
+}
+
+/** OpenAI Realtime 朗读;地址按通话同一规则拼(没带 model 参数时补上本模型 id)。 */
+class OpenAiRealtimeSpeechTtsAdapter(
+    private val http: OkHttpClient = ttsHttp,
+) : TtsAdapter {
+    override val protocol = TtsProtocol.OpenAiRealtimeSpeech
+
+    override fun create(context: Context, model: ResolvedVoiceModel, capabilities: TtsCapabilities): TtsModel {
+        val binding = model.ttsBinding(protocol)
+        val key = model.account.credentials.apiKey
+        if (key.isBlank()) throw VoiceModelError.MissingCredentials()
+        val delegate = categorizedCreation {
+            OpenAiRealtimeSpeechModel(
+                name = model.model.id,
+                capabilities = capabilities.copy(voices = null, formats = setOf("wav")),
+                url = OpenAiCallProtocol.url(binding.endpoint, model.model.id).toString(),
+                headers = (model.account as? ResolvedAccount.ExistingProvider)?.headers.orEmpty() +
+                    ("Authorization" to "Bearer $key"),
+                defaultVoice = binding.voice.ifBlank { OpenAiCallProtocol.VOICE },
+                http = http,
+            )
+        }
+        return categorized(delegate)
     }
 }
 

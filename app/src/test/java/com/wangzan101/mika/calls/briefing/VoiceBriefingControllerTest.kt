@@ -1,5 +1,6 @@
 package com.wangzan101.mika.calls.briefing
 
+import com.wangzan101.mika.calls.CallText
 import com.wangzan101.mika.calls.CallTaskBrief
 import com.wangzan101.mika.calls.VolcRealtimeConfig
 import com.wangzan101.mika.calls.VolcRealtimeCredentials
@@ -37,17 +38,17 @@ class VoiceBriefingControllerTest {
         var stopped = false
         var closed = false
         var interrupts = 0
-        var onFailure: ((String) -> Unit)? = null
+        var onFailure: ((CallText) -> Unit)? = null
         override suspend fun start(
             scope: CoroutineScope,
             mayUseAudio: () -> Boolean,
             send: (ByteArray) -> Boolean,
-            onFailure: (String) -> Unit,
+            onFailure: (CallText) -> Unit,
         ) {
             this.onFailure = onFailure
             check(mayUseAudio())
         }
-        fun loseFocus() { onFailure?.invoke("音频焦点已失去，未拨号") }
+        fun loseFocus() { onFailure?.invoke(CallText.legacy("音频焦点已失去，未拨号")) }
         override fun enqueue(pcm: ByteArray) = Unit
         override fun interrupt(): Long { interrupts++; return 0L }
         override fun stopImmediately() { stopped = true }
@@ -180,7 +181,7 @@ class VoiceBriefingControllerTest {
         assertEquals("我说完了，你去打", controller.state.value.ownerPartial)
         assertEquals("", controller.state.value.ownerTranscript)
         assertEquals(0, dials)
-        assertEquals("这句话未完整识别，未拨号；请重新完整交代", controller.state.value.message)
+        assertEquals("这句话未完整识别，未拨号；请重新完整交代", controller.state.value.message?.model)
         assertTrue(audio.closed)
         assertTrue(connection.closed)
     }
@@ -199,7 +200,7 @@ class VoiceBriefingControllerTest {
         runCurrent()
         assertEquals(0, dials)
         assertEquals(VoiceBriefingActivity.CLOSING, controller.state.value.activity)
-        assertEquals("这句话未完整识别，未拨号；请重新完整交代", controller.state.value.message)
+        assertEquals("这句话未完整识别，未拨号；请重新完整交代", controller.state.value.message?.model)
         assertEquals("问价格", controller.state.value.ownerTranscript)
         assertEquals("预算不能超过一百", controller.state.value.ownerPartial)
         connection.allowClose.complete(Unit)
@@ -247,7 +248,7 @@ class VoiceBriefingControllerTest {
         assertTrue(connection.closed)
         assertEquals(VoiceBriefingActivity.IDLE, controller.state.value.activity)
         assertEquals("问价格，不要预约", controller.state.value.ownerTranscript)
-        assertEquals("本句未能完整识别，未拨号；请重新交代", controller.state.value.message)
+        assertEquals("本句未能完整识别，未拨号；请重新交代", controller.state.value.message?.model)
     }
 
     @Test fun `recognition failure is visible while provider is still closing`() = runTest {
@@ -262,7 +263,7 @@ class VoiceBriefingControllerTest {
         assertTrue(connection.closeStarted)
         assertFalse(connection.closed)
         assertEquals(VoiceBriefingActivity.CLOSING, controller.state.value.activity)
-        assertEquals("本句未能完整识别，未拨号；请重新交代", controller.state.value.message)
+        assertEquals("本句未能完整识别，未拨号；请重新交代", controller.state.value.message?.model)
         assertEquals("问价格，不要预约", controller.state.value.ownerTranscript)
         connection.allowClose.complete(Unit)
         runCurrent()
@@ -289,7 +290,7 @@ class VoiceBriefingControllerTest {
             assertTrue(connection.closed)
             assertEquals(VoiceBriefingActivity.IDLE, controller.state.value.activity)
             assertEquals("问价格，不要预约", controller.state.value.ownerTranscript)
-            assertTrue(controller.state.value.message.orEmpty().isNotBlank())
+            assertTrue(controller.state.value.message?.model.orEmpty().isNotBlank())
         }
     }
 
@@ -414,7 +415,7 @@ class VoiceBriefingControllerTest {
         assertTrue(connection.closed)
         assertEquals(0, dials)
         assertEquals(VoiceBriefingActivity.IDLE, controller.state.value.activity)
-        assertEquals("音频焦点已失去，未拨号", controller.state.value.message)
+        assertEquals("音频焦点已失去，未拨号", controller.state.value.message?.model)
     }
 
     @Test fun `focus loss closes idle provider without another event or watcher tick`() = runTest {
@@ -447,6 +448,6 @@ class VoiceBriefingControllerTest {
         runCurrent()
         assertEquals(0, dials)
         assertEquals(VoiceBriefingActivity.IDLE, controller.state.value.activity)
-        assertEquals("音频焦点已失去，未拨号", controller.state.value.message)
+        assertEquals("音频焦点已失去，未拨号", controller.state.value.message?.model)
     }
 }

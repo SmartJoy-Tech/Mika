@@ -1,9 +1,9 @@
 package com.wangzan101.mika.plugin.ui
 
 import androidx.activity.compose.BackHandler
+import com.wangzan101.mika.ui.components.MikaDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,7 +29,6 @@ import com.wangzan101.mika.plugin.PluginManifest
 import com.wangzan101.mika.plugin.PluginRecord
 import com.wangzan101.mika.plugin.PluginRegistry
 import com.wangzan101.mika.plugin.disclosure
-import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
@@ -37,6 +36,7 @@ import com.wangzan101.mika.ui.components.MikaSwitch
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.theme.MikaIcons
+import com.wangzan101.mika.ui.components.RowValue
 import com.wangzan101.mika.ui.theme.MikaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,7 +45,13 @@ import java.io.File
 
 /** 设置 › 插件:安装 zip、启停、卸载,只看详情(技能/权限),不提供工具和页面入口。 */
 @Composable
-fun PluginsScreen(registry: PluginRegistry, onBack: () -> Unit) {
+fun PluginsScreen(
+    registry: PluginRegistry,
+    onBack: () -> Unit,
+    /** 环境变量只给插件脚本和提示词钩子用,入口放在这页;为空时不显示这一行。 */
+    envVarCount: Int? = null,
+    onOpenEnvVars: () -> Unit = {},
+) {
     val plugins by registry.plugins.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -83,18 +89,23 @@ fun PluginsScreen(registry: PluginRegistry, onBack: () -> Unit) {
         )
     } else {
         PageScaffold(stringResource(R.string.plugins_title), onBack) {
-            GroupCard {
+            // 风险只留一句;带脚本工具或会改写提示词的插件装好时另会弹出它能做什么
+            GroupCard(note = stringResource(R.string.plugins_trust)) {
                 ListRow(
                     MikaIcons.Plus,
                     if (installing) stringResource(R.string.plugins_installing) else stringResource(R.string.plugins_install),
+                    if (installing) null else stringResource(R.string.plugins_install_sub),
                     first = true,
                     onClick = if (installing) null else ({ launcher.launch(arrayOf("application/zip")) }),
                 ) { if (!installing) RowChevron() }
+                envVarCount?.let { n ->
+                    ListRow(MikaIcons.Code, stringResource(R.string.env_vars_title), stringResource(R.string.env_vars_sub), onClick = onOpenEnvVars) {
+                        RowValue(n.toString()); RowChevron()
+                    }
+                }
             }
-            if (plugins.isEmpty()) {
-                FooterNote(stringResource(R.string.plugins_empty) + "\n\n" + stringResource(R.string.plugins_empty_sub))
-            } else {
-                GroupLabel(stringResource(R.string.plugins_title))
+            if (plugins.isNotEmpty()) {
+                GroupLabel(stringResource(R.string.plugins_installed))
                 GroupCard {
                     plugins.forEachIndexed { i, record ->
                         ListRow(
@@ -115,7 +126,7 @@ fun PluginsScreen(registry: PluginRegistry, onBack: () -> Unit) {
     }
 
     failure?.let { e ->
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { failure = null },
             title = { Text(stringResource(R.string.plugins_title)) },
             text = { Text(installErrorText(e)) },
@@ -126,7 +137,7 @@ fun PluginsScreen(registry: PluginRegistry, onBack: () -> Unit) {
     pendingDisclosure?.let { d ->
         val promptLine = stringResource(R.string.plugins_disclosure_prompt)
         val readsLine = stringResource(R.string.plugins_disclosure_reads)
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { pendingDisclosure = null },
             title = { Text(stringResource(R.string.plugins_disclosure_title)) },
             text = {
@@ -200,7 +211,7 @@ private fun PluginDetail(record: PluginRecord, registry: PluginRegistry, onBack:
         }
     }
     if (confirmUninstall) {
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { confirmUninstall = false },
             title = { Text(stringResource(R.string.plugins_uninstall)) },
             text = { Text(stringResource(R.string.plugins_uninstall_body)) },
@@ -221,7 +232,7 @@ private fun PluginDetail(record: PluginRecord, registry: PluginRegistry, onBack:
             val f = registry.pluginDir(record.id)?.let { File(it, "persona.conf") }
             if (f?.isFile == true) f.readText() else DEFAULT_PERSONA_CONF
         }
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { viewingRules = false },
             title = { Text(stringResource(R.string.plugins_rules)) },
             text = { Text(content) },
@@ -234,7 +245,7 @@ private fun PluginDetail(record: PluginRecord, registry: PluginRegistry, onBack:
 private fun installErrorText(e: Throwable): String {
     val code = (e as? PluginInstallException)?.code
     return when (code) {
-        PluginManifest.ERR_PERMISSIONS, PluginManifest.ERR_ONLY_SKILLS -> stringResource(R.string.plugins_unsupported_in_version)
+        PluginManifest.ERR_ONLY_SKILLS -> stringResource(R.string.plugins_unsupported_in_version)
         PluginManifest.ERR_MIN_APP_TOO_HIGH -> stringResource(R.string.plugins_error_too_new)
         PluginErrors.UNSAFE_PATH -> stringResource(R.string.plugins_error_unsafe)
         PluginErrors.TOO_LARGE -> stringResource(R.string.plugins_error_too_large)

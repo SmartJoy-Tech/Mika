@@ -15,14 +15,13 @@ import com.wangzan101.mika.settings.ui.WebSearchCopy
 class WebSearchCopyTest {
     @get:Rule val texts = ChineseTexts()
 
-    @Test fun googleSearchCopyReflectsGroundingAvailabilityAndPricing() {
+    @Test fun googleSearchCopyReflectsGroundingAvailability() {
         val prev = UiText.source
         UiText.source = ResFileTexts.english
         try {
             assertEquals("Google Search", WebSearchCopy.name(WebSearchProvider.Google))
             val note = WebSearchCopy.note(WebSearchProvider.Google)
-            assertTrue(note.contains("5,000 free grounded prompts/month"))
-            assertTrue(note.contains("\$14/1,000 queries"))
+            assertTrue(note.contains("Gemini"))
 
             val withProvider = GroundingStatus(available = false, providerName = "LM Studio")
             assertTrue(

@@ -115,10 +115,10 @@ fun CallThinkScreen(
     val activeBackupCount = remember(s, configs, roles) {
         when (s.think) {
             ThinkModel.Own -> ownBackups.size
-            ThinkModel.Main -> store.fallbackChain(ModelRole.Main).first.size
+            ThinkModel.Main -> store.fallbackChain(ModelRole.Main).size
             ThinkModel.Light -> {
-                if (lightCfg != null) store.fallbackChain(ModelRole.Light).first.size
-                else store.fallbackChain(ModelRole.Main).first.size
+                if (lightCfg != null) store.fallbackChain(ModelRole.Light).size
+                else store.fallbackChain(ModelRole.Main).size
             }
         }
     }
@@ -182,7 +182,7 @@ fun CallThinkScreen(
                 }
 
                 GroupLabel(stringResource(R.string.call_think_backups_title))
-                GroupCard {
+                GroupCard(note = stringResource(R.string.call_think_backups_note, VoiceSelections.MAX_THINK_FALLBACKS)) {
                     ownBackups.forEachIndexed { index, cfg ->
                         ListRow(
                             null,
@@ -198,19 +198,18 @@ fun CallThinkScreen(
                             MikaIcons.Plus,
                             stringResource(R.string.call_think_add_backup),
                             first = ownBackups.isEmpty(),
-                            titleColor = c.accent,
+                            titleColor = c.ink,
                             tone = TileTone.Accent,
                             onClick = { pickerMode = PickerMode.OwnBackup },
                             modifier = Modifier.testTag("call-think-add-backup"),
                         )
                     }
                 }
-                FooterNote(stringResource(R.string.call_think_backups_note, VoiceSelections.MAX_THINK_FALLBACKS))
             }
         }
 
         GroupLabel(stringResource(R.string.call_think_failover_section))
-        GroupCard {
+        GroupCard(note = stringResource(R.string.call_think_use_fallback_note)) {
             val backupSummary = if (activeBackupCount > 0) {
                 stringResource(R.string.call_think_use_fallback_count, activeBackupCount)
             } else {
@@ -237,7 +236,6 @@ fun CallThinkScreen(
                 ) { RowChevron() }
             }
         }
-        FooterNote(stringResource(R.string.call_think_use_fallback_note))
 
         GroupLabel(stringResource(R.string.call_think_test_section))
         GroupCard {

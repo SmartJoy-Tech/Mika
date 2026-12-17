@@ -17,6 +17,11 @@ data class Capabilities(
     val compactionTriggerTokens: Int? = null,
     /** 按往返轮数触发压缩:活着的工具往返超过 keepRecent + 这个值就折(null=不按轮数,只按大小)。 */
     val compactionEveryRounds: Int? = null,
+    /**
+     * 这个模型一次回复最多多少 token(内置模型资料的 `limit.output`,见 [ModelFacts]);null 是不知道。
+     * 适配器和上下文预留都经 [OutputLimit] 取用,不直接读它。
+     */
+    val maxOutputTokens: Int? = null,
 )
 
 /**

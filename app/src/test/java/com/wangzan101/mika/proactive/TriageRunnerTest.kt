@@ -294,53 +294,14 @@ class TriageRunnerTest {
         assertEquals(TriageStatus.CallsUsedUp, e.runner.state.value.status)
     }
 
-    @Test fun consentMismatchStopsTriage() = runTest {
+    // 同意过一次就算数:换了模型照常判定,不停下来重新问
+    @Test fun modelChangeKeepsTriaging() = runTest {
         val e = Env(this)
+        e.model.reply = { ok("n1") }
         e.effective = target.copy(model = "m2")
         e.post("a")
-        wait(TriagePlanner.WINDOW_MS * 3)
-        assertEquals(TriageStatus.NeedsConsent, e.runner.state.value.status)
-        assertEquals(0, e.models)
-        // 重新确认后才发
-        e.consent = TriageConsent.of(e.effective!!)
-        e.runner.poke()
-        runCurrent()
-        assertEquals(1, e.model.calls.size)
-    }
-
-    // 门口查同意时是同意过的模型,建模型时配置已被改成别的:不发,照旧待判定,等用户重新确认
-    @Test fun targetChangedBetweenTheGateAndTheBuildSendsNothing() = runTest {
-        val e = Env(this)
-        e.model.reply = { ok("n1") }
-        e.built = target.copy(model = "m2")
-        e.post("a")
-        wait(TriagePlanner.WINDOW_MS)
-        assertEquals(1, e.models)
-        assertTrue("文字没发出去", e.model.calls.isEmpty())
-        assertFalse(e.runner.requestActive)
-        assertEquals(TriageStatus.NeedsConsent, e.runner.state.value.status)
-        assertEquals(1, e.runner.state.value.counts.pending)
-        assertTrue(e.runner.state.value.marks.isEmpty())
-        // 配置回到同意过的那个:照常发
-        e.built = null
-        e.runner.poke()
-        runCurrent()
-        assertEquals(1, e.model.calls.size)
-        assertTrue(e.runner.state.value.marks.getValue("a") is TriageMark.Done)
-    }
-
-    @Test fun consentChangedDuringRequestDropsTheResult() = runTest {
-        val e = Env(this)
-        e.model.gate = CompletableDeferred()
-        e.model.reply = { ok("n1") }
-        e.post("a")
         wait(TriagePlanner.WINDOW_MS)
         assertEquals(1, e.model.calls.size)
-        e.effective = target.copy(providerId = "p2")
-        e.model.gate!!.complete(Unit)
-        runCurrent()
-        assertNull("换了服务商:回来的结果不记", e.runner.state.value.marks["a"])
-        assertEquals(TriageStatus.NeedsConsent, e.runner.state.value.status)
     }
 
     @Test fun noModelSendsNothing() = runTest {

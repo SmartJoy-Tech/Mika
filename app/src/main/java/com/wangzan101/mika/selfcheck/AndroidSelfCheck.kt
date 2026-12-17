@@ -39,14 +39,17 @@ import com.wangzan101.mika.cap.web.WebHost
 import com.wangzan101.mika.cap.web.WebScreen
 import com.wangzan101.mika.cap.web.WebTabPool
 import com.wangzan101.mika.core.cap.sandbox.CommandResult
+import com.wangzan101.mika.device.MainScreen
 import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.core.selfcheck.Advice
 import com.wangzan101.mika.core.selfcheck.CheckOutcome
 import com.wangzan101.mika.core.selfcheck.CheckStatus
 import com.wangzan101.mika.core.selfcheck.DeviceFacts
 import com.wangzan101.mika.core.selfcheck.SelfCheck
+import com.wangzan101.mika.core.selfcheck.SelfCheckDiagnostics
 import com.wangzan101.mika.core.selfcheck.SelfCheckPort
 import com.wangzan101.mika.core.device.shell.BuiltinShellStatus
+import com.wangzan101.mika.core.device.shell.KeyInjection
 import com.wangzan101.mika.core.device.shell.PhoneSetupFlow
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.screen.uistate.ScreenSnapshot
@@ -102,13 +105,15 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         val st = status()
         val devPageMissing = DeveloperSettings.developerOptionsPageMissing(app.packageManager)
         val wirelessMissing = DeveloperSettings.wirelessDebuggingMissing(app.contentResolver)
+        val d = com.wangzan101.mika.device.DeviceProfiles.identity
         DeviceFacts(
-            Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.toList(),
+            d.manufacturer, d.model, d.androidRelease, d.sdk, d.abis,
             mem.totalMem, m.widthPixels, m.heightPixels,
             wirelessDebugging = !wirelessMissing,
             appVersion = BuildConfig.VERSION_NAME, appBuild = BuildConfig.GIT_HASH,
             developerOptionsPage = !devPageMissing,
             phoneControlUnavailable = PhoneSetupFlow.unavailable(devPageMissing, wirelessMissing, st.builtinShell, st.helperRestart),
+            rom = com.wangzan101.mika.device.DeviceProfiles.current.rom,
         )
     }
 
@@ -138,7 +143,8 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         val displays = app.getSystemService(DisplayManager::class.java)
         val power = app.getSystemService(PowerManager::class.java)
         val keyguard = app.getSystemService(KeyguardManager::class.java)
-        fun screenOff() = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_OFF
+        val mainScreen = MainScreen(app)
+        fun screenOff() = !mainScreen.on
         fun lockedAndOff() = screenOff() && keyguard.isDeviceLocked
         val armed = AtomicBoolean()
         val invalidated = AtomicBoolean()
@@ -339,7 +345,10 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
             AccessibilityState.EnabledNotRunning -> "enabled, not bound"
             AccessibilityState.Off -> "off"
         } + ", notifications " + (if (s.notificationsAllowed) "allowed" else "blocked") +
-            ", battery " + when (battery) { true -> "unrestricted"; false -> "restricted"; null -> "unreadable" }
+            ", battery " + when (battery) { true -> "unrestricted"; false -> "restricted"; null -> "unreadable" } +
+            // 无障碍没在运行、上次自动重启又是写系统设置失败的:带上系统给的原因
+            (phone.recovery.accessibilityRepair.last.value?.takeIf { s.accessibility != AccessibilityState.On && !it.restarted }?.error
+                ?.let { ", auto restart failed: $it" }.orEmpty())
         return when {
             s.accessibility == AccessibilityState.Off -> CheckOutcome.fail(detail, Advice.TurnOnAccessibility)
             s.accessibility == AccessibilityState.EnabledNotRunning -> CheckOutcome.fail(detail, Advice.RestartAccessibility)
@@ -390,7 +399,7 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
             runCatching { AgentDisplay(sh, m.widthPixels, m.heightPixels, m.densityDpi, app.getSystemService(DisplayManager::class.java)) }.onSuccess { display = it }
         }
         val d = made.getOrElse {
-            // 经 Shizuku 的 root 模式起的助手是 uid 0:安卓建虚拟屏要核对「包名属于调用方 uid」,root 名下没有包,一定建不成
+            // 助手还是 uid 0(root 起的助手降成 shell 没成,见 HelperHandoff.mustDropRoot):安卓建虚拟屏要核对「包名属于调用方 uid」,root 名下没有包,一定建不成
             if (helperUid == ROOT_UID) return CheckOutcome.fail("could not be created: Android does not allow a root (uid 0) helper to create virtual displays", Advice.RootHelper)
             return CheckOutcome.fail("could not be created (${it.javaClass.simpleName})", Advice.DisplayFailed)
         }
@@ -537,11 +546,16 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         mark("back", gone)
         sampleMain(sh, "actions")
 
-        val detail = (ok.map { "$it ok" } + bad.map { "$it failed" }).joinToString(", ")
+        // 按键(返回、删除、全选)被系统以缺注入权限拒绝时照实说原因,界面给出去开发者选项里改哪个开关(#1107)
+        val keyDenied = bad.isNotEmpty() &&
+            withContext(Dispatchers.IO) { runCatching { sh.keyInjectState() }.getOrNull() } == KeyInjection.DENIED
+        val detail = (ok.map { "$it ok" } + bad.map { "$it failed" }).joinToString(", ") +
+            if (keyDenied) "; key presses refused by Android: helper lacks INJECT_EVENTS" else ""
+        val advice = if (keyDenied) Advice.KeyInjectDenied else Advice.ActionFailed
         return when {
             bad.isEmpty() -> CheckOutcome.pass(detail)
-            bad == listOf("type Chinese") -> CheckOutcome.partial(detail, Advice.ActionFailed)
-            else -> CheckOutcome.fail(detail, Advice.ActionFailed)
+            bad == listOf("type Chinese") -> CheckOutcome.partial(detail, advice)
+            else -> CheckOutcome.fail(detail, advice)
         }
     }
 
@@ -640,8 +654,10 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         when (val st = state.status.value) {
             is SandboxStatus.Unsupported -> return CheckOutcome.skipped("not supported on ${Build.SUPPORTED_ABIS.firstOrNull() ?: "this device"}", Advice.SandboxUnsupported)
             is SandboxStatus.Ready -> Unit
-            // 不为自检现装运行环境(要好几分钟)
-            else -> return CheckOutcome.partial("runtime not prepared (${st.javaClass.simpleName})", Advice.SandboxNotPrepared)
+            // 不为自检现装运行环境(要好几分钟);坏了的把记下的原因带出来
+            is SandboxStatus.Broken -> return CheckOutcome.partial("runtime broken: ${st.reason}", Advice.SandboxNotPrepared)
+            is SandboxStatus.Installing -> return CheckOutcome.partial("runtime preparing (${st.percent}%, ${st.step})", Advice.SandboxNotPrepared)
+            SandboxStatus.NotInstalled -> return CheckOutcome.partial("runtime not prepared (NotInstalled)", Advice.SandboxNotPrepared)
         }
         val box = AndroidSandbox(app, state)
         // 命令出错(比如断网过滤装不上被拒)照实记下;取消照常往外抛
@@ -656,10 +672,16 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         val echoOk = echo.getOrNull()?.let { it.exitCode == 0 && it.output.trim() == "ok" } == true
         val py = run(listOf("python3", "-c", "print(1+1)"))
         val pyOk = py.getOrNull()?.let { it.exitCode == 0 && it.output.trim() == "2" } == true
-        fun what(r: Result<CommandResult>) = r.fold(
-            { if (it.timedOut) "timed out" else "exit ${it.exitCode}, ${it.durationMs} ms" }, { "error ${it.javaClass.simpleName}" },
+        // 失败时带上输出末尾(打码、限长):退出码 0 却没输出预期内容时,只看退出码看不出原因
+        fun what(r: Result<CommandResult>, ok: Boolean) = r.fold(
+            {
+                val head = if (it.timedOut) "timed out" else "exit ${it.exitCode}, ${it.durationMs} ms"
+                val output = if (ok) "" else SelfCheckDiagnostics.tail(it.output)?.let { o -> ", output: $o" } ?: ", no output"
+                head + output
+            },
+            { "error ${it.javaClass.simpleName}" },
         )
-        val detail = "echo ${if (echoOk) "ok" else "failed"} (${what(echo)}), python3 ${if (pyOk) "ok" else "failed"} (${what(py)})"
+        val detail = "echo ${if (echoOk) "ok" else "failed"} (${what(echo, echoOk)}), python3 ${if (pyOk) "ok" else "failed"} (${what(py, pyOk)})"
         return when {
             echoOk && pyOk -> CheckOutcome.pass(detail)
             echoOk -> CheckOutcome.partial(detail, Advice.SandboxFailed)

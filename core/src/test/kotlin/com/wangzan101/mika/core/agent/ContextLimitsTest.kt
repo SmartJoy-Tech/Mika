@@ -1,6 +1,7 @@
 package com.wangzan101.mika.core.agent
 
 import com.wangzan101.mika.core.model.Message
+import com.wangzan101.mika.core.model.OutputLimit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,16 +34,26 @@ class ContextLimitsTest {
 
     @Test fun commonWindow128k() {
         val l = ContextLimits.of(128_000)
-        assertEquals(108_000, l.usable)
-        assertEquals(95_000, l.trigger)
-        assertEquals(54_000, l.target)
+        // 不知道模型的回复上限:预留默认的 32K(窗口的四分之一也是 32K)
+        assertEquals(96_000, l.usable)
+        assertEquals(83_000, l.trigger)
+        assertEquals(48_000, l.target)
     }
 
     @Test fun hugeWindow1m() {
         val l = ContextLimits.of(1_000_000)
-        assertEquals(980_000, l.usable)
-        assertEquals(967_000, l.trigger)
-        assertEquals(490_000, l.target)
+        assertEquals(968_000, l.usable)
+        assertEquals(955_000, l.trigger)
+        assertEquals(484_000, l.target)
+    }
+
+    @Test fun outputReserveIsTheRequestsMaxOutput() {
+        // 预留和请求里的回复上限是同一个数(OutputLimit):资料写明的小上限照用,大上限封顶,小窗口不超过四分之一
+        for ((window, maxOutput) in listOf(200_000 to 8_000, 1_000_000 to 128_000, 32_000 to 64_000, 200_000 to null)) {
+            assertEquals("$window/$maxOutput", window - OutputLimit.of(window, maxOutput), ContextLimits.of(window, maxOutput = maxOutput).usable)
+        }
+        assertEquals(192_000, ContextLimits.of(200_000, maxOutput = 8_000).usable)
+        assertEquals(1_000_000 - OutputLimit.CAP, ContextLimits.of(1_000_000, maxOutput = 128_000).usable)
     }
 
     @Test fun triggerNeverBelowFloorNorAboveUsable() {
@@ -56,7 +67,7 @@ class ContextLimitsTest {
         assertEquals(24_000, ContextLimits.of(32_000, triggerOverride = 99_999).trigger)
         val low = ContextLimits.of(1_000_000, triggerOverride = 600_000)
         assertEquals(600_000, low.trigger)
-        assertEquals(490_000, low.target)
+        assertEquals(484_000, low.target)
         assertEquals(0, ContextLimits.of(0).trigger)
     }
 }

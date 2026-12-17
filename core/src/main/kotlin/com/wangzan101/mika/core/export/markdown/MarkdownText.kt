@@ -6,6 +6,12 @@ import java.net.URLEncoder
 internal object MarkdownText {
     private val SPECIAL = setOf('\\', '`', '*', '_', '[', ']', '<', '>', '|', '#', '!', '~')
 
+    /** 命名实体引用(&amp;、&copy;)会被渲染器解码;数字引用里的 # 已经转义,不用管。 */
+    private val NAMED_ENTITY = Regex("&[A-Za-z][A-Za-z0-9]*;")
+
+    private fun needsEscape(text: String, i: Int): Boolean =
+        text[i] in SPECIAL || (text[i] == '&' && NAMED_ENTITY.matchesAt(text, i))
+
     /**
      * 用户原话、标题、说明这类纯文本:转义会被 Markdown 解释成结构或 HTML 的字符。
      * 成对的 ~~ 会被解释成删除线,整字符集转义。行首另有整行结构:
@@ -50,7 +56,7 @@ internal object MarkdownText {
                                 continue
                             }
                         }
-                        if (markerChar in SPECIAL) append('\\')
+                        if (needsEscape(text, i)) append('\\')
                         append(markerChar)
                         i++
                         if (markerChar == '\n' || markerChar == '\r') lineStart = true
@@ -59,7 +65,7 @@ internal object MarkdownText {
                     continue
                 }
             }
-            if (ch in SPECIAL) append('\\')
+            if (needsEscape(text, i)) append('\\')
             append(ch)
             i++
         }

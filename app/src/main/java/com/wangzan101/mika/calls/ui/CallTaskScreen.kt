@@ -43,6 +43,9 @@ import com.wangzan101.mika.calls.CallPolicy
 import com.wangzan101.mika.calls.CallRuntimeState
 import com.wangzan101.mika.calls.CallSim
 import com.wangzan101.mika.calls.CallTaskBrief
+import com.wangzan101.mika.calls.templates.CallTemplate
+import com.wangzan101.mika.calls.templates.CallTemplateStore
+import com.wangzan101.mika.core.calls.PhoneCallScene
 import com.wangzan101.mika.ui.components.*
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -61,12 +64,46 @@ internal class CallTaskDraft {
     var questions by mutableStateOf("")
     var context by mutableStateOf("")
     var constraints by mutableStateOf("")
+    /** 这通电话的类别([PhoneCallScene.id]),套用带类别的通话模板时带上;空 = 没有。 */
+    var scene by mutableStateOf("")
     var simOverride by mutableStateOf<String?>(null)
+    /** 号码是从通讯录或模板来的时,那个联系人名和当时的号码;号码改成别的就不再显示名字。只用来显示,不进拨号任务。 */
+    private var contact by mutableStateOf("")
+    private var contactNumber by mutableStateOf("")
+
+    val sceneKind: PhoneCallScene? get() = PhoneCallScene.of(scene)
+
+    /** 现在号码对应的联系人名(号码改过就为空)。 */
+    val contactName: String
+        get() = contact.takeIf { it.isNotBlank() && number.trim() == contactNumber }.orEmpty()
+
+    /** 填一个选来的号码(通讯录或模板),带上联系人名。 */
+    fun putNumber(value: String, name: String) {
+        number = value
+        contact = name
+        contactNumber = value.trim()
+    }
 
     /** Any typed character counts, whitespace included, so it can be cleared and undo never writes over it. */
     val hasContent: Boolean
         get() = number.isNotEmpty() || goal.isNotEmpty() || questions.isNotEmpty() ||
-            context.isNotEmpty() || constraints.isNotEmpty()
+            context.isNotEmpty() || constraints.isNotEmpty() || scene.isNotEmpty()
+
+    /** 套用 [t] 会不会换掉已经写的任务(号码不算)。 */
+    fun wouldReplaceTask(t: CallTemplate): Boolean =
+        (goal.isNotBlank() && goal.trim() != t.task.trim()) || questions.isNotBlank() || context.isNotBlank() || constraints.isNotBlank()
+
+    /** 模板存的号码和已填的号码不同:套用前要问一句号码换不换。 */
+    fun templateNumberConflict(t: CallTemplate): Boolean =
+        t.number.isNotBlank() && number.isNotBlank() && CallPolicy.outgoingNumber(number) != CallPolicy.outgoingNumber(t.number)
+
+    /** 套用通话模板:目标换成模板的任务、带上类别,补充交代清空,SIM 不动;[withNumber] 且模板存了号码时号码也换。 */
+    fun useTemplate(t: CallTemplate, withNumber: Boolean = number.isBlank()) {
+        goal = t.task
+        scene = t.sceneKind?.id.orEmpty()
+        questions = ""; context = ""; constraints = ""
+        if (withNumber && t.number.isNotBlank()) putNumber(t.number, t.contact)
+    }
 
     fun fill(number: String, brief: CallTaskBrief) {
         this.number = number
@@ -74,10 +111,12 @@ internal class CallTaskDraft {
         questions = brief.questions.joinToString("\n")
         context = brief.context
         constraints = brief.constraints
+        scene = brief.scene
         simOverride = null
+        contact = ""; contactNumber = ""
     }
 
-    fun snapshotFields(): List<String> = listOf(number, goal, questions, context, constraints, simOverride.orEmpty())
+    fun snapshotFields(): List<String> = listOf(number, goal, questions, context, constraints, simOverride.orEmpty(), scene)
 
     fun pressDialKey(key: Char) { numberInput = replaceNumberSelection(numberInput, key.toString()) }
 
@@ -89,8 +128,9 @@ internal class CallTaskDraft {
      */
     fun clearText(): ClearedCallTaskText? {
         if (!hasContent) return null
-        val cleared = ClearedCallTaskText(number, goal, questions, context, constraints)
-        number = ""; goal = ""; questions = ""; context = ""; constraints = ""
+        val cleared = ClearedCallTaskText(number, goal, questions, context, constraints, scene, contactName)
+        number = ""; goal = ""; questions = ""; context = ""; constraints = ""; scene = ""
+        contact = ""; contactNumber = ""
         return cleared
     }
 
@@ -98,16 +138,17 @@ internal class CallTaskDraft {
     fun undoClear(cleared: ClearedCallTaskText): Boolean {
         if (hasContent) return false
         number = cleared.number; goal = cleared.goal; questions = cleared.questions
-        context = cleared.context; constraints = cleared.constraints
+        context = cleared.context; constraints = cleared.constraints; scene = cleared.scene
+        if (cleared.contact.isNotEmpty()) putNumber(cleared.number, cleared.contact)
         return true
     }
 
     companion object {
         val Saver = listSaver<CallTaskDraft, String>(
             save = { draft -> listOf(draft.number, draft.goal, draft.questions, draft.context,
-                draft.constraints, draft.simOverride.orEmpty()) },
+                draft.constraints, draft.simOverride.orEmpty(), draft.scene, draft.contact, draft.contactNumber) },
             restore = { fields ->
-                fields.takeIf { it.size == 6 }?.let {
+                fields.takeIf { it.size == 6 || it.size == 9 }?.let {
                     CallTaskDraft().apply {
                         number = it[0]
                         goal = it[1]
@@ -115,6 +156,7 @@ internal class CallTaskDraft {
                         context = it[3]
                         constraints = it[4]
                         simOverride = it[5].takeIf(String::isNotEmpty)
+                        if (it.size == 9) { scene = it[6]; contact = it[7]; contactNumber = it[8] }
                     }
                 }
             },
@@ -125,12 +167,15 @@ internal class CallTaskDraft {
 /** Text taken out by "clear draft"; lives only in memory and is never written to saved state. */
 internal class ClearedCallTaskText(
     val number: String, val goal: String, val questions: String, val context: String, val constraints: String,
+    val scene: String = "", val contact: String = "",
 ) {
     override fun toString(): String = "ClearedCallTaskText(redacted)"
 }
 
 internal data class CallTaskSubmission(
     val number: String, val simId: String?, val simLabel: String, val voiceName: String, val brief: CallTaskBrief,
+    /** 号码对应的联系人名(通讯录或模板带来的),只在确认框里显示。 */
+    val contact: String = "",
 ) {
     override fun toString(): String = "CallTaskSubmission(redacted)"
 }
@@ -142,8 +187,10 @@ internal fun CallTaskScreen(
     onSetup: () -> Unit, onConfirm: (CallTaskSubmission) -> Unit,
     onConfirmLocked: (CallTaskSubmission) -> Unit,
     voiceSummary: String,
-    onVoiceProfiles: () -> Unit,
     voiceBriefing: VoiceBriefingLauncher? = null,
+    /** 通话模板;为 null 时(如锁屏拨号页)不出模板一行。 */
+    templates: CallTemplateStore? = null,
+    onTemplates: () -> Unit = {},
 ) {
     var showSims by rememberSaveable { mutableStateOf(false) }
     var review by remember { mutableStateOf<CallTaskSubmission?>(null) }
@@ -165,20 +212,42 @@ internal fun CallTaskScreen(
     val contextLength = draft.context.trim().length
     val constraintsLength = draft.constraints.trim().length
     val preferred = state.simOptions.firstOrNull { it.id == config.defaultOutgoingSimId }
+    // 单卡手机不出选卡一行,记着的卡换掉了也直接用这张
     val sim = CallPolicy.chooseOutgoingSim(state.simOptions, draft.simOverride, config.defaultOutgoingSimId)
+        ?: state.simOptions.singleOrNull()
     val missingSim = stringResource(R.string.calls_task_pick_sim)
-    val brief = remember(draft.goal, questions, draft.context, draft.constraints) {
-        runCatching { CallTaskBrief(draft.goal, questions, draft.context, draft.constraints).validatedSnapshot() }.getOrNull()
+    val brief = remember(draft.goal, questions, draft.context, draft.constraints, draft.scene) {
+        runCatching { CallTaskBrief(draft.goal, questions, draft.context, draft.constraints, draft.scene).validatedSnapshot() }.getOrNull()
     }
 
     feedback?.let { CallFeedback(it) }
     val numberError = draft.number.isNotBlank() && number == null
+    // 从通讯录选号码(系统选择器,不要通讯录权限);选到拨不了的号码时在号码下面说一句
+    var pickProblem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(draft.number) { pickProblem = null }
+    val noPicker = stringResource(R.string.calls_pick_contact_none)
+    val unusable = stringResource(R.string.calls_pick_contact_unusable)
+    val pickContact = rememberPhoneContactPicker { picked ->
+        when {
+            picked == null -> pickProblem = noPicker
+            picked.number == null -> pickProblem = unusable.format(picked.raw)
+            else -> draft.putNumber(picked.number, picked.name)
+        }
+    }
     GroupCard(Modifier.testTag("call-task-fields")) {
         CallFieldRow(MikaIcons.Phone, draft.numberInput, { draft.numberInput = it }, stringResource(R.string.calls_number),
-            editable, "call-number", error = if (numberError) stringResource(R.string.calls_task_number_hint) else null) {
-            IconButton(onClick = { dialPadOpen = !dialPadOpen }, enabled = editable, modifier = Modifier.testTag("call-dial-keypad-toggle")) {
-                Icon(MikaIcons.Keyboard, stringResource(if (dialPadOpen) R.string.calls_hide_dialpad else R.string.calls_show_dialpad),
-                    tint = if (dialPadOpen) MikaTheme.colors.accent else MikaTheme.colors.ink3)
+            editable, "call-number", error = when {
+                numberError -> stringResource(R.string.calls_task_number_hint)
+                else -> pickProblem
+            }, note = draft.contactName.ifEmpty { null }) {
+            Row {
+                IconButton(onClick = pickContact, enabled = editable, modifier = Modifier.testTag("call-pick-contact")) {
+                    Icon(MikaIcons.Person, stringResource(R.string.calls_pick_contact), tint = MikaTheme.colors.ink3)
+                }
+                IconButton(onClick = { dialPadOpen = !dialPadOpen }, enabled = editable, modifier = Modifier.testTag("call-dial-keypad-toggle")) {
+                    Icon(MikaIcons.Keyboard, stringResource(if (dialPadOpen) R.string.calls_hide_dialpad else R.string.calls_show_dialpad),
+                        tint = if (dialPadOpen) MikaTheme.colors.accent else MikaTheme.colors.ink3)
+                }
             }
         }
         if (dialPadOpen) {
@@ -190,6 +259,7 @@ internal fun CallTaskScreen(
         CallFieldRow(MikaIcons.Doc, draft.goal, { draft.goal = it }, stringResource(R.string.calls_task_goal_example),
             editable, "call-task-goal", minLines = if (draft.goal.isEmpty()) 2 else 1, maxLines = 6,
             error = if (goalLength > maxGoal) stringResource(R.string.calls_task_limit, goalLength, maxGoal) else null)
+        if (templates != null) CallTemplatePickerRow(templates, draft, editable, onTemplates)
     }
 
     val hasAnyContent = draft.hasContent || pendingQuestion.isNotBlank()
@@ -210,7 +280,7 @@ internal fun CallTaskScreen(
     val showExtras = extrasOpen || anyExtra
     GroupCard {
         ListRow(if (showExtras) MikaIcons.ListChecks else MikaIcons.Plus,
-            stringResource(R.string.calls_task_more), first = true, titleColor = MikaTheme.colors.accent,
+            stringResource(R.string.calls_task_more), first = true, titleColor = MikaTheme.colors.ink,
             onClick = { if (!anyExtra) extrasOpen = !extrasOpen }.takeIf { !anyExtra },
             modifier = Modifier.testTag("call-task-more")) {
             if (filledExtras > 0) RowValue("$filledExtras/3")
@@ -240,20 +310,15 @@ internal fun CallTaskScreen(
         }
     }
 
-    GroupLabel(stringResource(R.string.calls_this_call))
-    GroupCard {
-        ListRow(MikaIcons.Mic, stringResource(R.string.calls_voice_title), first = true,
-            onClick = onVoiceProfiles.takeIf { editable }) {
-            RowValue(callVoiceShort(voiceSummary))
-            RowChevron()
-        }
+    // 通话语音在电话设置里;拨出卡只在双卡手机上要选
+    if (state.simOptions.size > 1) GroupCard(Modifier.padding(top = 12.dp)) {
         val simValue = when {
             sim != null -> sim.label
             config.defaultOutgoingSimId != null && draft.simOverride == null -> stringResource(R.string.calls_sim_unavailable)
             else -> stringResource(R.string.calls_not_set)
         }
-        ListRow(MikaIcons.Phone, stringResource(R.string.calls_sim),
-            onClick = if (editable) ({ showSims = true }) else null) {
+        ListRow(MikaIcons.Phone, stringResource(R.string.calls_sim), first = true,
+            onClick = if (editable) ({ showSims = true }) else null, modifier = Modifier.testTag("call-task-sim")) {
             RowValue(simValue, if (sim == null) ValueTone.Warn else ValueTone.Plain)
             RowChevron()
         }
@@ -267,7 +332,7 @@ internal fun CallTaskScreen(
             stringResource(R.string.calls_task_review),
             {
                 if (number != null && brief != null) {
-                    review = CallTaskSubmission(number, sim?.id, sim?.label ?: missingSim, voiceSummary, brief)
+                    review = CallTaskSubmission(number, sim?.id, sim?.label ?: missingSim, voiceSummary, brief, draft.contactName)
                 }
             },
             Modifier.weight(1f).testTag("call-task-review"),
@@ -446,9 +511,9 @@ private fun CallQuestionsField(
 @Composable
 private fun CallFieldRow(
     icon: ImageVector, value: TextFieldValue, onValue: (TextFieldValue) -> Unit, placeholder: String,
-    enabled: Boolean, tag: String, error: String? = null, trailing: @Composable () -> Unit,
+    enabled: Boolean, tag: String, error: String? = null, note: String? = null, trailing: @Composable () -> Unit,
 ) {
-    CallFieldRowFrame(icon, value.text.isEmpty(), placeholder, single = true, error, trailing) {
+    CallFieldRowFrame(icon, value.text.isEmpty(), placeholder, single = true, error, trailing, note) {
         BasicTextField(
             value, onValue, Modifier.fillMaxWidth().testTag(tag), enabled = enabled, singleLine = true,
             textStyle = MikaType.Body.copy(color = MikaTheme.colors.ink, textDirection = TextDirection.Ltr),
@@ -461,10 +526,13 @@ private fun CallFieldRow(
 @Composable
 private fun CallFieldRowFrame(
     icon: ImageVector, empty: Boolean, placeholder: String, single: Boolean, error: String?,
-    trailing: (@Composable () -> Unit)? = null, field: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+    /** 输入框下面一行灰字(号码对应的联系人名);有错误时显示错误。 */
+    note: String? = null,
+    field: @Composable () -> Unit,
 ) {
     val c = MikaTheme.colors
-    val compact = single && error == null
+    val compact = single && error == null && note == null
     Row(
         Modifier.fillMaxWidth().heightIn(min = MikaSize.RowMin)
             .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp, top = if (compact) 0.dp else 12.dp,
@@ -479,6 +547,7 @@ private fun CallFieldRowFrame(
                 field()
             }
             error?.let { Text(it, Modifier.padding(top = 6.dp), style = MikaType.Caption, color = c.bad) }
+                ?: note?.let { Text(it, Modifier.padding(top = 4.dp), style = MikaType.Caption, color = c.ink3) }
         }
         trailing?.invoke()
     }
@@ -508,7 +577,7 @@ private fun CallTaskSimDialog(
 ) {
     val remembered = options.firstOrNull { it.id == preferred }
     val platformDefault = options.singleOrNull { it.isDefault }
-    AlertDialog(
+    MikaDialog(
         onDismissRequest = onDismiss, title = { Text(stringResource(R.string.calls_sim)) },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
@@ -534,14 +603,15 @@ private fun CallTaskSimDialog(
 @Composable
 private fun CallTaskReviewDialog(submission: CallTaskSubmission, canDial: Boolean, onDismiss: () -> Unit, onDial: (Boolean) -> Unit) {
     var locked by remember { mutableStateOf(false) }
-    AlertDialog(
+    MikaDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.calls_task_review)) },
         modifier = Modifier.testTag("call-task-review-dialog"),
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                TaskReviewField(stringResource(R.string.calls_number), "\u2066${submission.number}\u2069")
+                TaskReviewField(stringResource(R.string.calls_number), "\u2066${submission.number}\u2069" +
+                    submission.contact.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
                 TaskReviewField(stringResource(R.string.calls_sim), submission.simLabel)
                 TaskReviewField(stringResource(R.string.calls_voice_title), submission.voiceName)
                 TaskReviewField(stringResource(R.string.calls_task_goal), submission.brief.goal)
@@ -551,6 +621,7 @@ private fun CallTaskReviewDialog(submission: CallTaskSubmission, canDial: Boolea
                 }
                 if (submission.brief.context.isNotBlank()) TaskReviewField(stringResource(R.string.calls_task_context), submission.brief.context)
                 if (submission.brief.constraints.isNotBlank()) TaskReviewField(stringResource(R.string.calls_task_constraints), submission.brief.constraints)
+                submission.brief.sceneKind?.let { TaskReviewField(stringResource(R.string.call_templates_scene), sceneLabel(it)) }
                 if (canDial) {
                     for (mode in listOf(false, true)) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)

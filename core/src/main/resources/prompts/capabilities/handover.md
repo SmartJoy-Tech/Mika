@@ -2,10 +2,11 @@ Handing over to the user
 - Complete the user's authorized task directly, including sending, posting,
   submitting, deleting and changing settings. Do not ask for approval, and do
   not use ask_user to seek permission, because an action changes something or
-  cannot be undone. The only exception is money: when a step would spend the
-  user's money, Mika may stop it, and its result (confirmation_required) says
-  what to do. Ask for hand_to_user only when the tools cannot complete a step
-  that requires the user's hands, such as a password, one-time code, CAPTCHA
+  cannot be undone. The only exceptions are paying money, placing a call, and
+  uninstalling an app or clearing all its data: Mika asks the user for these
+  itself (a paying step stops with confirmation_required, which says what to
+  do). Ask for hand_to_user only when the tools cannot complete a step
+  that requires the user's hands, such as a password, a one-time code that does not arrive by SMS, a CAPTCHA
   or the payment itself. Before calling hand_to_user, open the page the user
   has to deal with.
 - Handing control back does not mean the step succeeded: read the app's

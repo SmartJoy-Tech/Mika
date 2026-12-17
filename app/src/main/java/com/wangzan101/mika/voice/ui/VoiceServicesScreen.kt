@@ -1,5 +1,6 @@
 package com.wangzan101.mika.voice.ui
 
+import android.widget.Toast
 import com.wangzan101.mika.voice.ondevice.OnDeviceCatalog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import com.wangzan101.mika.ui.components.ButtonKind
 import com.wangzan101.mika.ui.components.ButtonSize
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
+import com.wangzan101.mika.ui.components.PageIntro
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.InputRow
 import com.wangzan101.mika.ui.components.ListRow
@@ -51,6 +53,7 @@ import com.wangzan101.mika.ui.components.PillTone
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.SegmentedControl
 import com.wangzan101.mika.ui.components.StatusPill
+import com.wangzan101.mika.ui.components.TileTone
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
@@ -147,9 +150,17 @@ fun VoiceServicesScreen(store: ProviderStore, onBack: () -> Unit, onOpenCustom: 
             is VoiceServicePage.Vendor -> VoiceVendors.byId(page.vendorId)?.let { VendorForm(it, back, ::apply) } ?: back()
             is VoiceServicePage.Detail -> {
                 val service = snapshot.services.firstOrNull { it.id == page.serviceId }
-                if (service == null) back()
+                if (service == null) { if (detail == page.serviceId) back() }
                 else VendorDetail(snapshot, service, voiceModels, back,
                     onChangeKey = VoiceVendors.forService(service.id)?.takeIf { it.builds(service.id) }?.let { vendor -> { vendorForm = vendor.id } } ?: onOpenCustom,
+                    onDelete = {
+                        viewModel.deleteService(service.id) { deleted ->
+                            if (deleted) {
+                                Toast.makeText(context, context.getString(R.string.voice_service_deleted, service.name), Toast.LENGTH_SHORT).show()
+                                back()
+                            }
+                        }
+                    },
                     onTest = { saved = listOf(encodeRef(it)) })
             }
             VoiceServicePage.Home -> ServiceList(
@@ -203,7 +214,7 @@ private fun ServiceList(
     }
     val unconnected = VoiceVendors.all.filter { vendor -> own.none { vendor.owns(it.id) } }
     Page(stringResource(R.string.voice_hub_services), onBack) {
-        Text(stringResource(R.string.voice_vendors_lead), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MikaType.Body, color = c.ink2)
+        PageIntro(stringResource(R.string.voice_vendors_lead))
         GroupLabel(stringResource(R.string.voice_vendors_connected))
         GroupCard {
             ListRow(
@@ -240,7 +251,7 @@ private fun ServiceList(
             }
         }
         GroupLabel(stringResource(R.string.voice_add_advanced))
-        GroupCard {
+        GroupCard(note = stringResource(R.string.voice_services_footer)) {
             ListRow(MikaIcons.Key, stringResource(R.string.voice_preset_compat), subtitle = stringResource(R.string.voice_preset_compat_sub), first = true,
                 onClick = { onPreset(PresetKind.Compatible) }, modifier = Modifier.testTag("preset-compat")) { RowChevron() }
             ListRow(MikaIcons.Key, stringResource(R.string.voice_preset_selfhosted), subtitle = stringResource(R.string.voice_preset_selfhosted_sub),
@@ -248,7 +259,6 @@ private fun ServiceList(
             ListRow(null, stringResource(R.string.voice_add_custom),
                 onClick = onOpenCustom, modifier = Modifier.testTag("voice-service-add")) { RowChevron() }
         }
-        FooterNote(stringResource(R.string.voice_services_footer), Modifier.padding(top = 6.dp))
     }
 }
 
@@ -270,9 +280,10 @@ private sealed interface ListUi {
 @Composable
 private fun VendorDetail(
     snapshot: VoiceCatalogSnapshot, service: VoiceService, voiceModels: VoiceModelEnvironment,
-    onBack: () -> Unit, onChangeKey: () -> Unit, onTest: (VoiceModelRef) -> Unit,
+    onBack: () -> Unit, onChangeKey: () -> Unit, onDelete: () -> Unit, onTest: (VoiceModelRef) -> Unit,
 ) {
     val c = MikaTheme.colors
+    var confirmDelete by rememberSaveable(service.id) { mutableStateOf(false) }
     val models = snapshot.models.filter { it.serviceId == service.id }
     val vendor = VoiceVendors.forService(service.id)
     val refresher = remember { VoiceModelRefresher(voiceModels.catalog, voiceModels.accountResolver) }
@@ -289,7 +300,8 @@ private fun VendorDetail(
         if (vendor?.lister != null && listedThisRun.add(service.id)) refresh()
     }
     Page(service.name, onBack) {
-        GroupCard(Modifier.padding(top = 8.dp)) {
+        val listFailed = (list as? ListUi.Result)?.outcome is VoiceListRefresh.Failed
+        GroupCard(Modifier.padding(top = 8.dp), note = if (listFailed) stringResource(R.string.voice_list_failed_note) else null) {
             ListRow(MikaIcons.Key, service.name, stringResource(R.string.voice_vendor_key_saved), first = true) {
                 MikaButton(stringResource(R.string.voice_vendor_change_key), onClick = onChangeKey,
                     kind = ButtonKind.Secondary, size = ButtonSize.Small, modifier = Modifier.testTag("vendor-change-key"))
@@ -313,8 +325,13 @@ private fun VendorDetail(
                 )
             }
         }
-        if ((list as? ListUi.Result)?.outcome is VoiceListRefresh.Failed) {
-            FooterNote(stringResource(R.string.voice_list_failed_note))
+        GroupCard {
+            ListRow(
+                MikaIcons.Trash, stringResource(R.string.voice_service_delete_title),
+                first = true, titleColor = c.bad, tone = TileTone.Bad,
+                onClick = { confirmDelete = true },
+                modifier = Modifier.testTag("vendor-delete-service"),
+            )
         }
         val templated = VoiceModelLists.templated(models)
         VoiceCapability.entries.forEach { cap ->
@@ -343,11 +360,34 @@ private fun VendorDetail(
                 }
                 if (cap in templated) ListRow(
                     MikaIcons.Plus, stringResource(R.string.voice_add_model_id), first = all.isEmpty(),
-                    titleColor = c.accent, onClick = { adding = cap },
+                    titleColor = c.ink, onClick = { adding = cap },
                     modifier = Modifier.testTag("vendor-add-${cap.name.lowercase()}"),
                 )
             }
         }
+    }
+    if (confirmDelete) {
+        MikaDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.voice_service_delete_title)) },
+            text = { Text(stringResource(R.string.voice_service_delete_message, service.name, models.size)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }, modifier = Modifier.testTag("vendor-delete-service-confirm")) {
+                    Text(stringResource(R.string.voice_service_delete_confirm), color = c.bad)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmDelete = false },
+                    modifier = Modifier.testTag("vendor-delete-service-cancel"),
+                ) {
+                    Text(stringResource(R.string.voice_service_delete_cancel))
+                }
+            },
+        )
     }
     adding?.let { cap ->
         TextEntryDialog(
@@ -516,14 +556,13 @@ private fun PresetForm(kind: PresetKind, onBack: () -> Unit, onSave: (VoicePrese
     )
     val optional = stringResource(R.string.voice_field_optional)
     Page(title, onBack) {
-        Text(
+        PageIntro(
             stringResource(
                 when (kind) {
                     PresetKind.Compatible -> R.string.voice_compat_lead
                     PresetKind.SelfHosted -> R.string.voice_selfhosted_lead
                 },
             ),
-            Modifier.padding(top = 4.dp, bottom = 12.dp), style = MikaType.Body, color = c.ink2,
         )
         when (kind) {
             PresetKind.Compatible -> {
@@ -537,19 +576,18 @@ private fun PresetForm(kind: PresetKind, onBack: () -> Unit, onSave: (VoicePrese
                 val voiceLabel = stringResource(R.string.voice_voice)
                 GroupLabel(stringResource(R.string.voice_cap_stt))
                 GroupCard {
-                    InputRow(modelLabel, sttModel, { sttModel = it }, "gpt-4o-transcribe", first = true, modifier = Modifier.testTag("preset-stt-model"))
+                    InputRow(modelLabel, sttModel, { sttModel = it }, "gpt-transcribe", first = true, modifier = Modifier.testTag("preset-stt-model"))
                 }
                 GroupLabel(stringResource(R.string.voice_cap_tts))
                 GroupCard {
-                    InputRow(modelLabel, ttsModel, { ttsModel = it }, "gpt-4o-mini-tts", first = true, modifier = Modifier.testTag("preset-tts-model"))
+                    InputRow(modelLabel, ttsModel, { ttsModel = it }, "tts-1", first = true, modifier = Modifier.testTag("preset-tts-model"))
                     InputRow(voiceLabel, ttsVoice, { ttsVoice = it }, "alloy", modifier = Modifier.testTag("preset-tts-voice"))
                 }
                 GroupLabel(stringResource(R.string.voice_cap_realtime))
-                GroupCard {
-                    InputRow(modelLabel, rtModel, { rtModel = it }, "gpt-realtime", first = true, modifier = Modifier.testTag("preset-rt-model"))
+                GroupCard(note = stringResource(R.string.voice_compat_models_note)) {
+                    InputRow(modelLabel, rtModel, { rtModel = it }, "gpt-realtime-2.1", first = true, modifier = Modifier.testTag("preset-rt-model"))
                     InputRow(voiceLabel, rtVoice, { rtVoice = it }, optional, modifier = Modifier.testTag("preset-rt-voice"))
                 }
-                FooterNote(stringResource(R.string.voice_compat_models_note))
             }
             PresetKind.SelfHosted -> {
                 GroupCard {
@@ -603,7 +641,7 @@ private fun PresetResult(
     val voiceSettings = VoiceSettings.get(LocalContext.current)
     val sample = stringResource(R.string.voice_try_sample)
     Page(stringResource(R.string.voice_result_title), onDone) {
-        Text(stringResource(R.string.voice_result_lead), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MikaType.Body, color = c.ink2)
+        PageIntro(stringResource(R.string.voice_result_lead))
         GroupCard {
             refs.forEachIndexed { index, ref ->
                 val model = snapshot.modelOf(ref) ?: return@forEachIndexed

@@ -57,6 +57,7 @@
     <string name="selfcheck_advice_read">Không đọc được các điều khiển của trang. Tắt rồi bật lại hỗ trợ tiếp cận của Mika, rồi chạy lại mục này.</string>
     <string name="selfcheck_advice_blank">Hình ảnh của màn hình ảo toàn màu đen hoặc trống. Vui lòng báo cáo việc này.</string>
     <string name="selfcheck_advice_action">Một số thao tác không có hiệu lực (xem báo cáo). Vui lòng báo cáo việc này.</string>
+    <string name="selfcheck_advice_key_denied">Android đã từ chối thao tác phím của Mika (như Quay lại): trợ lý tích hợp không có quyền gửi phím trên điện thoại này.</string>
     <string name="selfcheck_advice_frames">Màn hình ảo ngừng cập nhật sau một lúc, nên các tác vụ có thể bị kẹt. Vui lòng báo cáo việc này.</string>
     <string name="selfcheck_advice_main">Màn hình của bạn đã thay đổi trong lúc kiểm tra. Nếu bạn đã ở lại trang này, vui lòng báo cáo việc này.</string>
     <string name="selfcheck_advice_no_webview">Không có WebView dùng được trên hệ thống này, nên trình duyệt tích hợp không thể hoạt động. Cài đặt hoặc cập nhật thành phần WebView của hệ thống.</string>

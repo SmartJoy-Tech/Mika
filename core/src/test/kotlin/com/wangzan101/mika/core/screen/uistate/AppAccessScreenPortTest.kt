@@ -46,10 +46,10 @@ class AppAccessScreenPortTest {
         assertEquals(2, probes)
     }
 
-    @Test fun unavailableSettingsDenyEvenWhenListIsEmpty() = runTest {
+    @Test fun unreadableSettingsDoNotStopThePhone() = runTest {
         val screen = AppAccessScreenPort(FakeScreen(), AppAccessPolicy { AppAccessState(available = false) },
-            packages = { error("must reject before probing") })
-        denied("app_access_unavailable") { screen.checkAppAccess() }
+            packages = { error("an empty list needs no window check") })
+        screen.checkAppAccess()
     }
 
     @Test fun uncreatedDisplayDoesNotNeedAnApp() = runTest {

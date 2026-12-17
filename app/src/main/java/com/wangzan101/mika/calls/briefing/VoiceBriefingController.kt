@@ -1,5 +1,8 @@
 package com.wangzan101.mika.calls.briefing
 
+import com.wangzan101.mika.calls.CallMsg
+import com.wangzan101.mika.calls.CallText
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -42,7 +45,7 @@ data class VoiceBriefingState(
     val ownerTranscript: String = "",
     val ownerPartial: String = "",
     val assistantTranscript: String = "",
-    val message: String? = null,
+    val message: CallText? = null,
 ) {
     val active: Boolean get() = activity in setOf(
         VoiceBriefingActivity.CONNECTING, VoiceBriefingActivity.LISTENING, VoiceBriefingActivity.CLOSING,
@@ -62,7 +65,7 @@ internal interface VoiceBriefingAudio {
         scope: CoroutineScope,
         mayUseAudio: () -> Boolean,
         send: (ByteArray) -> Boolean,
-        onFailure: (String) -> Unit,
+        onFailure: (CallText) -> Unit,
     )
     fun enqueue(pcm: ByteArray)
     fun interrupt(): Long
@@ -115,12 +118,12 @@ class VoiceBriefingController internal constructor(
     ): Boolean {
         if (closed || operation != null) return false
         if (targetKey.isBlank() || !credentials.valid || !safeGate(canContinue)) {
-            mutable.value = VoiceBriefingState(message = "请确认号码、麦克风权限及电话空闲状态后重试")
+            mutable.value = VoiceBriefingState(message = CallMsg.BRIEF_CHECK_AND_RETRY())
             return false
         }
         val conversation = try { VoiceBriefingConversation(initialBrief) }
         catch (_: IllegalArgumentException) {
-            mutable.value = VoiceBriefingState(message = "原有交代无法完整保存，请先修改")
+            mutable.value = VoiceBriefingState(message = CallMsg.BRIEF_EXISTING_INVALID())
             return false
         }
         val token = ++generation
@@ -132,17 +135,17 @@ class VoiceBriefingController internal constructor(
             var localAudio: VoiceBriefingAudio? = null
             var authorized: CallTaskBrief? = null
             var cleanlyClosed = false
-            var failure: String? = null
+            var failure: CallText? = null
             // Audio callbacks can run off the UI thread. Latch failure before cancellation so
             // even an already buffered final, or a callback after device cleanup, cannot dial.
-            val audioFailure = AtomicReference<String?>(null)
+            val audioFailure = AtomicReference<CallText?>(null)
             val valid = { audioFailure.get() == null && token == generation && !closed && safeGate(canContinue) }
             try {
                 withTimeout(maxSessionMillis) {
                     coroutineScope {
                         val watcher = launch {
                             while (true) {
-                                if (!valid()) throw VoiceBriefingFailure("语音交代已停止，未拨号")
+                                if (!valid()) throw VoiceBriefingFailure(CallMsg.BRIEF_STOPPED())
                                 delay(50)
                             }
                         }
@@ -150,7 +153,7 @@ class VoiceBriefingController internal constructor(
                             val prompt = VoiceBriefingConversation.promptFor(languageTag, greeting) +
                                 initialBrief?.let { VoiceBriefingConversation.briefContext(it, languageTag) }.orEmpty()
                             provider = connect(credentials, config.copy(systemPrompt = prompt, enablePhoneDtmf = false))
-                            if (!valid()) throw VoiceBriefingFailure("语音交代已停止，未拨号")
+                            if (!valid()) throw VoiceBriefingFailure(CallMsg.BRIEF_STOPPED())
                             localAudio = newAudio().also { audio = it }
                             localAudio!!.start(this, valid,
                                 send = { bytes -> valid() && provider!!.send(bytes) },
@@ -159,15 +162,15 @@ class VoiceBriefingController internal constructor(
                                     this@coroutineScope.cancel(CancellationException("Local briefing audio ended"))
                                 },
                             )
-                            if (!valid() || !provider!!.greet(greeting)) throw VoiceBriefingFailure("语音连接已中断，请重试")
+                            if (!valid() || !provider!!.greet(greeting)) throw VoiceBriefingFailure(CallMsg.BRIEF_CONNECTION_INTERRUPTED())
                             mutable.value = mutable.value.copy(activity = VoiceBriefingActivity.LISTENING)
                             provider!!.events.firstOrNull { event ->
-                                if (!valid()) throw VoiceBriefingFailure("语音交代已停止，未拨号")
+                                if (!valid()) throw VoiceBriefingFailure(CallMsg.BRIEF_STOPPED())
                                 when (event) {
                                     VolcRealtimeEvent.UserSpeaking, VolcRealtimeEvent.AssistantInterrupted -> {
                                         val heardFrames = localAudio!!.interrupt()
                                         if (provider!!.playbackTruncation?.interrupt(heardFrames) == false) {
-                                            throw VoiceBriefingFailure("无法同步已播放的语音，未拨号")
+                                            throw VoiceBriefingFailure(CallMsg.BRIEF_SYNC_FAILED())
                                         }
                                     }
                                     is VolcRealtimeEvent.Audio -> localAudio!!.enqueue(event.pcm)
@@ -180,26 +183,26 @@ class VoiceBriefingController internal constructor(
                                     }
                                     is VolcRealtimeEvent.AssistantTranscript -> {
                                         val full = mutable.value.assistantTranscript + event.delta
-                                        if (full.length > 16_384) throw VoiceBriefingFailure("对话已达长度限制，请重新开始")
+                                        if (full.length > 16_384) throw VoiceBriefingFailure(CallMsg.BRIEF_TOO_LONG_CONVERSATION())
                                         mutable.value = mutable.value.copy(assistantTranscript = full)
                                     }
                                     is VolcRealtimeEvent.Failed, VolcRealtimeEvent.Closed ->
-                                        throw VoiceBriefingFailure("语音连接已结束，未拨号；请重新开始")
+                                        throw VoiceBriefingFailure(CallMsg.BRIEF_CONNECTION_ENDED_RESTART())
                                     // Blank recognition without prior text can be ordinary silence.
                                     // An unfinished partial may contain a constraint: never drop it
                                     // and then authorize from a later, unrelated complete final.
                                     VolcRealtimeEvent.UserTranscriptionEmpty -> {
                                         if (mutable.value.ownerPartial.isNotBlank()) {
-                                            throw VoiceBriefingFailure("这句话未完整识别，未拨号；请重新完整交代")
+                                            throw VoiceBriefingFailure(CallMsg.BRIEF_INCOMPLETE_UTTERANCE())
                                         }
                                     }
-                                    VolcRealtimeEvent.UserTranscriptionFailed ->
-                                        throw VoiceBriefingFailure("本句未能完整识别，未拨号；请重新交代")
+                                    VolcRealtimeEvent.UserTranscriptionFailed, VolcRealtimeEvent.PriorUserTranscriptionFailed ->
+                                        throw VoiceBriefingFailure(CallMsg.BRIEF_SENTENCE_INCOMPLETE())
                                     else -> Unit
                                 }
                                 authorized != null
                             }
-                            if (authorized == null) throw VoiceBriefingFailure("语音连接已结束，未拨号")
+                            if (authorized == null) throw VoiceBriefingFailure(CallMsg.BRIEF_CONNECTION_ENDED())
                         } finally {
                             watcher.cancel()
                             localAudio?.stopImmediately()
@@ -209,11 +212,11 @@ class VoiceBriefingController internal constructor(
                     }
                 }
             } catch (error: CancellationException) {
-                failure = if (token == generation) audioFailure.get() ?: "语音交代已到时限或已取消，未拨号" else null
+                failure = if (token == generation) audioFailure.get() ?: CallMsg.BRIEF_TIMED_OUT() else null
             } catch (error: VoiceBriefingFailure) {
                 failure = error.safeMessage
             } catch (_: Exception) {
-                failure = "语音交代中断，未拨号；请检查权限或连接后重试"
+                failure = CallMsg.BRIEF_INTERRUPTED()
             } finally {
                 conversation.cancel()
                 if (token == generation) mutable.value = mutable.value.copy(
@@ -240,7 +243,7 @@ class VoiceBriefingController internal constructor(
                 onAuthorized(brief.validatedSnapshot())
             } else {
                 mutable.value = mutable.value.copy(activity = VoiceBriefingActivity.IDLE,
-                    message = audioFailure.get() ?: failure ?: "语音交代已停止，未拨号")
+                    message = audioFailure.get() ?: failure ?: CallMsg.BRIEF_STOPPED())
             }
         }
         operation = job
@@ -251,7 +254,7 @@ class VoiceBriefingController internal constructor(
                 operation = null
                 if (job.isCancelled) mutable.value = mutable.value.copy(
                     activity = VoiceBriefingActivity.IDLE,
-                    message = mutable.value.message ?: "语音交代已取消，未拨号",
+                    message = mutable.value.message ?: CallMsg.BRIEF_CANCELED(),
                 )
             }
         }
@@ -259,7 +262,7 @@ class VoiceBriefingController internal constructor(
         return true
     }
 
-    fun cancel(message: String? = null) {
+    fun cancel(message: CallText? = null) {
         generation++
         audio?.stopImmediately()
         operation?.cancel()

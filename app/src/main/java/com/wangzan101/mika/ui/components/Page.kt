@@ -4,6 +4,7 @@ import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,10 +43,12 @@ fun PageScaffold(
     modifier: Modifier = Modifier,
     scrollState: ScrollState? = null,
     viewportModifier: Modifier = Modifier,
+    /** 顶栏右边的按钮(例如「编辑」)。 */
+    actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = scrollState ?: rememberScrollState()
-    // 带着位置重新进入组合(切页回来)时,首帧布局里晚一帧才出来的内容(简约列表的卡片脚注,见 rememberCardNote)还没占位,
+    // 带着位置重新进入组合(切页回来)时,首帧布局里晚一帧才出来的内容(读数据后才长出来的行、卡片)还没占位,
     // 可滚动上限偏小,带着的位置会被截短:等上限长回来、这期间没人动过,再放回原来的位置。
     // 带进来的位置要在组合里读:LaunchedEffect 的协程是派发后才跑的,那时首帧布局可能已经把它截短了
     val wanted = remember(scroll) { scroll.value }
@@ -60,7 +63,7 @@ fun PageScaffold(
     }
     PageBackground(modifier) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(title, MikaIcons.Back, onBack, stringResource(R.string.back))
+            TopBar(title, MikaIcons.Back, onBack, stringResource(R.string.back), right = actions)
             Column(
                 Modifier.weight(1f).fillMaxWidth().then(viewportModifier)
                     .onPlaced { placed.complete(Unit) }

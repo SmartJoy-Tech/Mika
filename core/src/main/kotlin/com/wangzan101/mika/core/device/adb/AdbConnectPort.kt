@@ -127,5 +127,7 @@ class AdbConnectPort(
 
     companion object {
         const val LOCALHOST = "127.0.0.1"
+        /** `adb tcpip` 打开的本机端口(USB 启动命令里用的就是它)。 */
+        const val TCPIP_PORT = 5555
     }
 }

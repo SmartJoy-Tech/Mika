@@ -1,8 +1,8 @@
 <resources>
     <string name="trace_switch">Rekam jejak terperinci</string>
-    <string name="trace_switch_detail">Untuk eksekusi baru. Teks permintaan mungkin berisi informasi pribadi. Menonaktifkan ini langsung menghentikan perekaman.</string>
+    <string name="trace_switch_detail">Berisi isi permintaan, mungkin pribadi</string>
     <string name="trace_storage_limit">Batas penyimpanan jejak</string>
-    <string name="trace_storage_hint">Jejak lama yang sudah selesai dihapus saat ruang dibutuhkan.</string>
+    <string name="trace_storage_hint">Saat penuh, yang terlama dihapus</string>
     <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">Jejak terperinci</string>
     <string name="trace_partial">Catatan sebagian</string>

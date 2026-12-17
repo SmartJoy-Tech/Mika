@@ -57,6 +57,7 @@
     <string name="selfcheck_advice_read">Kontrol di halaman tidak bisa dibaca. Matikan lalu aktifkan lagi aksesibilitas Mika, kemudian jalankan lagi.</string>
     <string name="selfcheck_advice_blank">Gambar layar virtual hitam seluruhnya atau kosong. Mohon laporkan.</string>
     <string name="selfcheck_advice_action">Beberapa tindakan tidak berefek (lihat laporan). Mohon laporkan.</string>
+    <string name="selfcheck_advice_key_denied">Android menolak penekanan tombol dari Mika (misalnya Kembali): asisten bawaan tidak punya izin untuk mengirim tombol di ponsel ini.</string>
     <string name="selfcheck_advice_frames">Layar virtual berhenti diperbarui setelah beberapa saat, jadi tugas bisa tersangkut. Mohon laporkan.</string>
     <string name="selfcheck_advice_main">Layar Anda berubah selama pemeriksaan. Jika Anda tetap di halaman ini, mohon laporkan.</string>
     <string name="selfcheck_advice_no_webview">Tidak ada WebView yang bisa dipakai di sistem ini, jadi browser bawaan tidak bisa bekerja. Instal atau perbarui komponen WebView sistem.</string>

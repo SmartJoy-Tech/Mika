@@ -36,6 +36,8 @@ import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.ui.components.Hairline
 import com.wangzan101.mika.ui.components.PageBackground
 import com.wangzan101.mika.ui.components.RowChevron
+import com.wangzan101.mika.ui.components.ListRow
+import com.wangzan101.mika.ui.components.RowValue
 import com.wangzan101.mika.ui.components.TopBar
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaShapes
@@ -54,8 +56,9 @@ fun ModelsScreen(
     onOpenUsage: (() -> Unit)? = null,
     onOpenVoiceCatalog: (() -> Unit)? = null,
     onOpenCallMode: (() -> Unit)? = null,
+    onOpenWebSearch: (() -> Unit)? = null,
 ) {
-    ModelSetupScreen(store, onboarding = false, onBack = onBack, onDone = onBack, onOpenSpeech = onOpenSpeech, onOpenVoice = onOpenVoice, onOpenImage = onOpenImage, onOpenVideo = onOpenVideo, onOpenUsage = onOpenUsage, onOpenVoiceCatalog = onOpenVoiceCatalog, onOpenCallMode = onOpenCallMode)
+    ModelSetupScreen(store, onboarding = false, onBack = onBack, onDone = onBack, onOpenSpeech = onOpenSpeech, onOpenVoice = onOpenVoice, onOpenImage = onOpenImage, onOpenVideo = onOpenVideo, onOpenUsage = onOpenUsage, onOpenVoiceCatalog = onOpenVoiceCatalog, onOpenCallMode = onOpenCallMode, onOpenWebSearch = onOpenWebSearch)
 }
 
 /** 子页面共用的骨架:顶栏 + 可滚动内容。 */
@@ -74,39 +77,18 @@ internal fun Page(title: String, onBack: () -> Unit, content: @Composable () -> 
     }
 }
 
-/** 用途卡:大图标块、「名字 · 做什么」、选了什么(模型名用等宽字)、说明。 */
+/**
+ * 用途一行,和设置里别的行一个样子:标题是用途。选了具体模型时模型名写在标题下(长名字也放得下);
+ * 选的是「不用」「用主模型」这类选项时写在右边当值,标题下是补充说明。
+ */
 @Composable
 internal fun RoleCard(icon: ImageVector, label: String, line: ModelsCopy.RoleLine, first: Boolean = false, tag: String, onClick: () -> Unit) {
-    val c = MikaTheme.colors
-    Column {
-        if (!first) Hairline(start = 0.dp)
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onClick).testTag(tag).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(Modifier.size(40.dp).background(c.neutralSoft, RoleTileShape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(21.dp), tint = c.ink)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MikaType.Hint, color = c.ink3)
-                Text(
-                    line.title, Modifier.padding(top = 1.dp), style = MikaType.BodyStrong,
-                    fontFamily = if (line.isModel) FontFamily.Monospace else null, color = if (line.unset) c.ink3 else c.ink,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (line.subtitle.isNotEmpty()) {
-                    Text(
-                        line.subtitle, Modifier.padding(top = 1.dp), style = MikaType.Caption,
-                        color = if (line.subtitleOk) c.ok else c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            RowChevron()
-        }
+    val sub = if (line.isModel) listOf(line.title, line.subtitle).filter { it.isNotEmpty() }.joinToString(" · ") else line.subtitle
+    ListRow(icon, label, subtitle = sub.ifEmpty { null }, first = first, onClick = onClick, modifier = Modifier.testTag(tag), titleMaxLines = 1) {
+        if (!line.isModel) RowValue(line.title)
+        RowChevron()
     }
 }
-
-private val RoleTileShape = MikaShapes.Chip
 
 /** 服务商一行:左边是名字首字的图标块;[warning] 是要提醒的一句(用提醒色另起一行)。 */
 @Composable

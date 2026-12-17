@@ -54,7 +54,7 @@ class RemoteConversationReader(
     }
 
     override fun running(): List<RemoteRunning> = runs().take(RemoteCompanion.MAX_RUNNING).map { run ->
-        RemoteRunningView.of(run.conversationId, run.goal, run.state.value, run.runId.value)
+        RemoteRunningView.of(run.conversationId, run.shownGoal, run.state.value, run.runId.value)
     }
 
     private fun clip(text: String, max: Int): String = RemoteText.clip(text, max).text

@@ -248,6 +248,7 @@ internal class TextInput(private val screen: AndroidScreen) {
         }
         if (screen.blockedFocusedEditor()) return ActionResult.Failed(AndroidScreen.EDITOR_NOT_VISIBLE)
         val sent = runCatching { screen.shell.injectAsciiText(screen.displayId, taskId, pkg, text) }.getOrDefault(AsciiTextKeys.UNCONFIRMED)
+            .also { if (it != AsciiTextKeys.DISPATCHED) screen.noteKeyFailure() }
         return when (sent) {
             AsciiTextKeys.NOT_SENT -> null
             AsciiTextKeys.DISPATCHED -> screen.ok(
@@ -530,15 +531,14 @@ internal class TextInput(private val screen: AndroidScreen) {
             )
         }
         if (screen.blockedFocusedEditor()) return ActionResult.Failed(AndroidScreen.EDITOR_NOT_VISIBLE)
-        if (!screen.shell.injectKey(screen.displayId, KeyEvent.KEYCODE_DEL)) return screen.ok(
+        if (!screen.injectKey(KeyEvent.KEYCODE_DEL)) return screen.ok(
             verification = Verification.UNKNOWN,
             hint = "Delete did not confirm delivery. Check the field before trying to clear it again.",
         )
         return UnseenField.cleared(screen.verified { true }, keyboardUp, atPoint)
     }
 
-    internal fun ctrlKey(keyCode: Int): Int =
-        runCatching { screen.shell.injectCtrlKey(screen.displayId, keyCode) }.getOrDefault(AsciiTextKeys.UNCONFIRMED)
+    internal fun ctrlKey(keyCode: Int): Int = screen.injectCtrlKey(keyCode)
 
     /** 这块屏上弹着输入法(这时按返回,安卓先收起输入法)。 */
     fun keyboardUp(): Boolean = screen.hasDisplay && imeBox() != null

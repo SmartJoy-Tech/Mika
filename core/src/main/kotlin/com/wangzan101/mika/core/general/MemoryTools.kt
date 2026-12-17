@@ -36,7 +36,7 @@ import kotlinx.serialization.json.put
 private const val MEMORY_SEARCH_LIMIT = 8
 
 /**
- * 按规矩不收(不是用户说的、敏感、没明确要改删):这是对这一条的答复,不是操作出了故障。不计入连续失败——
+ * 按规矩不收(不是用户说的、没明确要改删):这是对这一条的答复,不是操作出了故障。不计入连续失败——
  * 用户让一次记好几条时,其中几条不收很正常,为此把整个任务按「操作连续失败」停掉的话,已经存上的那几条也跟着算成了失败。
  * 仍然标成不可恢复:同一条别再试。存储满了、读不出来这类真的故障不走这里。
  *
@@ -65,7 +65,8 @@ internal object MemorySearch : AgentTool {
 
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
         val q = a.str("query", max = 100)!!
-        val found = MemoryIndex(ctx.config.memory!!.items.value).search(q, MEMORY_SEARCH_LIMIT)
+        // 查找,不是按相关性召回:同一个词在好几条记忆里都有也照样列出来,后面改、删才找得到用户指的那一条
+        val found = MemoryIndex(ctx.config.memory!!.items.value).lookup(q, MEMORY_SEARCH_LIMIT)
         ctx.noteMemorySearch(found.map { (m, _) -> m.id })
         return ok {
             put("memories", JsonArray(found.map { (m, _) ->
@@ -134,15 +135,17 @@ internal object MemorySave : AgentTool {
                 return refused(ctx, a, "inference_not_requested", Feedback["memory.inference_not_requested"])
             }
         }
+        // 用户让记、内容又出自他自己的话:照存,密码、号码也一样(「记住我家 wifi 密码是 …」),用户的要求就是依据。
+        // Mika 自己归纳出来的(具体值不是用户说的)仍过敏感信息这一关
         val added = store.add(kind, content, keywords, MemorySource(if (inferred) MemoryContext.INFERRED else "user_said", quote.trim(),
-            ctx.config.conversationId, store.clock(), ctx.config.runSpec?.provenance?.origin?.name))
+            ctx.config.conversationId, store.clock(), ctx.config.runSpec?.provenance?.origin?.name), userAsked = !inferred)
         added.getOrNull()?.let(ctx::noteSaved)
         return added.fold(
             onSuccess = { c ->
                 ok {
                     put("id", c.item.id); put("kind", c.item.kind.name); put("status", c.item.status.name)
                     if (inferred) { put("inferred", true); put("note", Feedback["memory.saved_as_inferred"]) }
-                }
+                }.committing()
             },
             onFailure = { e ->
                 when ((e as? MemoryRejected)?.code) {
@@ -215,7 +218,7 @@ internal object MemoryEdit : AgentTool {
         val type = if (carried && before?.source?.type == MemoryContext.INFERRED) MemoryContext.INFERRED else "user_said"
         val changed: Result<Change> = when (op) {
             "update" -> store.update(id, content!!, keywords,
-                MemorySource(type, quote.trim(), ctx.config.conversationId, store.clock(), ctx.config.runSpec?.provenance?.origin?.name))
+                MemorySource(type, quote.trim(), ctx.config.conversationId, store.clock(), ctx.config.runSpec?.provenance?.origin?.name), userAsked = true)
             "delete" -> store.forget(id)
             else -> throw ArgError("op", "must be update or delete")
         }
@@ -229,11 +232,10 @@ internal object MemoryEdit : AgentTool {
                         is Change.Forgot -> put("deleted", true)
                         else -> Unit
                     }
-                }
+                }.committing()
             },
             onFailure = { e ->
                 when ((e as? MemoryRejected)?.code) {
-                    "sensitive" -> refused(ctx, a, "sensitive", Feedback["memory.sensitive"])
                     "unavailable" -> fail("memory_unavailable", Feedback["memory.unavailable"], recoverable = false)
                     "not_found" -> fail("not_found", Feedback["memory.not_found"], recoverable = true)
                     "duplicate_id" -> fail("ambiguous_target", Feedback["memory.ambiguous_target"], recoverable = false)

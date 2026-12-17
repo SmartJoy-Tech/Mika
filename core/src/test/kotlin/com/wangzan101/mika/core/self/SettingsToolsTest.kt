@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 看设置是只读的一件,改设置是会写的另一件;用户没允许时两件都不出现。 */
+/** 看设置是只读的一件,改设置是会写的另一件;没给设置入口时两件都不出现。 */
 class SettingsToolsTest {
     private val values = mutableMapOf("appearance" to "system")
     private val port = object : SelfConfig {

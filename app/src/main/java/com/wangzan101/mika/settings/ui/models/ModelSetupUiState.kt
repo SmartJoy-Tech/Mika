@@ -75,6 +75,19 @@ interface SignInBrowser {
     fun page(failure: String?): String
 }
 
+/** 校验服务商接口地址：空、协议非 http/https、未填 Cloudflare 账号、或格式非法时返回提示。 */
+internal fun baseUrlProblem(raw: String): String? {
+    val trimmed = raw.trim()
+    return when {
+        trimmed.isEmpty() -> tr(R.string.model_need_url)
+        !trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true) ->
+            tr(R.string.model_url_scheme)
+        trimmed.contains("{account_id}") -> tr(R.string.model_url_account_id)
+        Provider.cleanBaseUrl(trimmed) == null -> tr(R.string.provider_url_invalid)
+        else -> null
+    }
+}
+
 /**
  * 「添加服务商」表单。[noList] 为真时上次测试没列出模型，可填 [model] 继续配置。
  * [manual] 为真时也显示手填模型名。[name] 是自定义服务商的名字(只有自定义才填,可不填,见 [providerName])。
@@ -95,6 +108,10 @@ data class AddForm(
     val name: String = "",
     val manual: Boolean = false,
     val nickname: String = "",
+    /** 选了「自定义地址」:还是这家预设,地址自己填(中转、代理)。 */
+    val customUrl: Boolean = false,
+    /** 测试进行到哪一步(给填 Key 页一步一步写出来);没在测试时为 null。 */
+    val progress: TestProgress? = null,
 ) {
     /** 显示「模型名」一栏:没列出模型,或用户要手填。 */
     val showModel: Boolean get() = noList || manual
@@ -115,15 +132,10 @@ data class AddForm(
     val isSelfHosted: Boolean get() = presetFor(preset).selfHosted
 
     /** 地址要用户填或改:自定义,自己跑的服务,或地址含参数的预设。Cloudflare 单独展示 Account ID 输入项。 */
-    val urlEditable: Boolean get() = (isCustom || isSelfHosted || presetFor(preset).urlEditable) && !isCloudflare
+    val urlEditable: Boolean get() = (customUrl || isCustom || isSelfHosted || presetFor(preset).urlEditable) && !isCloudflare
 
     val urlProblem: String?
-        get() = when {
-            baseUrl.isBlank() -> tr(R.string.model_need_url)
-            !baseUrl.trim().startsWith("http://") && !baseUrl.trim().startsWith("https://") -> tr(R.string.model_url_scheme)
-            baseUrl.contains("{account_id}") -> tr(R.string.model_url_account_id)
-            else -> null
-        }
+        get() = baseUrlProblem(baseUrl)
 
     /** 明文 http 又不在本机、局域网的地址:提醒一句,不拦着(见 [LocalHosts])。 */
     val unencryptedWarning: String?
@@ -184,6 +196,12 @@ data class AddForm(
     }
 }
 
+/** 测试并保存进行到哪:[listed] 读到几个模型([fromCatalog] 为真时是内置清单),[trying] 正在试能不能当主模型的那个。 */
+data class TestProgress(val listed: Int? = null, val fromCatalog: Boolean = false, val trying: String? = null)
+
+/** 填 Key 页存好的那一家:页面留着给看结果(拿到哪些模型、主模型设成谁)。 */
+data class SavedProvider(val id: String, val fromCatalog: Boolean)
+
 /**
  * 配置模型(上手时)和设置 › 模型共用的全部状态:已连接的服务商、添加服务商表单、三个用途。
  * [providers]、[configs]、[roles] 是 [ProviderStore] 的快照,[keyed] 是存了 Key 的服务商 id;
@@ -198,6 +216,8 @@ data class ModelSetupUi(
     val groups: List<ModelGroup> = emptyList(),
     val keyed: Set<String> = emptySet(),
     val providerKeyMap: Map<String, List<String>> = emptyMap(),
+    /** 各服务商池里被上游拒绝过(401/403)、这次运行里不再参与轮换的 Key,按服务商 id。 */
+    val rejectedProviderKeys: Map<String, Set<String>> = emptyMap(),
     val listing: Map<String, ListState> = emptyMap(),
     /** ChatGPT 服务商的账号;没有这家时为 null。 */
     val chatGptAccount: ChatGptAccount? = null,
@@ -222,6 +242,8 @@ data class ModelSetupUi(
     val probeNote: String? = null,
     /** 刚存下、推荐的模型没试通过的服务商 id:界面给「选主模型」的入口;选好了清掉。 */
     val pickToProbe: String? = null,
+    /** 填 Key 页刚存好的那一家(见 [SavedProvider]);关上表单时清掉。 */
+    val saved: SavedProvider? = null,
     /**
      * 选择页、「用作」面板保存模型的进度,按服务商 id。设主模型要先试调用(见 [ModelSetupViewModel.pick]),
      * 这时是 [ListState.Running];没通过是 [ListState.Failed]。

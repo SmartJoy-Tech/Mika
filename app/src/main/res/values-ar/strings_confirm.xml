@@ -12,4 +12,5 @@
     <string name="confirm_in_app">في %1$s</string>
     <string name="confirm_target">إلى: %1$s</string>
     <string name="confirm_content">المحتوى: %1$s</string>
+    <string name="confirm_allow_task">السماح طوال هذه المهمة</string>
 </resources>

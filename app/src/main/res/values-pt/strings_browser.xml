@@ -29,6 +29,7 @@
     <string name="browser_downloads">Downloads</string>
     <string name="browser_download_started">Baixando %1$s</string>
     <string name="browser_download_failed_start">Não é possível baixar este arquivo</string>
+    <string name="browser_download_too_large">O arquivo é grande demais para baixar</string>
     <string name="browser_download_empty">Ainda não há downloads</string>
     <string name="browser_download_running">Baixando…</string>
     <string name="browser_download_done">Baixado</string>
@@ -133,4 +134,10 @@
     <string name="browser_ask_web">Web</string>
     <string name="browser_ask_app">App</string>
     <string name="browser_ask_handling">A página é sua. Quando terminar, toque em “Concluir”.</string>
+    <string name="browser_app_link_ask_named">Abrir no %1$s?</string>
+    <string name="browser_app_link_ask_any">Abrir em outro app?</string>
+    <string name="browser_app_link_body">Esta página quer abrir um app.</string>
+    <string name="browser_app_link_store_body">O app que esta página quer abrir não está instalado. Abrir a loja de apps?</string>
+    <string name="browser_app_link_open">Abrir</string>
+    <string name="browser_app_link_none">Nenhum app deste telefone consegue abrir este link.</string>
 </resources>

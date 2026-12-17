@@ -69,4 +69,56 @@ class SensitiveFilterTest {
         assertNotNull(SensitiveFilter.hit("the verification code was 552211"))
         assertNotNull(SensitiveFilter.hit("security code 998"+"7"))
     }
+
+    @Test fun passwordWithSymbolsHit() {
+        assertEquals("password", SensitiveFilter.hit("WiFi密码是 P@ssw0rd!"))
+        assertNotNull(SensitiveFilter.hit("密码是 Abc@1234"))
+        assertNotNull(SensitiveFilter.hit("密码是 my_pass123"))
+        assertNotNull(SensitiveFilter.hit("密码是 'qwe!123'"))
+        assertNotNull(SensitiveFilter.hit("P@ssw0rd!是我的密码"))
+        assertNotNull(SensitiveFilter.hit("my password is C0rr3ct!Horse"))
+    }
+
+    @Test fun quotedPasswordHit() {
+        assertNotNull(SensitiveFilter.hit("邮箱密码是 \"abc12345\""))
+    }
+
+    @Test fun symbolRulesDoNotFlagDescriptions() {
+        assertNull(SensitiveFilter.hit("密码为 12-32 位")) // 纯数字带分隔符:说的是长度
+        assertNull(SensitiveFilter.hit("password is n/a"))
+        assertNull(SensitiveFilter.hit("密码是 \$DB_PASSWORD")) // 变量,不是密码本身
+        assertNull(SensitiveFilter.hit("密码是 <your-password>"))
+        assertNull(SensitiveFilter.hit("My password can't be reset online")) // 缩写里的撇号不算密码里的符号
+    }
+
+    // 以下三条是通用规则,不是个案:改宽、改窄正则时,任何一种写法坏了都会报出来
+
+    /** 带符号的密码包在哪种引号里、关键词在前在后、中文英文,都要拦;引号种类不该决定拦不拦。 */
+    @Test fun symbolPasswordInAnyQuoteHit() {
+        val quotes = listOf("\"" to "\"", "'" to "'", "“" to "”", "‘" to "’", "「" to "」", "『" to "』")
+        val secrets = listOf("abc!12345", "Mika_2024", "Home-5G#88", "p@ss-123", "zz!9yy8")
+        for ((open, close) in quotes) for (secret in secrets) {
+            val q = "$open$secret$close"
+            for (text in listOf("密码是 $q", "WiFi密码是$q", "邮箱密码:$q", "my password is $q", "password: $q", "${q}是我的密码")) {
+                assertEquals(text, "password", SensitiveFilter.hit(text))
+            }
+        }
+    }
+
+    /** 变量名、模板占位符、打码只是指代密码,不是密码本身:不论哪种写法都不拦。 */
+    @Test fun placeholdersAreNotPasswords() {
+        val placeholders = listOf(
+            "\$DB_PASSWORD", "\${WIFI_PASS}", "<your-password>", "<hidden>", "%WIFI_PASS%", "{{wifi_password}}", "[REDACTED]", "******",
+        )
+        for (p in placeholders) for (text in listOf("密码是 $p", "WiFi密码为$p", "password: $p", "my password is $p")) {
+            assertNull(text, SensitiveFilter.hit(text))
+        }
+    }
+
+    /** 只有数字和分隔符的一段说的是长度、规则,不是密码。 */
+    @Test fun digitOnlyRangesAreDescriptions() {
+        for (text in listOf("密码为 12-32 位", "密码是 1-2-3 位", "密码是 8~16 位", "密码为 6/8 位", "password is 8-64 characters")) {
+            assertNull(text, SensitiveFilter.hit(text))
+        }
+    }
 }

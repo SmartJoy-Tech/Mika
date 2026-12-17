@@ -24,4 +24,4 @@ companions/mika-feishu/.venv/bin/python -m pip install -e ./companions/mika-feis
 companions/mika-feishu/.venv/bin/python -m unittest discover -s companions/mika-feishu/tests -v
 ```
 
-On Windows, use `tools\mika-feishu\.venv\Scripts\python.exe`. Tests use fake phone HTTP endpoints and fake registration responses. They do not register real applications, send Feishu messages or execute phone tasks. A CI matrix covers Linux, macOS and Windows.
+On Windows, use `companions\mika-feishu\.venv\Scripts\python.exe`. Tests use fake phone HTTP endpoints and fake registration responses. They do not register real applications, send Feishu messages or execute phone tasks. A CI matrix covers Linux, macOS and Windows.

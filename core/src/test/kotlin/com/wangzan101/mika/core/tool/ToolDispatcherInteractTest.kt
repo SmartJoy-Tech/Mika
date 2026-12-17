@@ -187,7 +187,10 @@ class ToolDispatcherInteractTest {
 
     // ---------- 不可逆确认 ----------
 
-    /** 购物车页,屏上有应付金额:这里命中不可逆判定的动作都要花钱,询问时要先同意(只有花钱才问)。 */
+    /**
+     * 购物车页,屏上有应付金额。删东西不花钱、机主的任务里照做;这里在群聊里起的任务上跑,命中删除的动作
+     * (不可逆)被拦下(approval_unavailable),据此看各种交互有没有认出删除。
+     */
     private fun shop(vararg e: UiElement) = FakeWebPort().apply { elements = e.toList() + total }
     private val total = UiElement("@e9", "text", "合计 ¥25", 300, 1700, listOf(0, 800, 600, 860), null, false, false, false)
     private val field = UiElement("@e1", "edit", "留言", 500, 500, listOf(0, 400, 999, 600), null, true, true, false, focused = true)
@@ -200,7 +203,11 @@ class ToolDispatcherInteractTest {
             reply(call(INTERACT_TOOL, args)),
             reply(call("end_not_done", """{"message":"停"}""")),
         )
-        AgentLoop(m, toolDispatcher(FakeScreen(), web = web), "BASE", confirmations = ConfirmationGate()).run("做")
+        AgentLoop(m, toolDispatcher(FakeScreen(), web = web), "BASE", confirmations = ConfirmationGate()).run(
+            com.wangzan101.mika.core.run.RunSpec(com.wangzan101.mika.core.run.RunId("r"), "做", "th",
+                provenance = com.wangzan101.mika.core.run.RunProvenance(com.wangzan101.mika.core.run.RunOrigin.Channel,
+                    com.wangzan101.mika.core.run.Attendance.Reachable, groupChat = true)),
+            com.wangzan101.mika.core.run.RunInbox())
         return m.result(3)
     }
 
@@ -217,7 +224,7 @@ class ToolDispatcherInteractTest {
     @Test fun dragOntoDeleteNeedsConfirmation() = runTest {
         val web = shop(field, trash)
         val r = gated(web, """{"action":"drag","x":500,"y":500,"toRef":"@e2","snapshotId":"wt1-1"}""")
-        assertEquals("confirmation_required", r.s("error")); assertEquals("delete", r.s("action"))
+        assertEquals("approval_unavailable", r.s("error")); assertEquals("delete", r.s("action"))
         assertTrue(web.calls.none { it.startsWith("drag") })
     }
 
@@ -236,7 +243,7 @@ class ToolDispatcherInteractTest {
             """{"action":"select","ref":"@e2","snapshotId":"wt1-1","option":"x"}""")) {
             val web = shop(field, trash, city)
             val r = gated(web, args)
-            assertEquals(args, "confirmation_required", r.s("error")); assertEquals("delete", r.s("action"))
+            assertEquals(args, "approval_unavailable", r.s("error")); assertEquals("delete", r.s("action"))
             assertTrue(web.calls.none { it.startsWith("select") })
         }
     }
@@ -247,7 +254,7 @@ class ToolDispatcherInteractTest {
         for (key in listOf("Space", "Shift+Space", "Control+Enter")) {
             val web = shop(focusedTrash)
             val r = gated(web, """{"action":"key","key":"$key"}""")
-            assertEquals(key, "confirmation_required", r.s("error"))
+            assertEquals(key, "approval_unavailable", r.s("error"))
             assertTrue(web.calls.none { it.startsWith("combo") })
         }
     }
@@ -256,7 +263,7 @@ class ToolDispatcherInteractTest {
         // 焦点在「删除」上按删除键;页面本身(没有焦点元素)上按退格
         for ((elements, key) in listOf(listOf(focusedTrash) to "Delete", listOf(trash) to "Backspace", listOf(focusedTrash) to "d")) {
             val web = shop(*elements.toTypedArray())
-            assertEquals(key, "confirmation_required", gated(web, """{"action":"key","key":"$key"}""").s("error"))
+            assertEquals(key, "approval_unavailable", gated(web, """{"action":"key","key":"$key"}""").s("error"))
             assertTrue(web.calls.none { it.startsWith("combo") })
         }
         // 输入框里是编辑;页面本身上没声明的字母放行
@@ -276,7 +283,7 @@ class ToolDispatcherInteractTest {
         val del = UiElement("@e2", "option", "删除", 500, 600, listOf(0, 200, 999, 300), null, true, false, false)
         val web = shop(list, del)
         val r = gated(web, """{"action":"key","key":"ArrowDown"}""")
-        assertEquals("confirmation_required", r.s("error")); assertEquals("delete", r.s("action"))
+        assertEquals("approval_unavailable", r.s("error")); assertEquals("delete", r.s("action"))
         assertEquals("true", gated(shop(list, del), """{"action":"key","key":"Escape"}""").s("ok"))
     }
 

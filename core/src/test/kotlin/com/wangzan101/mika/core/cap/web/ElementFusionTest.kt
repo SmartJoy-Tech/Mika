@@ -73,6 +73,15 @@ class ElementFusionTest {
         assertEquals(mapOf("@e1" to 11, "@e2" to 12, "@e3" to 13), r.backendIds)
     }
 
+    /** 名字按单元截到 80:切点落在 emoji 中间时退一格,不以半个高代理结尾;不在中间的照旧。 */
+    @Test fun aNameIsNotCutInsideAnEmoji() {
+        val p = page(el("button", "", 10, 10, c = 1))
+        fun fused(name: String) = ElementFusion.fuse(input(p, listOf(11), listOf(root(), ax("1", 11, "button", name)))).elements[0].name
+        assertEquals("n".repeat(79), fused("n".repeat(79) + "🎉tail"))
+        assertEquals("n".repeat(80), fused("n".repeat(80) + "🎉tail"))
+        assertEquals("n".repeat(78) + "🎉", fused("n".repeat(78) + "🎉tail"))
+    }
+
     @Test fun fieldsKeepThePageNameThatCarriesTheValue() {
         val p = page(el("textbox", "邮箱：a@b.c", 10, 10, e = 1), el("textbox", "已填 6 位", 10, 60, e = 1), el("textbox", "", 10, 110, e = 1))
         val a = listOf(root(), ax("1", 1, "textbox", "邮箱"), ax("2", 2, "textbox", "密码"), ax("3", 3, "searchbox", "搜索站内"))

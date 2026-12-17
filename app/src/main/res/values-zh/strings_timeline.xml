@@ -13,7 +13,7 @@
     <string name="timing_retry">含重试 %1$s</string>
     <string name="duration_ms">%1$d 毫秒</string>
     <string name="duration_seconds_decimal">%1$s 秒</string>
-    <string name="result_error_detail">出错:%1$s</string>
+    <string name="result_error_detail">出错：%1$s</string>
     <string name="result_error">出错了</string>
     <string name="result_error_prefix">出错</string>
     <string name="result_effective">生效</string>
@@ -22,15 +22,14 @@
     <string name="guard_stop">守卫停止</string>
     <string name="guard_warn">守卫提醒</string>
     <string name="guard_with_what">%1$s:%2$s</string>
-    <string name="guard_repeating">同一个操作反复做</string>
     <string name="guard_no_progress">画面一直没变化</string>
     <string name="guard_failures">操作连续失败</string>
-    <string name="err_ref_expired">界面已经变了,要重新看屏幕</string>
+    <string name="err_ref_expired">界面已经变了，要重新看屏幕</string>
     <string name="err_no_app">还没打开 App</string>
     <string name="err_invalid_args">参数不对</string>
     <string name="err_op_failed">操作没成功</string>
     <string name="err_unknown_tool">没有这个工具</string>
-    <string name="err_protected">画面受保护,看不到</string>
+    <string name="err_protected">画面受保护，看不到</string>
     <string name="err_confirm_required">要先征得你同意</string>
     <string name="err_confirm_mismatch">和你同意的内容对不上</string>
     <string name="err_confirm_declined">你没有同意</string>
@@ -44,7 +43,6 @@
     <string name="err_double_click">不支持双击</string>
     <string name="err_app_blocked">应用已被禁用</string>
     <string name="err_app_unverified">无法确认是哪个应用</string>
-    <string name="err_app_unavailable">应用访问设置不可用</string>
     <string name="err_app_protected">受保护的应用不能自动操作</string>
     <string name="verify_passed">核查通过</string>
     <string name="verify_unverified">没能核实</string>
@@ -52,7 +50,7 @@
     <string name="outcome_partial">只办成了一部分</string>
     <string name="outcome_not_possible">没有办成</string>
     <string name="outcome_succeeded">办成了</string>
-    <string name="outcome_unverified">办完了,没能核实</string>
+    <string name="outcome_unverified">办完了，没能核实</string>
     <string name="outcome_failed">没有完成</string>
     <string name="outcome_unfinished">没有结束</string>
     <string name="duration_s">%1$d 秒</string>
@@ -85,9 +83,10 @@
     <string name="timeline_export_hint">将每次模型回复的 Token 用量、缓存命中和上下文压缩事件保存为 JSONL。</string>
     <string name="timeline_exported">已保存用量记录</string>
     <string name="timeline_export_failed">没能导出用量记录，请检查记录是否还在、所选位置能否写入。</string>
+    <string name="timeline_export_run">导出本次记录</string>
+    <string name="timeline_export_run_hint">把这次运行的步骤（已隐去敏感信息）、Mika 最近的警告和崩溃记录打成 zip 分享出去，不含截图。</string>
+    <string name="timeline_export_run_failed">没能导出本次记录，记录可能已被清理。</string>
     <string name="timeline_running">进行中</string>
     <string name="timeline_step_limit">步数</string>
     <string name="timeline_step_limit_value">%1$d / %2$d</string>
-    <string name="timeline_token_budget">Token 预算</string>
-    <string name="timeline_token_budget_value">%1$s / %2$s</string>
 </resources>

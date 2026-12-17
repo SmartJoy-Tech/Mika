@@ -55,6 +55,7 @@ class RetryPolicy(
             is ModelError.RateLimited -> "rate_limited"
             is ModelError.Network -> "network"
             is ModelError.StreamCut -> "stream_cut"
+            is ModelError.BadResponse -> if (e.inStream) "stream_bad_response" else "BadResponse"
             is ModelError.Server -> "server_${e.status}"
             is ModelError.Proxy -> if (e.failure == ProxyFailure.Unreachable) "proxy_unreachable" else "proxy_auth"
             else -> e::class.simpleName.orEmpty()

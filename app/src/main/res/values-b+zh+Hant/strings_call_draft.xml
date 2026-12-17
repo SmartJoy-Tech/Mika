@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">微信跟進草稿</string>
+    <string name="calls_draft_title">跟進訊息草稿</string>
     <string name="calls_draft_edit">編輯</string>
     <string name="calls_draft_copy">複製</string>
     <string name="calls_draft_copied">已複製</string>

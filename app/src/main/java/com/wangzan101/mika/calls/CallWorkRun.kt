@@ -13,6 +13,8 @@ import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.R
 import com.wangzan101.mika.voice.cascade.CallUse
 import com.wangzan101.mika.voice.cascade.CascadeCallProvider
+import com.wangzan101.mika.calls.persona.PersonaCalls
+import com.wangzan101.mika.calls.persona.PersonaPrompt
 import com.wangzan101.mika.voice.model.VoiceErrorCategory
 import com.wangzan101.mika.voice.model.VoiceModelError
 import kotlinx.coroutines.CancellationException
@@ -34,9 +36,9 @@ import com.wangzan101.mika.calls.CallRuntime.Companion.TOKEN
 internal fun CallRuntime.startWork(attempt: Work) {
     check(work == null)
     work = attempt
-    detail = app.getString(
+    detail = CallText.raw(app.getString(
         if (attempt.automatic) R.string.calls_answer_pending else R.string.calls_notification_preparing,
-    )
+    ))
     if (attempt.automatic) {
         attempt.autoDelayEndsAt = SystemClock.elapsedRealtime() + attempt.config.autoAnswerDelaySeconds * 1_000L
     }
@@ -53,7 +55,7 @@ internal suspend fun CallRuntime.waitAutoAnswerDelay(w: Work) {
         publish()
     }
     w.autoDelayEndsAt = null
-    detail = app.getString(R.string.calls_notification_answer_preparing)
+    detail = CallText.raw(app.getString(R.string.calls_notification_answer_preparing))
     publish()
 }
 
@@ -61,13 +63,13 @@ internal suspend fun CallRuntime.waitAutoAnswerDelay(w: Work) {
 internal suspend fun CallRuntime.ensureOutgoingForegroundService(w: Work) {
     if (standbyService == null) {
         if (!requestCallForegroundService(incoming = false)) {
-            throw CallProblem(standbyStartError ?: "外呼后台电话服务未能启动，未拨号")
+            throw CallProblem(standbyStartError ?: CallMsg.OUTGOING_SERVICE_NOT_STARTED())
         }
         if (!awaitCallForegroundReady(
                 isStarting = { standbyStarting },
                 isReady = { work === w && standbyService?.leaseAvailable == true },
             )) {
-            throw CallProblem(standbyStartError ?: "Android 未确认外呼后台电话服务启动，未拨号")
+            throw CallProblem(standbyStartError ?: CallMsg.OUTGOING_SERVICE_UNCONFIRMED())
         }
     }
     requireOutgoingForegroundService(w)
@@ -76,74 +78,89 @@ internal suspend fun CallRuntime.ensureOutgoingForegroundService(w: Work) {
 internal fun CallRuntime.requireOutgoingForegroundService(w: Work) {
     val leaseReady = standbyService?.leaseAvailable == true && CallStandbyService.notificationsAvailable(app)
     if (work !== w || !leaseReady || !hasOutgoingForegroundWork()) {
-        throw CallProblem(standbyStartError ?: "外呼后台电话服务不可用，AI 未执行后续操作")
+        throw CallProblem(standbyStartError ?: CallMsg.OUTGOING_SERVICE_UNAVAILABLE())
     }
 }
 
 internal suspend fun CallRuntime.runWork(w: Work) {
     try {
-        if (!notifications.show(w.id, detail.orEmpty(), ringing = w.direction == CallDirection.INCOMING)) {
-            throw CallProblem("需要打开 AI 电话通知，才能随时取消或接管")
+        if (!notifications.show(w.id, detail?.display().orEmpty(), ringing = w.direction == CallDirection.INCOMING)) {
+            throw CallProblem(CallMsg.NEED_CALL_NOTIFICATIONS())
         }
         if (!interactiveForeground()) acquireCallWakeLock(w, 20_000L)
         if (w.direction == CallDirection.OUTGOING) ensureOutgoingForegroundService(w)
         if (w.automatic) waitAutoAnswerDelay(w)
         prerequisite(ignoreWork = true)?.let { throw CallProblem(it) }
         validateTarget(w)
-        val helper = shell ?: throw CallProblem("Mika 内置助手未连接")
+        val helper = shell ?: throw CallProblem(CallMsg.HELPER_NOT_CONNECTED())
         val migrated = realtimeController.migrated
         val standard = standardCalls
         // 标准通话:所属任务的状态每轮作为尾随附注给电话前台,系统提示保持字节不变
         val languageTag = callLanguageTag()
         val ownerBackground = w.ownerTask?.let { PhoneDesk.background(it, languageTag = languageTag) }
+        // 通话人设(AI 电话 › 通话人设):只用于中文电话,读不出或选了「不用人设」时不用。外拨带任务的标准通话预备台词、选句,只接对 Mika 说的话
+        val persona = if (CallPolicy.isChineseLanguage(languageTag)) withContext(Dispatchers.IO) { personas.snapshot() }?.takeIf { it.enabled } else null
+        val planner = if (standard && persona != null && w.direction == CallDirection.OUTGOING) {
+            w.task?.let { withContext(Dispatchers.IO) { PersonaCalls.planner(app, persona, it) } }
+        } else null
+        w.planner = planner
+        planner?.start()
         val provider = if (standard) CascadeCallProvider(cascade, CallUse.Phone, background = ownerBackground,
-            meter = w.ownerConversationId?.let(app.conversations::meter)) else if (migrated) {
+            meter = w.ownerConversationId?.let(app.conversations::meter), planner = planner,
+            ignoreMarks = if (persona != null) PersonaPrompt.IGNORE_MARKS else emptyList()) else if (migrated) {
             try {
                 realtimeController.callProvider()
             } catch (e: VoiceModelError) {
-                throw CallProblem("实时语音配置不可用，请检查语音模型")
+                throw CallProblem(CallMsg.VOICE_CONFIG_UNAVAILABLE_MODEL())
             }
         } else ProfileRealtimeProvider()
         val profile = if (migrated) {
             activeVoiceProfile()
         } else {
             voiceProfiles.get(w.config.activeVoiceProfileId)
-                ?: throw CallProblem("实时语音配置不可用，请重新选择")
+                ?: throw CallProblem(CallMsg.VOICE_CONFIG_UNAVAILABLE_RESELECT())
         }
         val credentials = if (standard) VolcRealtimeCredentials() else if (migrated) {
             try {
                 realtimeController.credentials()
             } catch (e: VoiceModelError) {
-                throw CallProblem("实时语音凭据不可用，请重新保存")
+                throw CallProblem(CallMsg.VOICE_CREDENTIALS_UNAVAILABLE())
             }
         } else {
             withContext(Dispatchers.IO) { voiceProfiles.credentials(profile.id) }
-                ?: throw CallProblem("实时语音凭据不可用，请重新保存")
+                ?: throw CallProblem(CallMsg.VOICE_CREDENTIALS_UNAVAILABLE())
         }
-        if (!probeAudio()) throw CallProblem(audioDetail ?: "此设备的双向通话音频不可用")
+        if (!probeAudio()) throw CallProblem(audioDetail ?: CallMsg.TWO_WAY_AUDIO_UNAVAILABLE())
         if (shell !== helper || w.config.audioMode != settings.state.value.audioMode) {
-            throw CallProblem("通话音频设置已变化，请重试")
+            throw CallProblem(CallMsg.AUDIO_SETUP_CHANGED_RETRY())
         }
         validateTarget(w)
         val ownerRules = withContext(Dispatchers.IO) {
             runCatching { instructions.promptSnapshot() }
-                .getOrElse { throw CallProblem("无法读取电话交代，未由 AI 操作电话") }
+                .getOrElse { throw CallProblem(CallMsg.INSTRUCTIONS_UNREADABLE()) }
         }
         validateTarget(w)
         // 现有电话提示在前,电话前台说明在后;实时通话把开场时所属任务的状态写进提示,之后变了再推
-        val systemPrompt = PhoneDesk.systemPrompt(
+        val basePrompt = PhoneDesk.systemPrompt(
             CallPolicy.prompt(w.config.systemPrompt, w.direction, ownerRules, task = w.task, languageTag = languageTag) + CallRuntime.phoneDtmfPrompt(languageTag),
             task = w.task.takeIf { w.direction == CallDirection.OUTGOING },
             openingOwnerTask = if (standard) null else PhoneDesk.renderOwnerTask(w.ownerTask?.value, languageTag = languageTag),
             canCue = PhoneDesk.canCue(standard, profile.protocol),
             languageTag = languageTag,
         )
+        // 人设接在电话提示后面;实时语音的提示有长度限制,放不下就照常不带人设
+        val personaPrompt = persona?.let { basePrompt + PersonaPrompt.systemBlock(it, standard, outgoing = w.direction == CallDirection.OUTGOING) }
+        val systemPrompt = when {
+            personaPrompt == null || standard -> personaPrompt ?: basePrompt
+            runCatching { provider.validate(profile, personaPrompt, enablePhoneDtmf = true) }.isSuccess -> personaPrompt
+            else -> basePrompt
+        }
         try {
             provider.validate(profile, systemPrompt, enablePhoneDtmf = true)
         } catch (_: IllegalArgumentException) {
-            throw CallProblem("实时语音配置或本次交代无效，未由 AI 操作电话；请检查配置或缩短交代")
+            throw CallProblem(CallMsg.CONFIG_OR_TASK_INVALID())
         } catch (_: VoiceModelError) {
-            throw CallProblem("实时语音配置不可用，未由 AI 操作电话")
+            throw CallProblem(CallMsg.VOICE_CONFIG_UNAVAILABLE_NO_AI())
         }
         val session = startCallSession(
             direction = w.direction,
@@ -153,15 +170,15 @@ internal suspend fun CallRuntime.runWork(w: Work) {
                 val connected = withTimeoutOrNull(5_000L) {
                     provider.connect(profile, credentials, systemPrompt, enablePhoneDtmf = true, languageTag = languageTag)
                         .also { w.session = it } // Adopt before the timeout/cancellation boundary.
-                } ?: throw CallProblem("实时语音连接超时，未由 AI 接管")
-                if (!connected.setMuted(true)) throw CallProblem("实时语音服务未进入就绪状态")
+                } ?: throw CallProblem(CallMsg.VOICE_CONNECT_TIMEOUT())
+                if (!connected.setMuted(true)) throw CallProblem(CallMsg.VOICE_NOT_READY())
                 validateSessionTarget(w, helper)
                 connected
             },
             awaitCarrier = {
                 if (!withContext(Dispatchers.IO) { access.ready() }) {
                     armed = false
-                    throw CallProblem("系统通话管理权限不可用，未由 AI 操作电话")
+                    throw CallProblem(CallMsg.TELECOM_UNAVAILABLE_NO_AI())
                 }
                 prerequisite(ignoreWork = true)?.let { throw CallProblem(it) }
                 val ringingCall = w.track
@@ -169,35 +186,35 @@ internal suspend fun CallRuntime.runWork(w: Work) {
                         settings.state.value.incomingScope == IncomingScope.STRANGERS)) {
                     val number = ringingCall.number
                     if (number == null || !isUnsavedNumber(number) || ringingCall.number != number) {
-                        throw CallProblem(app.getString(R.string.calls_strangers_note))
+                        throw CallProblem(CallText.raw(app.getString(R.string.calls_strangers_note)))
                     }
                 }
                 validateTarget(w)
                 w.mediaStage = MediaStage.TELECOM_CONNECT
                 if (w.direction == CallDirection.INCOMING) {
-                    val target = w.track ?: throw CallProblem("来电已结束")
+                    val target = w.track ?: throw CallProblem(CallMsg.INCOMING_ENDED())
                     w.answerSent = true
                     w.telecomActionIssued = true
-                    detail = "正在等待 Android 确认接听"
+                    detail = CallMsg.WAITING_ANSWER_CONFIRM()
                     if (runCatching { target.call.answer(VideoProfile.STATE_AUDIO_ONLY) }.isFailure) {
-                        throw CallProblem("Android 未能发出接听请求")
+                        throw CallProblem(CallMsg.ANSWER_NOT_SENT())
                     }
                     publish()
                 } else {
-                    if (liveCalls().isNotEmpty() || managedCallPresent() != false) throw CallProblem("已有通话或无法确认空闲，未拨号")
-                    val sim = w.sim ?: throw CallProblem("没有可用的 SIM")
-                    val number = w.requestedNumber ?: throw CallProblem("没有可用的电话号码")
+                    if (liveCalls().isNotEmpty() || managedCallPresent() != false) throw CallProblem(CallMsg.BUSY_NOT_DIALED())
+                    val sim = w.sim ?: throw CallProblem(CallMsg.NO_SIM())
+                    val number = w.requestedNumber ?: throw CallProblem(CallMsg.NO_NUMBER())
                     // Recheck the chosen account before placing the call; Telecom must not fall
                     // back to another SIM if the selection disappeared during preparation.
                     readSims()
                     if (w.lockedDialTicket != null && !withContext(Dispatchers.IO) { access.ready() }) {
                         armed = false
-                        throw CallProblem("系统通话管理权限不可用，未执行锁屏拨出")
+                        throw CallProblem(CallMsg.TELECOM_UNAVAILABLE_LOCKED())
                     }
-                    if (sims.none { it.handle == sim.handle }) throw CallProblem("选定的拨号 SIM 已不可用，请重新选择")
+                    if (sims.none { it.handle == sim.handle }) throw CallProblem(CallMsg.SELECTED_SIM_GONE())
                     prerequisite(ignoreWork = true)?.let { throw CallProblem(it) }
-                    if (liveCalls().isNotEmpty() || managedCallPresent() != false) throw CallProblem("已有通话或无法确认空闲，未拨号")
-                    if (isEmergency(number) != false) throw CallProblem("无法确认此号码可安全拨打")
+                    if (liveCalls().isNotEmpty() || managedCallPresent() != false) throw CallProblem(CallMsg.BUSY_NOT_DIALED())
+                    if (isEmergency(number) != false) throw CallProblem(CallMsg.NUMBER_UNCONFIRMED_SAFE())
                     val extras = Bundle().apply {
                         putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, sim.handle)
                         putBundle(TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS, Bundle().apply { putString(TOKEN, w.id) })
@@ -215,28 +232,28 @@ internal suspend fun CallRuntime.runWork(w: Work) {
                         false
                     }
                     lockedDial?.takeIf { it.ticket === w.lockedDialTicket }?.let {
-                        finishLockedDial(it, if (issued) "正在等待 Android 确认锁屏拨号" else "Android 拒绝锁屏拨号")
+                        finishLockedDial(it, if (issued) CallMsg.WAITING_LOCKED_DIAL_CONFIRM() else CallMsg.LOCKED_DIAL_REJECTED())
                     }
                     if (!issued) {
-                        throw CallProblem("Android 拒绝拨号")
+                        throw CallProblem(CallMsg.DIAL_REJECTED())
                     }
                     if (!waitFor(CallPolicy.DIAL_TIMEOUT_MS) { w.track != null }) {
-                        throw CallProblem("未收到该号码的 Android 通话回调，请查看系统拨号器")
+                        throw CallProblem(CallMsg.NO_DIAL_CALLBACK())
                     }
                 }
                 val limit = if (w.direction == CallDirection.INCOMING) CallPolicy.CONTROL_TIMEOUT_MS else 55_000L
                 if (!waitFor(limit) { w.track?.phase == CallPhase.ACTIVE }) {
-                    throw CallProblem("Android 未确认通话接通，电话由系统处理")
+                    throw CallProblem(CallMsg.CONNECT_UNCONFIRMED())
                 }
-                val target = w.track ?: throw CallProblem("通话已结束")
+                val target = w.track ?: throw CallProblem(CallMsg.ENDED())
                 if (!carrierCall(target.call) || liveCalls().singleOrNull() !== target) {
-                    throw CallProblem("当前通话无法由 AI 安全接管")
+                    throw CallProblem(CallMsg.UNSAFE_TAKEOVER())
                 }
                 w.activeAt = System.currentTimeMillis()
                 w.activeElapsed = SystemClock.elapsedRealtime()
                 acquireCallWakeLock(w)
                 w.bridging = true
-                detail = "已接通，正在建立双向音频"
+                detail = CallMsg.CONNECTED_BRIDGING()
                 publish()
             },
         )
@@ -247,58 +264,62 @@ internal suspend fun CallRuntime.runWork(w: Work) {
         throw e
     } catch (e: CallProblem) {
         debugMediaException(w, e)
-        w.stopReason.record(e.message ?: "AI 电话未就绪")
+        w.stopReason.record(e.text)
     } catch (e: CallMediaFailure) {
         debugMediaException(w, e)
+        w.audioFailed = true
         if (w.stopReason.value == null) {
-            w.stopReason.record(shellAudioFailure(w) ?: e.message ?: "通话音频已断开")
+            w.stopReason.record(shellAudioFailure(w) ?: e.text)
         }
     } catch (e: VolcRealtimeException) {
         debugMediaException(w, e)
         w.stopReason.record(when (e.kind) {
-            VolcRealtimeException.Kind.AUTH -> "实时语音服务拒绝认证，请检查电话语音凭据和服务开通状态"
-            VolcRealtimeException.Kind.RATE_LIMITED -> "实时语音达到服务限额，电话由系统处理"
-            VolcRealtimeException.Kind.TIMEOUT, VolcRealtimeException.Kind.NETWORK -> "实时语音连接不可用，电话由系统处理"
-            VolcRealtimeException.Kind.BACKPRESSURE -> "实时音频拥塞，电话由系统处理"
-            else -> "实时语音服务未能继续，请检查通话配置"
+            VolcRealtimeException.Kind.AUTH -> CallMsg.VOICE_AUTH_REJECTED()
+            VolcRealtimeException.Kind.RATE_LIMITED -> CallMsg.VOICE_QUOTA_REACHED()
+            VolcRealtimeException.Kind.TIMEOUT, VolcRealtimeException.Kind.NETWORK -> CallMsg.VOICE_CONNECTION_UNAVAILABLE()
+            VolcRealtimeException.Kind.BACKPRESSURE -> CallMsg.VOICE_BACKPRESSURE()
+            else -> CallMsg.VOICE_SERVICE_STOPPED()
         })
     } catch (e: VoiceModelError) {
         debugMediaException(w, e)
         w.stopReason.record(when (e.category) {
-            VoiceErrorCategory.AUTH_FAILED -> "实时语音服务拒绝认证，请检查电话语音凭据和服务开通状态"
-            VoiceErrorCategory.RATE_LIMITED -> "实时语音达到服务限额，电话由系统处理"
-            VoiceErrorCategory.TIMEOUT, VoiceErrorCategory.NETWORK -> "实时语音连接不可用，电话由系统处理"
-            else -> "实时语音服务未能继续，请检查通话配置"
+            VoiceErrorCategory.AUTH_FAILED -> CallMsg.VOICE_AUTH_REJECTED()
+            VoiceErrorCategory.RATE_LIMITED -> CallMsg.VOICE_QUOTA_REACHED()
+            VoiceErrorCategory.TIMEOUT, VoiceErrorCategory.NETWORK -> CallMsg.VOICE_CONNECTION_UNAVAILABLE()
+            else -> CallMsg.VOICE_SERVICE_STOPPED()
         })
     } catch (e: Exception) {
         debugMediaException(w, e)
-        w.stopReason.record("AI 音频连接失败，电话由系统处理")
+        if (w.mediaStage == MediaStage.SHELL_OPEN || w.mediaStage == MediaStage.PCM_BRIDGE) w.audioFailed = true
+        w.stopReason.record(CallMsg.AUDIO_CONNECT_FAILED())
     } finally {
         withContext(NonCancellable) {
             w.mediaStage = MediaStage.RELEASE
             runCatching { w.session?.close() }.onFailure { debugMediaException(w, it) }
+            w.planner?.close()
             val restored = try { restoreAudio(w) } finally { releaseCallWakeLock(w) }
             if (w.stopReason.value == FAREWELL_ENDING) {
                 val target = w.track
                 val ended = target != null && (confirmedEnded(target) ||
                     waitFor(CallPolicy.CONTROL_TIMEOUT_MS) { confirmedEnded(target) } || confirmedEnded(target))
-                w.stopReason.refine(FAREWELL_ENDING, if (ended) CallEndText.FAREWELL_ENDED
-                    else "通话已收尾，Android 未确认挂断，已交还系统")
+                w.stopReason.refine(FAREWELL_ENDING, if (ended) CallMsg.FAREWELL_ENDED()
+                    else CallMsg.FAREWELL_UNCONFIRMED())
             }
-            val reason = w.stopReason.value ?: "AI 已退出，电话由系统处理"
+            val reason = w.stopReason.value ?: CallMsg.AI_EXITED()
             if (BuildConfig.DEBUG) w.mediaCounters.playbackDiagnostic()?.let { Log.d("MikaCallMedia", "playback $it") }
             w.track?.let {
                 if (w.telecomActionIssued) {
                     val answeredByAi = w.aiActive && w.direction == CallDirection.INCOMING
                     val summaryRequested = settings.state.value.summaryEnabled && w.transcript.isNotEmpty()
                     val record = CallRecord(w.id, it.number, w.direction, w.activeAt ?: it.createdAt,
-                        System.currentTimeMillis(), reason, w.transcript.toList(), task = w.task,
-                        audioReport = w.mediaCounters.recordReport(),
+                        System.currentTimeMillis(), reason.model, w.transcript.toList(), task = w.task, resultText = reason,
+                        audioReport = w.mediaCounters.recordReport(), audioFailed = w.audioFailed,
                         summaryStatus = if (summaryRequested) SummaryStatus.PENDING else SummaryStatus.NOT_REQUESTED)
                     scope.launch {
                         records.append(record)
                         if (answeredByAi) notifications.completed(w.id, record.number, w.direction,
                             summaryPending = summaryRequested)
+                        if (w.aiActive) askAudioCheckOnce(w.id)
                         if (summaryRequested) summarizeCall(w.id, record.transcript)
                     }
                 }
@@ -308,7 +329,7 @@ internal suspend fun CallRuntime.runWork(w: Work) {
                     finishLockedDial(it, reason, cancelUnplacedWork = false)
                 }
                 work = null
-                detail = if (restored) reason else "$reason；音频恢复尚未确认"
+                detail = if (restored) reason else CallMsg.AUDIO_RESTORE_UNCONFIRMED(reason)
                 if (w.lockedDialTicket != null) lockedDialDetail = detail
                 stopBackgroundStandbyIfUnneeded()
                 if (w.telecomActionIssued && w.track?.phase == CallPhase.ACTIVE) notifications.handoff()
@@ -343,7 +364,7 @@ internal fun CallRuntime.releaseCallWakeLock(w: Work) {
     runCatching { if (lock.isHeld) lock.release() }.onFailure { debugMediaException(w, it) }
 }
 
-internal fun CallRuntime.cancelWork(reason: String): Work? {
+internal fun CallRuntime.cancelWork(reason: CallText): Work? {
     val active = work ?: return null
     active.stopReason.record(reason)
     active.track?.suppressed = true
@@ -358,7 +379,7 @@ internal suspend fun CallRuntime.awaitCleanup(w: Work?): Boolean =
 internal suspend fun CallRuntime.awaitResult(w: Work): CallActionResult = try {
     w.result.await()
 } catch (e: CancellationException) {
-    if (!w.telecomActionIssued && !w.automatic && work === w) cancelWork("操作已取消，电话由系统处理")
+    if (!w.telecomActionIssued && !w.automatic && work === w) cancelWork(CallMsg.OPERATION_CANCELED())
     throw e
 }
 

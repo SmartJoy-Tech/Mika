@@ -5,22 +5,20 @@ import com.wangzan101.mika.core.agent.SystemPrompt
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.Message
+import com.wangzan101.mika.core.model.ModelName
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
 import com.wangzan101.mika.core.prompt.Prompts
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
-import java.lang.Character.UnicodeScript
 
 /**
  * 对话的标题:第一句话发出时请模型起一次,之后不再改。模型只拿到第一句话的文字(不带屏幕、历史和别的内容);
- * 起不出来(没模型、出错、超时、回得不像标题)就什么都不记,界面照旧用第一句话。
+ * 起不出来(没模型、出错、超时、回得不像标题,见 [clean])就换下一个模型,都不行就什么都不记,界面照旧用第一句话。
  */
 object ConversationTitler {
     const val TIMEOUT_MS = 8_000L
-    private const val MAX_TITLE_CJK = 16
-    private const val MAX_TITLE_ALPHABETIC = 40
     private const val MAX_INPUT = 400
 
     /**
@@ -70,29 +68,7 @@ object ConversationTitler {
     }
 
     private val TAG = Regex("</?\\s*message\\s*>", RegexOption.IGNORE_CASE)
-    private val WRAP = "\"'“”‘’「」『』《》`*#".toSet()
-    private val TAIL = "。.!！?？,，;；:：、 ".toSet()
 
-    /** 回复里第一行有字的当标题:去掉两头的引号和结尾标点、「标题:」前缀,过长截断;空的为 null。 */
-    fun clean(raw: String): String? {
-        var t = raw.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
-        t = t.replace(Regex("^(标题|title)\\s*[:：]\\s*", RegexOption.IGNORE_CASE), "")
-        t = t.trim { it in WRAP || it.isWhitespace() }.trimEnd { it in TAIL }.trim { it in WRAP || it.isWhitespace() }
-        val maxTitle = if (hasCjk(t)) MAX_TITLE_CJK else MAX_TITLE_ALPHABETIC
-        return t.take(maxTitle).takeIf(String::isNotBlank)
-    }
-
-    /** 按码点识别文字体系,包含兼容汉字和基本多文种平面以外的汉字。 */
-    private fun hasCjk(text: String): Boolean {
-        var index = 0
-        while (index < text.length) {
-            val codePoint = Character.codePointAt(text, index)
-            when (UnicodeScript.of(codePoint)) {
-                UnicodeScript.HAN, UnicodeScript.HIRAGANA, UnicodeScript.KATAKANA, UnicodeScript.HANGUL -> return true
-                else -> Unit
-            }
-            index += Character.charCount(codePoint)
-        }
-        return false
-    }
+    /** 回复当标题收不收,规则见 [ModelName]:超长(在回答、解释、拒绝而不是起标题)、空的为 null,不截一段凑数。 */
+    fun clean(raw: String): String? = ModelName.accept(raw, ModelName.Title)
 }

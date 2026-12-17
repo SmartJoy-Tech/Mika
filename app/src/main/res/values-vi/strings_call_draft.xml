@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">Bản nháp theo dõi WeChat</string>
+    <string name="calls_draft_title">Bản nháp tin nhắn theo dõi</string>
     <string name="calls_draft_edit">Sửa</string>
     <string name="calls_draft_copy">Sao chép</string>
     <string name="calls_draft_copied">Đã sao chép</string>

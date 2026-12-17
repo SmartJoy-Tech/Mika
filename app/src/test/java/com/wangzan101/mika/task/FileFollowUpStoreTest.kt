@@ -36,7 +36,7 @@ class FileFollowUpStoreTest {
         val dir = Files.createTempDirectory("mika-followups").toFile()
         try {
             val file = dir.resolve("followups.json")
-            val peer = ChannelPeer("wechat", "owner", "thread")
+            val peer = ChannelPeer("slack", "owner", "thread", group = "group", replyReference = "123.1")
             val item = QueuedFollowUp(
                 "message-2", "thread", "第二项", 2L, QueuedSource.Fallback,
                 provenance = RunProvenance(RunOrigin.Channel, Attendance.Reachable),
@@ -47,8 +47,8 @@ class FileFollowUpStoreTest {
             val restored = FollowUpQueue(FileFollowUpQueueStore(file)).changes.value.single()
 
             assertEquals(item, restored)
-            val authorized = taskUnlockAuthorization(restored.provenance.origin, restored.channelPeer) { candidate ->
-                candidate == peer
+            val authorized = taskUnlockAuthorization(restored.provenance.origin, restored.channelPeer, unlockEnabled = { true }) { channelId ->
+                { candidate: com.wangzan101.mika.core.run.ChannelPeer -> candidate == peer }.takeIf { channelId == peer.channelId }
             }
             assertTrue(requireNotNull(authorized).invoke())
         } finally {

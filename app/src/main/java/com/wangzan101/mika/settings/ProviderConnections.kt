@@ -3,6 +3,7 @@ package com.wangzan101.mika.settings
 import com.wangzan101.mika.core.model.ListedModel
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 // 服务商存储:连接、记住模型、验证状态与移除服务商
 /**
@@ -75,6 +76,57 @@ fun ProviderStore.setProviderNickname(providerId: String, nickname: String?) {
             if (it.id == providerId) it.copy(nickname = clean) else it
         }
         writeConfig()
+    }
+}
+
+/**
+ * 这家能否就地改接口地址:账号授权登录的服务商(ChatGPT、xAI、OAuth 登录的如 OpenRouter)由登录流程托管地址,不能改。
+ * [updateProviderBaseUrl] 和详情页地址行是否可点都只看这一处。
+ */
+val Provider.canEditBaseUrl: Boolean
+    get() = kind != ProviderConfig.Kind.ChatGpt && kind != ProviderConfig.Kind.Xai && signIn == null
+
+/**
+ * 就地修改已保存服务商的接口地址;保留服务商 id、Key 池、模型选择、备援链、模型组与模型级设置,
+ * 同步清理旧缓存模型条目上绑定的单模型端点,并按新地址重算预设会话头。
+ * 不能改地址的服务商见 [canEditBaseUrl]。
+ */
+fun ProviderStore.updateProviderBaseUrl(providerId: String, rawBaseUrl: String): BaseUrlUpdate {
+    val clean = Provider.cleanBaseUrl(rawBaseUrl) ?: return BaseUrlUpdate.Invalid
+    return synchronized(this) {
+        val current = provider(providerId) ?: return BaseUrlUpdate.Unsupported
+        if (!current.canEditBaseUrl) return BaseUrlUpdate.Unsupported
+        if (ProviderConnection.normalizeUrl(current.baseUrl) == clean) {
+            return BaseUrlUpdate.Unchanged
+        }
+        val oldHost = current.baseUrl.trim().toHttpUrlOrNull()?.host
+        val newHost = clean.toHttpUrlOrNull()?.host
+        val updatedName = if (oldHost != null && newHost != null && current.name == oldHost) newHost else current.name
+        val nextKey = ProviderConnection.keyOf(current.kind, clean, updatedName)
+        if (_providers.value.any { it.id != providerId && it.key == nextKey && it.signIn == current.signIn }) {
+            return BaseUrlUpdate.Duplicate
+        }
+        val updatedModels = current.models?.map { if (it.endpoint != null) it.copy(endpoint = null) else it }
+        val updatedSessionHeader = ProviderPresets.forBaseUrl(clean)?.sessionHeader
+        val updatedProvider = current.copy(
+            baseUrl = clean,
+            name = updatedName,
+            models = updatedModels,
+            sessionHeader = updatedSessionHeader,
+        )
+        val updatedProviders = _providers.value.map { if (it.id == providerId) updatedProvider else it }
+        val updatedConfigs = _configs.value.map { c ->
+            if (c.providerId == providerId) c.copy(baseUrl = clean, name = updatedName) else c
+        }
+        try {
+            writeAtomically(configFile, configJson(providers = updatedProviders, configs = updatedConfigs))
+        } catch (_: Exception) {
+            return BaseUrlUpdate.SaveFailed
+        }
+        _providers.value = updatedProviders
+        _configs.value = updatedConfigs
+        health.clearProvider(providerId)
+        BaseUrlUpdate.Updated
     }
 }
 

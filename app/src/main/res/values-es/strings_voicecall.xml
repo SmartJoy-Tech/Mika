@@ -62,11 +62,11 @@
     <string name="voicecall_log_end_idle">Llamada finalizada · %1$s · sin actividad</string>
     <string name="voicecall_log_silent">Llamada de voz · %1$s · sin hablar</string>
     <string name="voicecall_log_live">En llamada</string>
-    <string name="voicecall_records">Historial de llamadas</string>
+    <string name="voicecall_records">Historial de chat de voz</string>
     <string name="voicecall_records_hint">Toca una para verla en el chat</string>
-    <string name="voicecall_records_empty">Aún no hay llamadas en esta conversación</string>
+    <string name="voicecall_records_empty">Aún no hay chats de voz en esta conversación</string>
     <string name="voicecall_records_silent">Sin hablar</string>
-    <string name="voicecall_settings">Ajustes de llamada</string>
+    <string name="voicecall_settings">Ajustes del chat de voz</string>
     <string name="voicecall_bar">En llamada · volver a la llamada</string>
     <string name="voicecall_last_call">Última llamada · %1$s</string>
 </resources>

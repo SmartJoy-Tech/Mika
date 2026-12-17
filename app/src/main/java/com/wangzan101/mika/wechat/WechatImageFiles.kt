@@ -7,6 +7,8 @@ import com.wangzan101.mika.cap.sandbox.Attachments
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.cap.sandbox.SandboxState
 import com.wangzan101.mika.chat.WorkspaceResolver
+import com.wangzan101.mika.channel.ChannelImagePolicy
+import com.wangzan101.mika.channel.PreparedInboundImage
 import com.wangzan101.mika.core.run.ChannelPeer
 import com.wangzan101.mika.core.run.Delivery
 import com.wangzan101.mika.core.cap.wechat.WechatApi
@@ -37,17 +39,19 @@ interface WechatImageFiles {
     suspend fun read(image: Delivery.Image): ByteArray
 }
 
-internal data class PreparedWechatImage(val bytes: ByteArray, val extension: String)
+internal typealias PreparedWechatImage = PreparedInboundImage
 
-internal fun androidWechatImages(context: Context, api: WechatApi): WechatImageFiles {
+internal fun androidWechatImages(context: Context, api: WechatApi, maxBytes: () -> Long): WechatImageFiles {
     val dirs = SandboxDirs(context)
     val sandbox = AndroidSandbox(context, SandboxState.get(context))
     return StoredWechatImages(
         File(context.cacheDir, "wechat-images"), api::downloadImage, ::prepareWechatImage,
         { thread -> dirs.workspace(WorkspaceResolver.resolveFor(context, thread)) }, dirs.gate, dirs.tree,
-        // 微信层不在存储档位范围内:单文件仍是协议层 WechatImages.MAX_BYTES(10 MB),工作区余量仍用固定 WORKSPACE_MAX
-        { thread -> sandbox.freeBytes() >= Attachments.MIN_FREE && sandbox.workspaceBytes(WorkspaceResolver.resolveFor(context, thread)) <= Attachments.WORKSPACE_MAX },
+        // 单文件仍是协议层 WechatImages.MAX_BYTES(10 MB);工作区余量跟设置里的单个工作区上限
+        { thread -> sandbox.hasRoom(WorkspaceResolver.resolveFor(context, thread)) },
         { uri -> context.contentResolver.openInputStream(Uri.parse(uri)) },
+        maxBytes,
+        keptAuthority = com.wangzan101.mika.chat.AttachFilesProvider.authority(context.packageName),
     )
 }
 
@@ -61,10 +65,14 @@ internal class StoredWechatImages(
     private val tree: SandboxTree,
     private val room: (String) -> Boolean,
     private val openExport: (String) -> InputStream?,
+    /** 设置里的单张附件上限,和协议的 10 MiB 取小([ChannelImagePolicy])。 */
+    private val maxBytes: () -> Long = { WechatImages.MAX_BYTES.toLong() },
+    /** 任务交给用户、放在对话里的文件的地址前缀(见 KeptFiles);不给时只认存到「下载」的。 */
+    private val keptAuthority: String? = null,
 ) : WechatImageFiles {
     override suspend fun receive(peer: ChannelPeer, images: List<WechatImageSource>,
         accept: (List<SavedWechatImage>) -> Boolean): Boolean = withContext(Dispatchers.IO) {
-        if (images.isEmpty() || images.size > WechatImages.MAX_IMAGES) throw IOException("Image count limit exceeded")
+        ChannelImagePolicy.checkCount(images.size)
         val downloads = images.filterIsInstance<DownloadWechatImage>()
         if (downloads.isEmpty()) return@withContext tree.shared {
             val stored = images.filterIsInstance<SavedWechatImage>()
@@ -79,7 +87,9 @@ internal class StoredWechatImages(
             val sources = downloads.mapIndexed { index, source ->
                 currentCoroutineContext().ensureActive()
                 if (!room(peer.threadId)) throw IOException("Not enough space for images")
-                val prepared = prepare(download(source.image))
+                val downloaded = download(source.image)
+                ChannelImagePolicy.checkBytes(downloaded.bytes, ChannelImagePolicy.byteLimit(maxBytes(), WechatImages.MAX_BYTES.toLong()))
+                val prepared = prepare(downloaded)
                 currentCoroutineContext().ensureActive()
                 hashes += sha256(prepared.bytes)
                 val name = "wechat-${index + 1}.${prepared.extension}"
@@ -112,7 +122,7 @@ internal class StoredWechatImages(
     }
 
     override suspend fun read(image: Delivery.Image): ByteArray = withContext(Dispatchers.IO) {
-        readWechatExport(image, openExport)
+        readWechatExport(image, keptAuthority, openExport)
     }
 }
 
@@ -121,10 +131,14 @@ private fun sha256(bytes: ByteArray) =
 
 private class DiscardedImageBatch : RuntimeException()
 
-/** Only explicit MediaStore exports can be sent. Verify the recorded size/hash before uploading any bytes. */
-internal suspend fun readWechatExport(image: Delivery.Image, open: (String) -> InputStream?): ByteArray {
+/**
+ * Only files the task handed over can be sent: a MediaStore export, or a file kept in the conversation
+ * ([keptAuthority], path under /kept/). Verify the recorded size/hash before uploading any bytes.
+ */
+internal suspend fun readWechatExport(image: Delivery.Image, keptAuthority: String? = null, open: (String) -> InputStream?): ByteArray {
     val uri = try { URI(image.uri) } catch (_: Exception) { throw IOException("Invalid image export") }
-    if (uri.scheme != "content" || uri.authority != "media" || uri.query != null || uri.fragment != null)
+    val kept = keptAuthority != null && uri.authority == keptAuthority && uri.path.orEmpty().startsWith("/kept/") && !uri.path.contains("..")
+    if (uri.scheme != "content" || (uri.authority != "media" && !kept) || uri.query != null || uri.fragment != null)
         throw IOException("Not a shared image export")
     if (image.size <= 0 || image.size > WechatImages.MAX_BYTES) throw IOException("Image size limit exceeded")
     val bytes = (open(image.uri) ?: throw IOException("Image export is unavailable")).use { input ->

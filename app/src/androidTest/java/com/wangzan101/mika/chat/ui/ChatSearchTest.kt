@@ -8,7 +8,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -45,15 +44,15 @@ class ChatSearchTest {
 
     private val actions = object : TaskActions {
         override fun start(goal: String, conversationId: String) {}
-        override fun cancel() {}
-        override fun resume() {}
-        override fun takeOver() {}
-        override fun handBack() {}
-        override fun finishedMyself() {}
-        override fun skip() {}
-        override fun answer(text: String) {}
-        override fun approve(key: Int) {}
-        override fun decline(key: Int) {}
+        override fun cancelIn(conversationId: String) {}
+        override fun resumeIn(conversationId: String) {}
+        override fun takeOverIn(conversationId: String) {}
+        override fun handBackIn(conversationId: String) {}
+        override fun finishedMyselfIn(conversationId: String) {}
+        override fun skipIn(conversationId: String) {}
+        override fun answerIn(conversationId: String, text: String) {}
+        override fun approveIn(conversationId: String, key: Int) {}
+        override fun declineIn(conversationId: String, key: Int) {}
     }
 
     private fun vm() = ChatViewModel(
@@ -106,10 +105,11 @@ class ChatSearchTest {
             compose.onAllNodesWithText("没有找到「没有这个词」").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // 清空:入口回来,搜索框的清除按钮消失
+        // 清空:列表回到平常的对话,清除按钮消失;还在搜索里(右边仍是「取消」,新对话按钮等退出搜索才回来)
         compose.onNodeWithTag("drawer-search-clear").performClick()
         compose.onNodeWithTag("drawer-search-clear").assertDoesNotExist()
-        compose.onNodeWithContentDescription("新对话").assertExists()
+        compose.onNodeWithText("搜索结果").assertDoesNotExist()
+        compose.onNodeWithTag("drawer-search-cancel").assertExists()
 
         // 再搜另一个对话,点结果打开它
         compose.onNodeWithTag("drawer-search").performTextReplacement("天气")

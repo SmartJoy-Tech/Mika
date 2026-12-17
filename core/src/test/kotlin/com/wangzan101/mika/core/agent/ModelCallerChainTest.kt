@@ -34,9 +34,9 @@ class ModelCallerChainTest {
 
     private val history = listOf(Message(Role.User, listOf(Part.Text("你好")), Author.User))
 
-    private fun caller(main: ChatModel, fallbacks: List<ChatModel>, tags: List<String?> = emptyList()) =
+    private fun caller(main: ChatModel, fallbacks: List<ChatModel>) =
         ModelCaller(main, toolDispatcher(FakeScreen()), null, SpeedFlags.OFF, RetryPolicy.NONE, {}, { 0 },
-            fallbacks = fallbacks, chainProviderIds = tags).also { it.reset("") }
+            fallbacks = fallbacks).also { it.reset("") }
 
     @Test fun quotaFallsToFallbackAndSticks() = runTest {
         val main = Scripted("main", ModelError.QuotaExceeded())
@@ -50,16 +50,6 @@ class ModelCallerChainTest {
         caller.ask(history, emptyList(), step = 2)
         assertEquals(1, main.calls)
         assertEquals(2, backup.calls)
-    }
-
-    @Test fun taskBudgetDoesNotSwitch() = runTest {
-        val main = Scripted("main", ModelError.TaskBudgetExceeded(100, 100))
-        val backup = Scripted("backup", null)
-        val caller = caller(main, listOf(backup))
-        var thrown: Throwable? = null
-        try { caller.ask(history, emptyList(), step = 1) } catch (e: ModelError) { thrown = e }
-        assertEquals(true, thrown is ModelError.TaskBudgetExceeded)
-        assertEquals(0, backup.calls)
     }
 
     @Test fun noFallbackBehavesLikeBefore() = runTest {
@@ -106,6 +96,32 @@ class ModelCallerChainTest {
         RateLimitGovernor.reset()
         assertSame(err, thrown)
         assertEquals(4, main.calls)
+    }
+
+    /** 任务主循环和前台同一条规则:主模型在别处撞了限流还在冷却,新任务先问备援、不干等;备援答不出再回头等主模型。 */
+    @Test fun coolingPrimaryIsSkippedForBackupThenRevisited() = runTest {
+        RateLimitGovernor.reset { testScheduler.currentTime }
+        try {
+            RateLimitGovernor.reportRateLimited("main-cooling", 30_000L)
+            val main = Scripted("main-cooling", null)
+            val backup = Scripted("backup-cooling", null)
+            val caller = caller(main, listOf(backup))
+            caller.ask(history, emptyList(), step = 1)
+            assertEquals(0L, testScheduler.currentTime)
+            assertEquals(0, main.calls)
+            assertSame(backup, caller.lastMainUsed)
+
+            // 备援答不出:回头等主模型冷却完再问它
+            caller.reset("")
+            backup.fail = ModelError.QuotaExceeded()
+            caller.ask(history, emptyList(), step = 1)
+            assertEquals(2, backup.calls)
+            assertEquals(1, main.calls)
+            assertSame(main, caller.lastMainUsed)
+            assertEquals(30_000L, testScheduler.currentTime)
+        } finally {
+            RateLimitGovernor.reset()
+        }
     }
 
     @Test fun chainExhaustionSurfacesPrimaryError() = runTest {
@@ -161,38 +177,6 @@ class ModelCallerChainTest {
         assertSame(err, thrown)
     }
 
-    @Test fun primaryBudgetErrorSurfacesOverFallbackFailure() = runTest {
-        val budget = ModelError.DailyBudgetExceeded("Gateway", 100, 100, providerId = "primary-id")
-        val main = Scripted("main", budget)
-        val backup = Scripted("backup", ModelError.BadResponse("bad"))
-        val caller = caller(main, listOf(backup), tags = listOf("primary-id", "backup-id"))
-        var thrown: Throwable? = null
-        try { caller.ask(history, emptyList(), step = 1) } catch (e: ModelError) { thrown = e }
-        assertSame(budget, thrown)
-        assertEquals(1, backup.calls)
-    }
-
-    @Test fun currentBudgetErrorWinsOverEarlierDailyBudget() = runTest {
-        val main = Scripted("main", ModelError.DailyBudgetExceeded("Gateway", 100, 100, providerId = "primary-id"))
-        val taskBudget = ModelError.TaskBudgetExceeded(100, 100)
-        val backup = Scripted("backup", taskBudget)
-        val caller = caller(main, listOf(backup), tags = listOf("primary-id", "backup-id"))
-        var thrown: Throwable? = null
-        try { caller.ask(history, emptyList(), step = 1) } catch (e: ModelError) { thrown = e }
-        assertSame(taskBudget, thrown)
-    }
-
-    @Test fun fallbackBudgetErrorPropagatesAsItself() = runTest {
-        // 备援报的是任务级预算:说的是整个任务,照它自己交出,不被主模型的错盖掉。
-        val budgetErr = ModelError.TaskBudgetExceeded(100, 100)
-        val main = Scripted("main", ModelError.QuotaExceeded())
-        val backup = Scripted("backup", budgetErr)
-        val caller = caller(main, listOf(backup))
-        var thrown: Throwable? = null
-        try { caller.ask(history, emptyList(), step = 1) } catch (e: ModelError) { thrown = e }
-        assertSame(budgetErr, thrown)
-    }
-
     @Test fun server4xxSwitchesWithoutSameModelRetry() = runTest {
         // 4xx 是这份请求本身被拒:同一家重试也没用,直接换下一家(MK-1 A-D1 第一点)。
         val main = Scripted("main", ModelError.Server(400))
@@ -215,17 +199,6 @@ class ModelCallerChainTest {
         assertEquals(4, main.calls)
         assertEquals(1, backup.calls)
         assertSame(backup, caller.lastMainUsed)
-    }
-
-    @Test fun dailyBudgetSkipsSameProvider() = runTest {
-        val main = Scripted("main", ModelError.DailyBudgetExceeded("Gateway", 100, 100, providerId = "primary-id"))
-        val same = Scripted("same", null)
-        val other = Scripted("other", null)
-        val caller = caller(main, listOf(same, other), tags = listOf("primary-id", "primary-id", "backup-id"))
-        caller.ask(history, emptyList(), step = 1)
-        assertSame(other, caller.lastMainUsed)
-        assertEquals(0, same.calls)
-        assertEquals(1, other.calls)
     }
 
     @Test fun nonSwitchableErrorPropagates() = runTest {

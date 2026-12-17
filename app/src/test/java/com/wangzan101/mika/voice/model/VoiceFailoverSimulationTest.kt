@@ -110,7 +110,7 @@ class VoiceFailoverSimulationTest {
         assertEquals("b1", trace.last().substringAfter(':'))
         // 对话那边看到的是同一个池:k1 在冷却,只剩 k2 可用
         val id = providerId(primary)
-        assertEquals(1, KeyPoolManager.shared.activeKeyCount(id))
+        assertEquals(setOf("k2"), (1..4).mapNotNull { KeyPoolManager.shared.getActiveKey(id) }.toSet())
         assertEquals("k2", store.activeApiKey(id))
     }
 

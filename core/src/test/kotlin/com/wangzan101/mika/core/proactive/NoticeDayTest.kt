@@ -71,7 +71,7 @@ class NoticeDayTest {
             {"ids":["s9"],"text":"没有依据"},
             {"ids":["s2"],"text":"订单 20261110123456789 到了"}
         ]}""", 3)!!
-        assertEquals(listOf(NoteSignal(listOf(0, 2), "合并的一句"), NoteSignal(listOf(1), "订单 … 到了")), r.lines)
+        assertEquals(listOf(NoteSignal(listOf(0, 2), "合并的一句"), NoteSignal(listOf(1), "订单 20261110123456789 到了")), r.lines)
         assertEquals(mapOf(NoteDrop.UnknownId to 1), r.dropped)
         val many = (1..20).joinToString(",") { """{"ids":["s1"],"text":"n$it"}""" }
         assertEquals(LearnTuning.DAY_LINES_MAX, NoticeDay.parse("[$many]", 1)!!.lines.size)
@@ -114,7 +114,7 @@ class NoticeDayTest {
     @Test fun theBriefGoesThroughTheSameLiteralChecksAndIsCapped() {
         assertNull(LearnText.brief("登录码 482913 发来了"))
         assertNull(LearnText.brief("   "))
-        assertEquals("详情见 … 订单 … 已发货", LearnText.brief("详情见 https://t.cn/abc 订单 20261110123456789 已发货"))
+        assertEquals("详情见 https://t.cn/abc 订单 20261110123456789 已发货", LearnText.brief("详情见 https://t.cn/abc 订单 20261110123456789 已发货"))
         // 中文按五十个字截;别的文字放宽
         val zh = "今天" + "很".repeat(80)
         assertEquals(LearnTuning.BRIEF_MAX_CJK, LearnText.brief(zh)!!.length)

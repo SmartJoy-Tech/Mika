@@ -20,7 +20,7 @@
     <string name="voice_catalog_access_key">مفتاح الوصول</string>
     <string name="voice_catalog_service_name">اسم الخدمة</string>
     <string name="voice_catalog_model_id">معرّف النموذج</string>
-    <string name="voice_catalog_model_id_hint">مثل gpt-4o-transcribe أو معرّف مخصّص</string>
+    <string name="voice_catalog_model_id_hint">مثل gpt-transcribe أو معرّف مخصّص</string>
     <string name="voice_catalog_display_name">الاسم المعروض</string>
     <string name="voice_catalog_capabilities">القدرات</string>
     <string name="voice_catalog_cap_stt">تحويل الكلام إلى نص</string>
@@ -43,7 +43,6 @@
     <string name="voice_catalog_testing">جارٍ الاختبار…</string>
     <string name="voice_catalog_listening">أستمع، قُل شيئًا…</string>
     <string name="voice_catalog_no_speech">لم يتم اكتشاف أي كلام</string>
-    <string name="voice_catalog_incomplete">املأ تفاصيل الحساب المطلوبة أولاً</string>
     <string name="voice_catalog_protocol_stt_android_system">نظام Android</string>
     <string name="voice_catalog_protocol_stt_audio_transcriptions">تفريغ الصوت</string>
     <string name="voice_catalog_protocol_stt_chat_input_audio">صوت إدخال الدردشة</string>
@@ -56,7 +55,21 @@
     <string name="voice_catalog_system_tts_name">تخليق الكلام بنظام Android</string>
     <string name="voice_catalog_protocol_tts_openai_speech">كلام OpenAI</string>
     <string name="voice_catalog_protocol_tts_gemini_tts">Gemini TTS</string>
+    <string name="voice_catalog_protocol_tts_chat_completions_audio">صوت Chat Completions</string>
     <string name="voice_catalog_protocol_realtime_volc_duplex">Volc ثنائي</string>
     <string name="voice_catalog_protocol_realtime_openai_realtime">OpenAI في الوقت الفعلي</string>
     <string name="voice_catalog_tts_sample">مرحبًا، هذا اختبار صوتي.</string>
+    <string name="voice_catalog_provider_id_placeholder">مثل openai-main</string>
+    <string name="voice_catalog_account_owned_placeholder">مثل صوت Volc المباشر</string>
+    <string name="voice_catalog_api_key_placeholder">sk-…</string>
+    <string name="voice_catalog_app_id_placeholder">مثل 123456789</string>
+    <string name="voice_catalog_access_key_placeholder">أدخل مفتاح الوصول</string>
+    <string name="voice_catalog_service_name_placeholder">مثل Whisper المحلي</string>
+    <string name="voice_catalog_display_name_placeholder">الاسم الظاهر في قائمة النماذج (اختياري)</string>
+    <string name="voice_catalog_endpoint_placeholder">عنوان https:// أو wss://</string>
+    <string name="voice_catalog_provider_id_required">أدخل معرّف المزوّد.</string>
+    <string name="voice_catalog_account_name_required">أدخل اسم الحساب.</string>
+    <string name="voice_catalog_service_name_required">أدخل اسم الخدمة.</string>
+    <string name="voice_catalog_model_id_required">أدخل معرّف النموذج.</string>
+    <string name="voice_catalog_delete_model_body">ستُحذف «%1$s» وجميع قدراتها من هذا الجهاز، ولا يمكن التراجع عن ذلك.</string>
 </resources>

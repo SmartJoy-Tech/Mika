@@ -17,6 +17,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -138,6 +139,43 @@ class CallPcmBridgeTest {
         } finally {
             running.cancelAndJoin()
             session.close()
+        }
+    }
+
+    @Test fun `sessions that track playback hear how much sent audio is still unplayed`() = runBlocking {
+        val events = Channel<VolcRealtimeEvent>(Channel.UNLIMITED)
+        val reported = Channel<Long>(Channel.UNLIMITED)
+        val session = object : CallRealtimeSession {
+            override val events = events.receiveAsFlow()
+            override val tracksPlayback = true
+            override fun playbackPending(ms: Long) { reported.trySend(ms) }
+            override fun sendPcm16(bytes: ByteArray, byteCount: Int) = true
+            override fun sendGreeting(text: String) = true
+            override fun setMuted(muted: Boolean) = true
+            override fun close() {}
+        }
+        val played = java.util.concurrent.atomic.AtomicReference<Long?>(0L)
+        val bridge = CallPcmBridge(BlockingCapture(), OutputStream.nullOutputStream()) { true }
+        val running = launch(Dispatchers.Default) {
+            bridge.run(session, "", null, { _, _ -> }, playedFramesInEpoch = { epoch -> assertEquals(0L, epoch); played.get() })
+        }
+        try {
+            withTimeout(4_000L) {
+                events.send(VolcRealtimeEvent.Audio(ByteArray(48_000))) // 1 s at 24 kHz
+                assertEquals(1_000L, reported.receive())
+                // 播放头不新鲜(或段号对不上)时不报
+                played.set(null)
+                delay(300)
+                while (reported.tryReceive().isSuccess) Unit
+                played.set(18_000L)
+                assertEquals(250L, reported.receive())
+                played.set(24_000L)
+                while (reported.receive() != 0L) Unit
+            }
+            delay(300)
+            assertTrue("drained playback stops reporting until new audio", reported.tryReceive().isFailure)
+        } finally {
+            running.cancelAndJoin()
         }
     }
 
@@ -323,6 +361,8 @@ class CallPcmBridgeTest {
         assertTrue(callAudioHasStarted("", downBytes = 640, upBytes = 0))
         assertFalse(callAudioHasStarted("开场白", downBytes = 640, upBytes = 0))
         assertTrue(callAudioHasStarted("开场白", downBytes = 640, upBytes = 960))
+        // 对方先说了话、开场白还没出声:已经听到对方,也算通了
+        assertTrue(callAudioHasStarted("开场白", downBytes = 640, upBytes = 0, heardOther = true))
     }
 
     private class BlockingCapture : InputStream() {

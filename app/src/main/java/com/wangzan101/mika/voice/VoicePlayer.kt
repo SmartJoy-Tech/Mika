@@ -12,6 +12,9 @@ import com.wangzan101.mika.core.model.TtsRequest
 import com.wangzan101.mika.core.model.TtsResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -62,11 +65,10 @@ class VoicePlayer(private val context: Context) {
 
     /** 播一段合成好的音频并等到播完或出错;适合试听测试需要知道是否真出声、并支持随时停止的场景。 */
     suspend fun playAndAwait(bytes: ByteArray, mime: String, onStarted: () -> Unit = {}) = loadAndPlay { ticket ->
-        val completion = CompletableDeferred<VoicePlayback>()
+        val completion = CompletableDeferred<VoicePlayback>(currentCoroutineContext().job)
         prepareFile(ticket, bytes, mime, onStarted, completion)
         val result = completion.await()
         if (result is VoicePlayback.Error) error(result.message)
-        if (tickets.owns(ticket)) _state.value = VoicePlayback.Idle
     }
 
     /** 在服务支持时边合成边播，其他服务或语速继续使用完整音频响应。 */
@@ -91,14 +93,25 @@ class VoicePlayer(private val context: Context) {
         } else {
             null
         }
-        // 回退后逐段合成，等当前文件播完再取下一段。
-        for (index in (fallback?.index ?: 0)..requests.lastIndex) {
-            val audio = if (fallback?.index == index) fallback.response else model.synthesize(requests[index])
-            _state.value = VoicePlayback.Loading
-            val completion = if (index < requests.lastIndex) CompletableDeferred<VoicePlayback>() else null
-            prepareFile(ticket, audio.bytes, audio.mime, { if (index == 0) onStarted() }, completion)
-            val result = completion?.await()
-            if (result is VoicePlayback.Error) error(result.message)
+        // 逐段合成整段音频:播这一段的同时先合成下一段,段和段之间不用等合成。
+        coroutineScope {
+            var next: Deferred<Result<TtsResponse>>? = null
+            for (index in (fallback?.index ?: 0)..requests.lastIndex) {
+                val audio = when {
+                    fallback?.index == index -> fallback.response
+                    next != null -> next.await().getOrThrow()
+                    // 合成可能阻塞(系统 TTS 初始化/合成、供应商解析),放到 IO 线程,别卡主线程
+                    else -> withContext(Dispatchers.IO) { model.synthesize(requests[index]) }
+                }
+                val hasNext = index < requests.lastIndex
+                // 下一段合成失败先记着,等这一段播完再报
+                next = if (hasNext) async(Dispatchers.IO) { runCatching { model.synthesize(requests[index + 1]) } } else null
+                _state.value = VoicePlayback.Loading
+                val completion = if (hasNext) CompletableDeferred<VoicePlayback>(currentCoroutineContext().job) else null
+                prepareFile(ticket, audio.bytes, audio.mime, { if (index == 0) onStarted() }, completion, hasNext)
+                val result = completion?.await()
+                if (result is VoicePlayback.Error) error(result.message)
+            }
         }
     }
 
@@ -237,9 +250,15 @@ class VoicePlayer(private val context: Context) {
         mime: String,
         onStarted: () -> Unit = {},
         completion: CompletableDeferred<VoicePlayback>? = null,
+        hasNext: Boolean = false,
     ) {
         fun finishSegment(result: VoicePlayback) {
-            release(if (completion != null && result == VoicePlayback.Idle) VoicePlayback.Loading else result)
+            // 中间段播完只收媒体资源,同轮后续段落还要继续用这个代次
+            if (hasNext && result == VoicePlayback.Idle) {
+                releaseMedia(VoicePlayback.Loading)
+            } else {
+                release(result)
+            }
             completion?.complete(result)
         }
 
@@ -250,8 +269,9 @@ class VoicePlayer(private val context: Context) {
                 dir.mkdirs()
                 f.writeBytes(bytes)
             }
-            // 写文件期间来了新请求:本次代次作废,不建播放器、不碰状态(文件由 finally 清掉)
-            if (!tickets.owns(ticket)) return
+            // 写文件期间来了新请求:本次代次作废,不建播放器、不碰状态(文件由 finally 清掉)。
+            // 必须抛出取消而不是静默返回,否则等这个 deferred 的协程会永远挂住
+            if (!tickets.owns(ticket)) throw CancellationException("playback was replaced")
             file = f
             val mp = MediaPlayer()
             // 设置数据源等抛异常时 mp 还没交给 player,不在这里释放就漏掉原生播放器
@@ -285,8 +305,9 @@ class VoicePlayer(private val context: Context) {
             if (tickets.owns(ticket)) release(VoicePlayback.Idle)
             throw e
         } catch (e: Exception) {
-            // 代次已作废的旧请求出错时静默收尾,不盖掉新请求的状态
-            if (tickets.owns(ticket)) finishSegment(VoicePlayback.Error(e.message ?: "cannot play audio"))
+            // 代次已作废的旧请求:本轮已被顶替,同样以取消退出,不留下等不到的 deferred
+            if (!tickets.owns(ticket)) throw CancellationException("playback was replaced")
+            finishSegment(VoicePlayback.Error(e.message ?: "cannot play audio"))
         } finally {
             // 没落地的临时文件(被新请求顶替、中途取消)不留盘上
             if (file !== f) f.delete()
@@ -337,6 +358,11 @@ class VoicePlayer(private val context: Context) {
     private fun release(state: VoicePlayback) {
         // 作废当前代次:prepare 在路上的回调、旧播放器上的回调此后一律丢弃
         tickets.invalidate()
+        releaseMedia(state)
+    }
+
+    /** 只释放播放器、PCM、焦点和临时文件,不作废代次:同轮分段之间仍要继续用。 */
+    private fun releaseMedia(state: VoicePlayback) {
         val oldPlayer = player
         player = null
         runCatching { oldPlayer?.release() }

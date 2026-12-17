@@ -5,6 +5,8 @@ import com.wangzan101.mika.core.model.ModelHttp
 import com.wangzan101.mika.core.model.headerOrReject
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
+import com.wangzan101.mika.voice.model.RetiredVoiceModels
+import com.wangzan101.mika.voice.model.VoiceCapability
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -45,10 +47,12 @@ class Transcriber(
         val format = formatOf(mime)
         val request = when (method) {
             TranscribeMethod.AudioTranscriptions -> {
+                // 服务商已下线的模型换成替代(见 RetiredVoiceModels),兜住还没迁进语音目录的旧配置
+                val sent = RetiredVoiceModels.current(RetiredVoiceModels.hostOf(base), VoiceCapability.STT, model)
                 val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                     .addFormDataPart("file", filename, wav.toRequestBody(mime.toMediaType()))
-                    .addFormDataPart("model", model)
-                    .apply { if (!language.isNullOrBlank()) addFormDataPart("language", language) }
+                    .addFormDataPart("model", sent)
+                    .apply { if (!language.isNullOrBlank()) addFormDataPart(languageField(sent), language) }
                     .build()
                 builder("$base/audio/transcriptions", key, gemini).post(body).build()
             }
@@ -88,8 +92,8 @@ class Transcriber(
                         })
                     })
                 }
-                // 和对话适配器一样:库存的地址不带 /v1beta,这里补上
-                builder("$base/v1beta/models/$model:generateContent", key, gemini).post(payload.toString().toRequestBody(JSON)).build()
+                // 和对话适配器一样:/v1beta 在这里补上;地址末尾已带的(语音服务自带的地址)先去掉,免得重复
+                builder("${base.removeSuffix("/v1beta")}/v1beta/models/$model:generateContent", key, gemini).post(payload.toString().toRequestBody(JSON)).build()
             }
         }
         val reply = ModelHttp.send(http, request)
@@ -146,6 +150,13 @@ class Transcriber(
 
     companion object {
         private val JSON = "application/json".toMediaType()
+
+        /**
+         * 整段转写里指定语言的字段名:gpt-transcribe 一族(含带日期的版本)用数组 `languages[]` 代替单个 `language`,
+         * 两个不能同时发(OpenAI speech-to-text 文档);其它模型照旧 `language`。
+         */
+        internal fun languageField(model: String): String =
+            if (model.startsWith("gpt-transcribe")) "languages[]" else "language"
 
         /** 发给模型的指令:只要原话,不要解释(模型面向英文)。 */
         private const val INSTRUCTION = "Transcribe this recording word for word. Output only the transcript text."

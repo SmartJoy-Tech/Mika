@@ -3,12 +3,14 @@ package com.wangzan101.mika.core.agent
 import com.wangzan101.mika.core.screen.observation.Place
 import com.wangzan101.mika.core.screen.observation.PlaceKind
 import com.wangzan101.mika.core.prompt.Feedback
+import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.learn.knowledge.AppCandidates
 import com.wangzan101.mika.core.learn.knowledge.ChannelAdvisor
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
 import com.wangzan101.mika.core.learn.memory.MemoryContext
 import com.wangzan101.mika.core.learn.memory.ProfileContext
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.learn.knowledge.toolsNote
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.Part
@@ -41,6 +43,10 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
     val priorTurns = shots.collapse(rawPrior)
     // 通知提醒那一轮没有用户的话,不算进「之前几轮用户说的话」
     earlierGoals = priorTurns.filterNot(NoticeTurn::isNotice).map { it.userText }
+    // 之前几轮用户自己的话也算用户说过的:「记住刚才的地址」能引上一轮说的地址
+    earlierGoals.forEach { utterances?.addEarlier(UserWords.said(it, tools)) }
+    // 前台派来的任务:用户是在前台对话里说的,那边的话同样算
+    deskWords.forEach { utterances?.addEarlier(UserWords.said(it, tools)) }
     val context = Conversation.context(priorTurns)
     // 仅「上一轮用户明确确认 + 再上一轮助手建议/提问」可供 memory_save 跨轮引用;更早轮次与助手原文不收。
     val confirmation = rawPrior.lastOrNull()
@@ -58,7 +64,7 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
     // 上次没读出记忆文件(密钥库一时不可用)就再读一次;还读不出就这次不带记忆
     // 产品路径用 Auto:记忆总量装得下就全量注入(不漏检索),装不下才退回检索
     val block = memory?.takeIf { it.reloadIfNeeded() }?.let {
-        MemoryContext.build(it.items.value, task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
+        MemoryContext.build(it.items.value, PageValues.plain(task), priorTurns.lastOrNull()?.userText?.let(PageValues::plain), tools.legacy::rewrite,
             mode = MemoryContext.Mode.Auto, contextTokens = model.capabilities.contextTokens)
     }
     if (block?.message != null) {
@@ -73,18 +79,20 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
     val installed = try { installedApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     val labels = installed.toMap()
     openingMark("apps")
-    val matched = knowledge?.matchTask(opening.task, Int.MAX_VALUE, installed).orEmpty()
+    // 按字找 App、知识、技能用原字(小应用页面值的标记去掉,见 PageValues);交给模型的照旧是 opening.task
+    val words = PageValues.plain(opening.task)
+    val matched = knowledge?.matchTask(words, Int.MAX_VALUE, installed).orEmpty()
     openingMark("knowledge")
     stages?.prepare(latestWords, installed, matched)
     openingMark("stages")
     // 话里可能指的已装 App:知识条目已给过包名的不重复给
-    val candidates = AppCandidates.resolve(opening.task, installed, appKinds,
+    val candidates = AppCandidates.resolve(words, installed, appKinds,
         covered = matched.flatMap { it.packages }.toSet(),
         otherNames = matched.flatMap { listOf(it.display, it.name) + it.aliases }).also { c ->
         if (c.isNotEmpty()) emit(RunEvent.State(now(), APP_CANDIDATES_STATE, c.joinToString(",") { it.pkg }))
     }
     openingMark("candidates")
-    val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, opening.task) else null
+    val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, words, model.capabilities.contextTokens) else null
     val start = ctx.start(
         opening.task, priorTurns = opening.context?.let { (it.parts.single() as Part.Text).text }?.let { prior ->
             // 之前几轮读到的东西查得到时说一句(只在有记过运行的轮次、提供了 history_read 时)
@@ -93,8 +101,10 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
         memory = listOfNotNull(ProfileContext.render(profileSnapshot), opening.memoryMessage).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
         observed = observed,
         deskNote = deskNote,
+        taskSource = taskSourceNote(provenance.origin),
         channel = listOfNotNull(if (knowledge != null) channelLine(matched) else null, AppCandidates.line(candidates)).joinToString("\n").ifEmpty { null },
         knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
+        miniapps = miniapps,
         skillsIndex = index,
         taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
     )
@@ -106,6 +116,13 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
     // 链接只在 open_link 可用时给,且只放行真的给了模型的那几份
     if (flags.deepLinks) start.knowledge.forEach { tools.allowLinks(it) }
     return LoopHistory(history, labels)
+}
+
+/** 任务不是用户在对话里当场说的:电脑经 MCP 派来、自动化或定时触发的,说明一句;其余(对话里、聊天渠道里用户发的、子任务)不带。 */
+internal fun taskSourceNote(origin: RunOrigin): String? = when (origin) {
+    RunOrigin.Mcp -> Feedback["task_source.mcp"]
+    RunOrigin.Trigger -> Feedback["task_source.trigger"]
+    RunOrigin.Ui, RunOrigin.Channel, RunOrigin.Child -> null
 }
 
 /** 前台 App/站点的参考资料补进历史(确定性,不靠关键词猜);技能开局已全部列出,这里不再补。有屏图的 App 再随 APP.md 接一段页面结构。 */
@@ -167,7 +184,7 @@ internal suspend fun AgentLoop.appendSteers(history: MutableList<Message>, updat
         history += Message(Role.User, listOf(Part.Text("$STEER_MARKER\n${shown?.said ?: update.text}")) + shown?.images.orEmpty(), Author.User)
         shown?.details?.forEach { (source, body) -> history += ctx.userScreen(source, body) }
         utterances?.add(UserWords.said(shown?.words ?: update.text, tools))
-        emit(RunEvent.State(now(), "steer_received", RunEvent.clip(Redactor.text(update.messageId))))
+        emit(RunEvent.State(now(), RunEvent.State.STEER_RECEIVED, RunEvent.clip(Redactor.text(update.messageId))))
     }
     return updates.isNotEmpty()
 }

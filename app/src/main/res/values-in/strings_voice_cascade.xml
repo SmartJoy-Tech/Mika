@@ -64,7 +64,7 @@
     <string name="call_mode_idle_dialog_title">Tutup setelah</string>
     <string name="call_mode_idle_dialog_hint">1 sampai 120 menit</string>
     <string name="call_think_backups_badge">+%1$d cadangan</string>
-    <string name="call_think_lead">Pilih model obrolan yang berpikir dan menjawab saat panggilan suara, panggilan AI, serta ringkasan panggilan.</string>
+    <string name="call_think_lead">Pilih model obrolan yang berpikir dan menjawab saat panggilan suara dan panggilan AI.</string>
     <string name="call_think_source_label">Sumber model</string>
     <string name="call_think_source_own">Model sendiri</string>
     <string name="call_think_source_main">Gunakan model Utama</string>

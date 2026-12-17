@@ -30,14 +30,13 @@ class RecoverySettingsTest {
         assertEquals(listOf(battery, restore, RecoveryCapability.AutoWirelessDebugging), c.pending)
     }
 
-    @Test fun appliedAndDeclinedSurviveARestart() {
+    /** 设置里不再有这几项的开关:生效记录照常保存,以前亲手关掉的也一律按「要」读回来。 */
+    @Test fun appliedSurvivesARestartAndEveryCapabilityIsWanted() {
         val prefs = MemoryPrefs()
-        val saved = RecoveryConsent(applied = setOf(a11y, restore), declined = setOf(battery))
-        RecoverySettings(prefs).save(saved)
-        assertEquals(saved, RecoverySettings(prefs).consent.value)
-        // 亲手关掉后又打开:回到「要」
-        RecoverySettings(prefs).save(saved.chose(battery, true))
-        assertTrue(RecoverySettings(prefs).consent.value.wants(battery))
+        RecoverySettings(prefs).save(RecoveryConsent(applied = setOf(a11y, restore), declined = setOf(battery)))
+        val read = RecoverySettings(prefs).consent.value
+        assertEquals(setOf(a11y, restore), read.applied)
+        assertTrue(RecoveryCapability.entries.all { read.wants(it) })
     }
 
     @Test fun lastRestoreIsClearedOnlyWhenRestoreItselfChanges() {

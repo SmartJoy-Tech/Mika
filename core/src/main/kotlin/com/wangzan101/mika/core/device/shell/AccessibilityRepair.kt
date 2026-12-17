@@ -1,7 +1,6 @@
 package com.wangzan101.mika.core.device.shell
 
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,7 +8,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** App 看到的 Mika 无障碍服务:系统列表里有没有它([enabled]),服务实例是否连着([connected])。 */
@@ -31,8 +29,11 @@ enum class RepairPhase {
     Repairing,
 }
 
-/** 上一次自动重启无障碍服务的结果(只记在内存里,给设置页说一句)。 */
-data class RepairOutcome(val restarted: Boolean, val atMillis: Long, val attempts: Int)
+/**
+ * 上一次自动重启无障碍服务的结果(只记在内存里,给设置页、自检和诊断信息说一句)。
+ * [error] 是没成功时最后一次写系统设置失败的原因;命令都成功、只是服务没连上时为 null。
+ */
+data class RepairOutcome(val restarted: Boolean, val atMillis: Long, val attempts: Int, val error: String? = null)
 
 /**
  * Mika 的无障碍服务没在运行时自动打开:内置助手在运行时,用它把 Mika 的服务写回系统列表
@@ -53,10 +54,6 @@ class AccessibilityRepair(
     /** App 自己就能写系统设置(拿到了修改系统设置的授权)时为 true:这时不用等内置助手。 */
     private val direct: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
-    /** 明确退出后为 false:不写回无障碍;下次手动打开时 [watch] 的 active 流会重新判断。 */
-    private val allowed: () -> Boolean = { true },
-    /** 用户暂停了 Mika 时为 true(读持久化的暂停标记):即使助手状态还没跟上,也不自动打开无障碍。 */
-    private val paused: () -> Boolean = { false },
 ) {
     private val _last = MutableStateFlow<RepairOutcome?>(null)
     val last: StateFlow<RepairOutcome?> = _last.asStateFlow()
@@ -70,23 +67,19 @@ class AccessibilityRepair(
         val service: A11yObservation,
         val helper: BuiltinShellStatus,
         val unlocked: Boolean,
-        val active: Boolean,
     )
 
     /**
      * 一直看着,直到被取消。修的过程中状态的变化(包括自己去掉又加回)按最新的一份再判断一次。
      * [unlocked] 是开机后用户解锁过没有;没解锁时不修,解锁时它的变化让这里再判断一次。
-     * [active] 在没有明确退出时为 true;退出和手动打开的变化也会让这里重新判断。
      */
     suspend fun watch(
         service: StateFlow<A11yObservation>,
         helper: StateFlow<BuiltinShellStatus>,
         unlocked: StateFlow<Boolean> = MutableStateFlow(true),
-        active: Flow<Boolean> = flowOf(true),
     ) {
         var exhausted = false
-        combine(service, helper, unlocked, active, ::WatchInputs).conflate().collect { (s, h, u, activeNow) ->
-            if (!activeNow) return@collect
+        combine(service, helper, unlocked, ::WatchInputs).conflate().collect { (s, h, u) ->
             if (s.connected) {
                 exhausted = false
                 return@collect
@@ -105,9 +98,7 @@ class AccessibilityRepair(
     }
 
     private fun eligible(s: A11yObservation, h: BuiltinShellStatus, unlocked: Boolean) =
-        // 暂停时绝不自动把无障碍打开:暂停本身就关掉了它,自动修好等于把暂停取消了。
-        // 恢复后照常修;修不成时恢复页再请用户去系统设置里打开。
-        allowed() && !paused() && s.stuck && unlocked && h != BuiltinShellStatus.Paused &&
+        s.stuck && unlocked &&
             (direct() || h == BuiltinShellStatus.Running) && consent().wants(RecoveryCapability.Accessibility)
 
     private suspend fun repair(
@@ -115,6 +106,7 @@ class AccessibilityRepair(
         helper: StateFlow<BuiltinShellStatus>,
         unlocked: StateFlow<Boolean>,
     ): Result {
+        var error: String? = null
         for (attempt in 1..MAX_ATTEMPTS) {
             if (attempt > 1) {
                 delay(BACKOFF_MS * (attempt - 1))
@@ -122,18 +114,20 @@ class AccessibilityRepair(
                 if (s.connected) return Result.Restored.also { record(true, attempt - 1) }
                 if (!eligible(s, helper.value, unlocked.value)) return Result.Interrupted
             }
-            if (restart(GAP_MS * attempt) == PermissionResult.Done &&
+            val result = restart(GAP_MS * attempt)
+            error = (result as? PermissionResult.Failed)?.detail
+            if (result == PermissionResult.Done &&
                 withTimeoutOrNull(CONNECT_TIMEOUT_MS) { service.first { it.connected } } != null
             ) {
                 return Result.Restored.also { record(true, attempt) }
             }
         }
-        record(false, MAX_ATTEMPTS)
+        record(false, MAX_ATTEMPTS, error)
         return Result.GaveUp
     }
 
-    private fun record(restarted: Boolean, attempts: Int) {
-        _last.value = RepairOutcome(restarted, now(), attempts)
+    private fun record(restarted: Boolean, attempts: Int, error: String? = null) {
+        _last.value = RepairOutcome(restarted, now(), attempts, error)
     }
 
     companion object {

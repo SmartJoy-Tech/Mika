@@ -1,6 +1,7 @@
 package com.wangzan101.mika.task
 
 import com.wangzan101.mika.i18n.tr
+import com.wangzan101.mika.core.device.DeviceAccess
 import android.app.Notification
 import android.app.NotificationManager
 import com.wangzan101.mika.R
@@ -115,7 +116,8 @@ internal fun TaskService.notifyRelockFailed() {
 internal fun TaskService.notifyUnlockRecoveryNeeded(conversationId: String, status: String) {
     ensureChannels(this)
     val safeStatus = status.takeIf { it.matches(Regex("[a-z_]{1,50}")) }.orEmpty()
-    val message = tr(R.string.unlock_recovery_body) + if (safeStatus.isBlank()) "" else " ($safeStatus)"
+    val message = if (safeStatus == DeviceAccess.KEYS_REFUSED) unlockKeysRefusedMessage()
+        else tr(R.string.unlock_recovery_body) + if (safeStatus.isBlank()) "" else " ($safeStatus)"
     runCatching {
         getSystemService(NotificationManager::class.java).notify(nextResultId(),
             Notification.Builder(this, CHANNEL_ATTENTION).setSmallIcon(R.drawable.ic_notification)
@@ -124,3 +126,7 @@ internal fun TaskService.notifyUnlockRecoveryNeeded(conversationId: String, stat
                 .setContentIntent(openApp(conversationId)).setAutoCancel(true).build())
     }
 }
+
+/** 解锁时按键被系统拒绝(助手缺注入权限):说清没输进去、不算输错,并按厂商点名开发者选项里要开的开关。 */
+internal fun unlockKeysRefusedMessage(): String =
+    tr(R.string.device_unlock_keys_refused, tr(com.wangzan101.mika.cap.phone.setup.ShellGrantHints.hintFor()))

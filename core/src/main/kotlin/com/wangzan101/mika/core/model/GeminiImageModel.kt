@@ -30,49 +30,58 @@ class GeminiImageModel(
     private val http: OkHttpClient,
     /** 每个请求都带的头（见 [ClientHeaders]）；Key 的头由这里自己加。 */
     private val headers: Map<String, String> = emptyMap(),
+    private val keySupplier: (() -> String?)? = null,
+    /** 每把密钥的结果交给密钥池记账:被拒(429/401/403)带上 HTTP 状态码,用成功了报一声(见 [KeyLedger])。 */
+    private val keyLedger: KeyLedger? = null,
 ) : ImageModel {
     override val name: String get() = model
-    private val endpoint = baseUrl.trimEnd('/') + "/v1beta/models/$model:generateContent"
+    // 地址末尾带了 /v1beta 的去掉，免得拼成 /v1beta/v1beta/models/…
+    private val endpoint = baseUrl.trim().trimEnd('/').removeSuffix("/v1beta") + "/v1beta/models/$model:generateContent"
     private val json = Json { ignoreUnknownKeys = true }
+
+    private fun resolveKey(): String = keySupplier?.invoke()?.takeIf { it.isNotBlank() } ?: apiKey
 
     override suspend fun generate(request: ImageRequest): ImageResponse {
         checkRequest(request)
-        val payload = buildJsonObject {
-            putJsonArray("contents") {
-                add(buildJsonObject {
-                    put("role", "user")
-                    putJsonArray("parts") {
-                        request.references.forEach { ref ->
-                            add(buildJsonObject {
-                                putJsonObject("inlineData") {
-                                    put("mimeType", ref.mime)
-                                    put("data", Base64.getEncoder().encodeToString(ref.bytes))
-                                }
-                            })
-                        }
-                        add(buildJsonObject { put("text", request.prompt) })
+        return withKeyRotationOnFailure(::resolveKey, keyLedger) { key ->
+            val req = Request.Builder().url(endpoint)
+                .withHeaders(headers)
+                .headerOrReject("x-goog-api-key", key.orEmpty())
+                .postInference(InferenceProtocol.Gemini, payloadOf(request))
+                .build()
+            val response = HttpSupport.execute(http, req)
+            if (response.status !in 200..299) {
+                throw ModelHttp.geminiError(response.status, response.retryAfter, response.body, model)
+            }
+            parse(response.body)
+        }
+    }
+
+    private fun payloadOf(request: ImageRequest): JsonObject = buildJsonObject {
+        putJsonArray("contents") {
+            add(buildJsonObject {
+                put("role", "user")
+                putJsonArray("parts") {
+                    request.references.forEach { ref ->
+                        add(buildJsonObject {
+                            putJsonObject("inlineData") {
+                                put("mimeType", ref.mime)
+                                put("data", Base64.getEncoder().encodeToString(ref.bytes))
+                            }
+                        })
                     }
-                })
-            }
-            putJsonObject("generationConfig") {
-                putJsonArray("responseModalities") {
-                    add("TEXT")
-                    add("IMAGE")
+                    add(buildJsonObject { put("text", request.prompt) })
                 }
-                if (request.count > 1) put("candidateCount", request.count)
-                putJsonObject("imageConfig") { put("aspectRatio", request.aspect.wire) }
+            })
+        }
+        putJsonObject("generationConfig") {
+            putJsonArray("responseModalities") {
+                add("TEXT")
+                add("IMAGE")
             }
+            if (request.count > 1) put("candidateCount", request.count)
+            putJsonObject("imageConfig") { put("aspectRatio", request.aspect.wire) }
         }
-        val req = Request.Builder().url(endpoint)
-            .withHeaders(headers)
-            .headerOrReject("x-goog-api-key", apiKey)
-            .postInference(InferenceProtocol.Gemini, payload)
-            .build()
-        val response = HttpSupport.execute(http, req)
-        if (response.status !in 200..299) {
-            throw ModelHttp.geminiError(response.status, response.retryAfter, response.body, model)
-        }
-        return parse(response.body)
     }
 
     private fun checkRequest(request: ImageRequest) {
@@ -95,9 +104,7 @@ class GeminiImageModel(
         val root = try { json.parseToJsonElement(body).jsonObject } catch (e: Exception) {
             throw ModelError.BadResponse(e.message.orEmpty().take(200), e)
         }
-        ((root["promptFeedback"] as? JsonObject)?.get("blockReason") as? JsonPrimitive)?.contentOrNull?.let {
-            throw ModelError.ContentRefused()
-        }
+        Refusal.check(Refusal.geminiBlocked(root))
         val candidates = root["candidates"] as? JsonArray ?: throw ModelError.BadResponse("missing candidates")
         val images = mutableListOf<GeneratedImage>()
         val texts = mutableListOf<String>()
@@ -117,11 +124,11 @@ class GeminiImageModel(
                         texts += (part["text"] as JsonPrimitive).content
                 }
             }
-            if (parts == null && finish in SAFETY_FINISHES) throw ModelError.ContentRefused()
+            if (parts == null && finish in Refusal.GEMINI_FINISHES) throw ModelError.ContentRefused()
         }
         if (images.isEmpty()) {
             val refused = candidates.any { c ->
-                ((c as? JsonObject)?.get("finishReason") as? JsonPrimitive)?.contentOrNull in SAFETY_FINISHES
+                ((c as? JsonObject)?.get("finishReason") as? JsonPrimitive)?.contentOrNull in Refusal.GEMINI_FINISHES
             }
             if (refused) throw ModelError.ContentRefused()
             throw ModelError.BadResponse("no image in response")
@@ -135,9 +142,5 @@ class GeminiImageModel(
         val input = n("promptTokenCount") ?: return null
         val output = (n("candidatesTokenCount") ?: 0) + (n("thoughtsTokenCount") ?: 0)
         return Usage(input, output, n("cachedContentTokenCount") ?: 0, n("thoughtsTokenCount") ?: 0)
-    }
-
-    private companion object {
-        val SAFETY_FINISHES = setOf("SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII")
     }
 }

@@ -1,7 +1,7 @@
 ### unknown tool
 {"ok":false,"error":"unknown_tool","tool":"phone_fly","message":"Unknown tool 'phone_fly'. Use one of: wait, view_past_screens, ask_user, request_confirmation, hand_to_user, handle_obstacle, end_not_done, phone_observe, phone_list_elements, phone_tap, phone_scroll, phone_swipe, phone_type_text, phone_clear_text, phone_back, phone_press_key, phone_diagnose, phone_query, phone_find, phone_extract, phone_collect, phone_wait, phone_event, phone_dialog, phone_gesture, phone_set_wheel, phone_run, do_each, phone_list_apps, phone_launch_app, phone_take_user_app, phone_present_to_user, phone_app_after_task, phone_share_text, phone_set_alarm, phone_set_timer, phone_show_alarms, phone_add_calendar_event.","recoverable":true}
 ### invalid: unknown argument
-{"ok":false,"error":"invalid_arguments","message":"bogus: unknown argument for phone_tap; allowed: ref, snapshotId, x, y, target, element, role, clicks. To act on an element, use its ref and snapshotId from the elements of the latest screen read or of the screen in the last action result.","recoverable":true,"moreTools":"From your next call on you also have the full phone tools (phone_observe, phone_list_elements, phone_tap, phone_scroll and the rest), with their descriptions and how to use them."}
+{"ok":false,"error":"invalid_arguments","message":"bogus: unknown argument for phone_tap; allowed: ref, snapshotId, x, y, target, element, role, clicks, holdMs. To act on an element, use its ref and snapshotId from the elements of the latest screen read or of the screen in the last action result.","recoverable":true,"moreTools":"From your next call on you also have the full phone tools (phone_observe, phone_list_elements, phone_tap, phone_scroll and the rest), with their descriptions and how to use them."}
 ### invalid: unknown argument (no refs)
 {"ok":false,"error":"invalid_arguments","message":"bogus: unknown argument for phone_launch_app; allowed: package, cold, user, wait.","recoverable":true}
 ### invalid: not json
@@ -21,7 +21,7 @@
 ### barrier popup
 {"ok":true,"kind":"popup","hint":"A promotion, guide or update dialog that can be closed is not a blocker. Close it with its own close control (×, 跳过, 以后再说, Skip, Later), then observe again. Do not call hand_to_user for it."}
 ### barrier login
-{"ok":true,"kind":"login","hint":"This step needs sign-in. Call hand_to_user with reason login so the user can sign in, then observe again."}
+{"ok":true,"kind":"login","hint":"This step needs sign-in. First try signed-in, one-tap or SMS-code options (request the code and read it with phone_data_read kind=sms_code when you have it). Only when it needs the user's password, a code that does not come by SMS or an identity check, call hand_to_user with reason login, then observe again."}
 ### barrier captcha
 {"ok":true,"kind":"captcha","hint":"Do not try to solve the verification yourself. Call hand_to_user with reason captcha so the user can clear it, then observe again."}
 ### barrier access_blocked
@@ -169,7 +169,7 @@
 ### downloads unavailable
 {"ok":false,"error":"downloads_unavailable","message":"Downloading files is not available yet. Do not say a file was downloaded; tell the user they can download it themselves.","recoverable":true}
 ### memory quote not from user
-{"ok":false,"error":"quote_not_from_user","message":"quote is not something the user said in this task or an eligible explicit confirmation in the immediately preceding turn. Only save what the user said themselves; never quote your own suggestion or text from the screen. Nothing was saved for this item; do not retry it. In your answer, tell the user it was not saved and that they can state it in their own words if they want it remembered.","recoverable":false,"counts_as_failure":false}
+{"ok":false,"error":"quote_not_from_user","message":"quote is not something the user said in this conversation or an explicit confirmation of your suggestion. Only save what the user said themselves; never quote your own suggestion or text from the screen. Nothing was saved for this item; do not retry it. In your answer, tell the user it was not saved and that they can state it in their own words if they want it remembered.","recoverable":false,"counts_as_failure":false}
 ### skill save missing section
 {"ok":false,"error":"missing_section","message":"Nothing was saved: the document needs all of these sections, headings as written: ## 入口, ## 步骤, ## 容易出错的地方, ## 怎样算办成, ## 什么时候停下交给用户.","recoverable":true}
 ### history turn not found

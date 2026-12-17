@@ -23,7 +23,6 @@
     <string name="capsule_stopped">Đã dừng</string>
     <string name="capsule_stop">Dừng việc này</string>
     <string name="capsule_expand">Mở rộng tác vụ này</string>
-    <string name="capsule_talk">Trò chuyện với Mika</string>
     <string name="capsule_swap_side">Chuyển sang phía bên kia</string>
     <string name="capsule_desc_needs">%1$s, nhấn để xử lý</string>
     <string name="capsule_desc_running">Mika đang làm việc: %1$s, nhấn để xem chi tiết</string>
@@ -48,4 +47,22 @@
     <string name="and_more">" và hơn nữa"</string>
     <string name="capsule_hide">Tắt viên nang</string>
     <string name="capsule_hidden_hint">Đã tắt viên nang nổi. Bạn có thể bật lại trong %1$s › %2$s.</string>
+    <string name="capsule_hidden_hint_tile">Đã tắt viên nang nổi. Bạn có thể bật lại trong %1$s › %2$s hoặc chạm vào ô “%3$s” trong Cài đặt nhanh.</string>
+    <string name="region_capture_action">Chụp một vùng</string>
+    <string name="region_capture_cancel">Hủy</string>
+    <string name="region_capture_undo">Hoàn tác</string>
+    <string name="region_capture_done">Xong</string>
+    <string name="region_capture_redraw">Vẽ lại</string>
+    <string name="region_capture_edit">Sửa</string>
+    <string name="region_capture_mosaic">Khảm</string>
+    <string name="region_capture_mark">Đánh dấu</string>
+    <string name="region_capture_box">Khung</string>
+    <string name="region_capture_circle">Vòng tròn</string>
+    <string name="region_capture_arrow">Mũi tên</string>
+    <string name="region_capture_text">Chữ</string>
+    <string name="region_capture_text_hint">Nhập chữ</string>
+    <string name="region_capture_frozen">Màn hình đã đóng băng</string>
+    <string name="region_capture_rotated">Màn hình xoay, nên lần chụp vùng này đã bị hủy</string>
+    <string name="capsule_look_group">Hình thức</string>
+    <string name="capsule_assistant_group">Gọi Mika mà không cần viên nang</string>
 </resources>

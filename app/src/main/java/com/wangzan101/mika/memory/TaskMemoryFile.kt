@@ -15,7 +15,7 @@ import java.security.KeyStoreException
 import java.security.ProviderException
 
 /**
- * 跨会话任务摘要加密成 `task_memory/task_memory.bin`(AES-GCM,密钥由调用方给,正式用 `KeystoreKeyCipher("mika-memory")`)。
+ * 跨会话任务摘要存成 `task_memory/task_memory.bin`,经 [cipher] 读写;正式用 `PlainData.codec("mika-memory")`(明文)。
  * 和记忆文件同一套做法:写临时文件后原子改名,解不开(密钥丢了)或内容坏了不覆盖、改名另存、从空开始。
  * 这是机器写的经验缓存,坏了静默从空开始,不弹提示。
  */

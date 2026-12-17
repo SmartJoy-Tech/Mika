@@ -3,8 +3,12 @@ package com.wangzan101.mika.cap.phone.shell.adb
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import com.wangzan101.mika.core.device.adb.AdbServiceFinder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -16,6 +20,7 @@ import java.net.NetworkInterface
  */
 class NsdAdbServiceFinder(context: Context) : AdbServiceFinder {
     private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
+    private val resolver = NsdPortResolver()
 
     override suspend fun findPorts(serviceType: String, timeoutMs: Long): List<Int> {
         val services = Channel<NsdServiceInfo>(Channel.UNLIMITED)
@@ -49,17 +54,25 @@ class NsdAdbServiceFinder(context: Context) : AdbServiceFinder {
     }
 
     /** 解析一条服务,是本机的就给出端口;解析失败或不是本机为 null。 */
-    private suspend fun resolve(info: NsdServiceInfo): Int? {
-        val done = Channel<Int?>(1)
-        @Suppress("DEPRECATION")
-        nsd.resolveService(info, object : NsdManager.ResolveListener {
-            override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) { done.trySend(null) }
+    private suspend fun resolve(info: NsdServiceInfo): Int? = resolver.resolve { done ->
+        val listener = object : NsdManager.ResolveListener {
+            override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) { done.complete(null) }
             override fun onServiceResolved(info: NsdServiceInfo) {
                 @Suppress("DEPRECATION")
-                done.trySend(info.port.takeIf { isLocal(info.host) })
+                done.complete(info.port.takeIf { isLocal(info.host) })
             }
-        })
-        return withTimeoutOrNull(RESOLVE_MS) { done.receive() }
+            override fun onResolutionStopped(info: NsdServiceInfo) { done.complete(null) }
+            override fun onStopResolutionFailed(info: NsdServiceInfo, errorCode: Int) { done.complete(null) }
+        }
+        @Suppress("DEPRECATION")
+        nsd.resolveService(info, listener)
+        try {
+            done.await()
+        } finally {
+            if (!done.isCompleted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                runCatching { nsd.stopServiceResolution(listener) }.onFailure { done.complete(null) }
+            }
+        }
     }
 
     private fun isLocal(host: InetAddress?): Boolean {
@@ -72,6 +85,23 @@ class NsdAdbServiceFinder(context: Context) : AdbServiceFinder {
 
     private companion object {
         const val SETTLE_MS = 400L
+    }
+}
+
+internal class NsdPortResolver {
+    private val lock = Mutex()
+    private var pending: CompletableDeferred<Int?>? = null
+
+    suspend fun resolve(resolvePort: suspend (CompletableDeferred<Int?>) -> Int?): Int? = lock.withLock {
+        // 停止发现不会停止解析。给上一条回调一点时间，随后仍要发出新请求。
+        withTimeoutOrNull(CALLBACK_GRACE_MS) { pending?.join() }
+        val result = CompletableDeferred<Int?>()
+        pending = result
+        withTimeoutOrNull(RESOLVE_MS) { resolvePort(result) }
+    }
+
+    private companion object {
+        const val CALLBACK_GRACE_MS = 200L
         const val RESOLVE_MS = 1_500L
     }
 }

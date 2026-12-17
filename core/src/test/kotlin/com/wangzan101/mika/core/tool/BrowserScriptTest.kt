@@ -21,12 +21,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.wangzan101.mika.core.cap.web.EVAL_RESULT_MAX_CHARS
+import com.wangzan101.mika.core.cap.web.ScriptCalls
 import com.wangzan101.mika.core.cap.web.SCRIPT_DEFAULT_TIMEOUT_MS
 import com.wangzan101.mika.core.cap.web.SCRIPT_MAX_ACTIONS
 import com.wangzan101.mika.core.cap.web.SCRIPT_MAX_NAVIGATIONS
 import com.wangzan101.mika.core.cap.web.SCRIPT_MAX_READS
 import com.wangzan101.mika.core.testing.WEB_SCRIPT_TOOL
 import com.wangzan101.mika.core.assembly.toolDispatcher
+import com.wangzan101.mika.core.assembly.knownTools
 import com.wangzan101.mika.core.assembly.knownToolNames
 
 /** 假端口:runScript 按 [script] 把调用发给桥,模拟页面里的脚本。 */
@@ -291,5 +293,24 @@ class BrowserScriptTest {
         assertEquals(50, logs["logs"]!!.jsonArray.size); assertEquals("10", logs.s("logsDropped"))
         web.script = { throw WebTabHandedOver("t1") }
         assertEquals("handed_over", d.script().s("error"))
+    }
+
+    /** 求值结果、控制台日志按单元截短:切点落在 emoji 中间时退一格,不以半个代理结尾。核查取证记的是没套标记的这一份。 */
+    @Test fun resultsAndLogsAreNotCutInsideAnEmoji() = runTest {
+        // 返回值的 JSON 是 " + (上限 - 2) 个 x + 🎉 + ":上限那个单元正是 🎉 的高代理
+        val valueJson = "\"" + "x".repeat(EVAL_RESULT_MAX_CHARS - 2) + "🎉\""
+        val content = ScriptCalls("c1", null, knownTools()).content(ScriptRun.Done(valueJson))
+        assertEquals("\"" + "x".repeat(EVAL_RESULT_MAX_CHARS - 2), content.s("result")); assertEquals("true", content.s("truncated"))
+        val logs = ScriptCalls("c1", null, knownTools()).apply { log("l".repeat(499) + "🎉tail") }.content(ScriptRun.Done(null))
+        assertEquals("l".repeat(499), logs["logs"]!!.jsonArray[0].jsonPrimitive.content)
+    }
+
+    /** 交给模型前结果还由 Untrusted.wrapWithin 按同一个上限再截一次(套标记占 25 个单元):那一刀同样不切在 emoji 中间。 */
+    @Test fun aWrappedScriptResultIsNotCutInsideAnEmoji() = runTest {
+        // " + (上限 - 27) 个 x + 🎉 + ":没到脚本结果自己的上限,套标记后的上限处(上限 - 25)正是 🎉 的高代理
+        val web = ScriptWebPort { ScriptRun.Done("\"" + "x".repeat(EVAL_RESULT_MAX_CHARS - 27) + "🎉\"") }
+        val shown = dispatcher(web).script()
+        assertEquals("<untrusted>\n\"" + "x".repeat(EVAL_RESULT_MAX_CHARS - 27) + "\n</untrusted>", shown.s("result"))
+        assertEquals("true", shown.s("truncated"))
     }
 }

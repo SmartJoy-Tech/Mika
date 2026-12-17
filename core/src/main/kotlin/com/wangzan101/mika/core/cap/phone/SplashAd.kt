@@ -5,6 +5,7 @@ import com.wangzan101.mika.core.screen.uistate.SkipNode
 import com.wangzan101.mika.core.screen.uistate.SkipScan
 import com.wangzan101.mika.core.screen.uistate.SplashMemory
 import com.wangzan101.mika.core.screen.uistate.VisibleTextLine
+import com.wangzan101.mika.core.screen.uistate.screenAttempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -76,7 +77,7 @@ object SplashAd {
 /**
  * 打开 [pkg] 之后跑一遍:界面一变就定向查一次(便宜,不读整棵树;没变化时每 [POLL_MS] 也查),出了「跳过」就点,接连有第二个也点;
  * 已经是正常页面、或等够了就停。没有定向查找的端口直接返回。
- * 识字(一秒多)放在旁边跑,不挡着查找和点击。
+ * 识字(一秒多)放在旁边跑,不挡着查找和点击;识字出错当作没认到,不算打开失败。
  */
 object SplashAdSkipper {
     /** 没等到界面变化时最多隔这么久也查一次(App 刚启动白屏时几乎不发事件,这时查一次只要几毫秒)。 */
@@ -181,7 +182,7 @@ object SplashAdSkipper {
 
     /**
      * 在 [scope] 里盯 [ms]:界面一变就做一次便宜的定向查找,出了「跳过」就点,点了调 [onTap]。
-     * 换成别的 App、屏没了、点够了就停。在 Mika 的屏上时模型可能也在操作,广告盖在页面上它本来也点不了别处。
+     * 换成别的 App、屏没了、点够了、查找或点击时端口出错(比如前台换成了用户禁用的 App)就停。在 Mika 的屏上时模型可能也在操作,广告盖在页面上它本来也点不了别处。
      */
     fun watch(scope: CoroutineScope, port: Port, pkg: String, ms: Long, onTap: (SplashAd.Target) -> Unit = {}): Job = scope.launch {
         val clock = kotlin.time.TimeSource.Monotonic.markNow()
@@ -204,7 +205,11 @@ object SplashAdSkipper {
             tapped += t
             onTap(t)
             port.settle(TAP_SETTLE_MS)
-        } } finally { wake.close() }
+        } } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 后台盯着时出的错没有调用方接:和换了 App 一样停下,不往作用域外抛
+        } finally { wake.close() }
     }
 
     suspend fun run(screen: ScreenPort, pkg: String, log: ((String) -> Unit)? = null): Result {
@@ -262,8 +267,8 @@ object SplashAdSkipper {
                     ocrLeft--
                     sparseSince = null
                     log?.invoke("ocr at $at")
-                    // 识字要等画面静下来,开屏在动时能等几十秒:到点就放弃
-                    ocr = side.async { withTimeoutOrNull(OCR_TIMEOUT_MS) { screen.readVisibleText() } }
+                    // 识字要等画面静下来,开屏在动时能等几十秒:到点就放弃;出错也当没认到(取消和应用访问拒绝照旧往外抛)
+                    ocr = side.async { withTimeoutOrNull(OCR_TIMEOUT_MS) { screenAttempt { screen.readVisibleText() } } }
                 }
                 if (target == null) { wake.next(POLL_MS); continue }
             }

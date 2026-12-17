@@ -1,5 +1,6 @@
 package com.wangzan101.mika.browser
 
+import com.wangzan101.mika.i18n.ClockFormat
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.i18n.trPlural
@@ -69,7 +70,7 @@ object StartPageModel {
         val now = Instant.ofEpochMilli(nowMs).atZone(zone)
         val days = ChronoUnit.DAYS.between(then.toLocalDate(), now.toLocalDate())
         return when {
-            days == 0L -> tr(R.string.browser_today_at, "%02d:%02d".format(then.hour, then.minute))
+            days == 0L -> tr(R.string.browser_today_at, ClockFormat.clock(atMs, zone))
             days == 1L -> tr(R.string.drawer_yesterday)
             then.year == now.year -> tr(R.string.date_month_day, then.monthValue, then.month.getDisplayName(java.time.format.TextStyle.SHORT, uiLocale()), then.dayOfMonth)
             else -> tr(R.string.date_year_month_day, then.year, then.monthValue, then.month.getDisplayName(java.time.format.TextStyle.SHORT, uiLocale()), then.dayOfMonth)

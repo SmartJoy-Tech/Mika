@@ -54,6 +54,20 @@ class ScreenshotExportTest {
         } finally { sb.root.deleteRecursively() }
     }
 
+    @Test fun savingFollowsTheConfiguredWorkspaceLimit() = runTest {
+        val sb = FakeSandbox()
+        try {
+            val tools = toolDispatcher(FakeScreen(), sandbox = sb, workspace = { "thread" })
+            sb.workspaceMax = 32L shl 30
+            sb.used = 5L shl 30
+            assertEquals("true", tools.execute(call("phone_screenshot", """{"savePath":"/workspace/a.png"}""")).content.s("ok"))
+            sb.used = 33L shl 30
+            val refused = tools.execute(call("phone_screenshot", """{"savePath":"/workspace/b.png"}"""))
+            assertEquals("storage_low", refused.content.s("error"))
+            assertFalse(sb.workspaceDir("thread").resolve("b.png").exists())
+        } finally { sb.root.deleteRecursively() }
+    }
+
     @Test fun protectedPagesAreNotSavedOrCaptured() = runTest {
         val sb = FakeSandbox()
         try {

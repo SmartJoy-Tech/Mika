@@ -61,7 +61,7 @@ fun VoiceCallBar(call: VoiceCallHolder, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(MikaIcons.Handset, null, Modifier.size(15.dp), tint = Color.White)
+        Icon(MikaIcons.Wave, null, Modifier.size(15.dp), tint = Color.White)
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.voicecall_bar), style = MikaType.Label, color = Color.White, maxLines = 1)
         if (clock.isNotEmpty()) {

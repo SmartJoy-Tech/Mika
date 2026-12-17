@@ -1,11 +1,14 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.diag.MikaLog
 import android.content.pm.ApplicationInfo
 import android.hardware.display.DisplayManager
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Display
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.webkit.MimeTypeMap
 import com.wangzan101.mika.cap.phone.a11y.AndroidScreen
 import com.wangzan101.mika.cap.phone.a11y.AppCopyReader
@@ -17,21 +20,27 @@ import com.wangzan101.mika.cap.phone.shell.AppAudioKey
 import com.wangzan101.mika.cap.sandbox.AndroidSandbox
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.cap.sandbox.WorkspaceKey
+import com.wangzan101.mika.cap.phone.display.scaleTouchToDisplay
 import com.wangzan101.mika.core.agent.RunProgress
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
+import com.wangzan101.mika.core.run.ManualControl
 import com.wangzan101.mika.core.workspace.SandboxPaths
 import com.wangzan101.mika.media.AudioShareExporter
 import com.wangzan101.mika.media.ShareableFile
-import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.shell.IMikaShell
 import com.wangzan101.mika.takeover.Takeover
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,42 +51,151 @@ internal class PhoneSide(
     val display: LazyAgentDisplay, val audio: AppMuter,
 )
 
-/**
- * 小窗直接操作的口子:把预览画面上的归一化坐标换算成虚拟屏逻辑坐标,交给内置助手注入。
- * 注入走后台线程:injectStroke 会按笔迹时长逐点 sleep,不能占着界面线程。
- */
+/** 小窗输入和控制权切换共用同一把锁。切换前用最近送达的触点取消未结束的手势。 */
 internal class PipInputImpl(
     private val shell: IMikaShell,
     private val display: AgentDisplay,
+    private val manualControl: ManualControl,
+    private val beginControlFn: suspend (ManualControl.Session) -> Boolean,
+    private val endControlFn: () -> Deferred<Unit>,
+    private val releaseControlFn: (ManualControl.Session) -> Unit,
+    private val targetReady: suspend () -> Boolean,
 ) : PipInput {
-    override suspend fun tap(fx: Float, fy: Float) {
-        withContext(Dispatchers.IO) {
-            runCatching { shell.injectTap(display.displayId, (fx * display.width).toInt(), (fy * display.height).toInt()) }
+    private data class Touch(
+        val downTime: Long,
+        val eventTime: Long,
+        val ids: IntArray,
+        val xs: FloatArray,
+        val ys: FloatArray,
+    ) {
+        fun withoutPointer(index: Int): Touch = copy(
+            ids = ids.filterIndexed { i, _ -> i != index }.toIntArray(),
+            xs = xs.filterIndexed { i, _ -> i != index }.toFloatArray(),
+            ys = ys.filterIndexed { i, _ -> i != index }.toFloatArray(),
+        )
+    }
+
+    // 只在 ManualControl 的输入锁内读取和修改。
+    private var activeTouch: Touch? = null
+
+    override val controlState: StateFlow<ManualControl.State> get() = manualControl.state
+    override val controlVersion: Long get() = manualControl.version
+
+    override suspend fun beginControl(session: ManualControl.Session): Boolean = beginControlFn(session)
+
+    override fun endControl(): Deferred<Unit> = endControlFn()
+
+    override fun releaseControl(session: ManualControl.Session) {
+        session.cancel()
+        releaseControlFn(session)
+    }
+
+    override fun onInteractiveChanged(interactive: Boolean) = display.setInteractiveQuality(interactive)
+
+    override suspend fun injectTouch(
+        version: Long,
+        action: Int,
+        downTime: Long,
+        eventTime: Long,
+        pointerIds: IntArray,
+        normXs: FloatArray,
+        normYs: FloatArray,
+    ): Boolean = sendInput(version) {
+        val count = pointerIds.size
+        if (count == 0 || count != normXs.size || count != normYs.size) return@sendInput false
+        val masked = action and MotionEvent.ACTION_MASK
+        if (masked == MotionEvent.ACTION_DOWN) cancelActiveTouch()
+        else if (activeTouch?.downTime != downTime) return@sendInput false
+        val width = display.width
+        val height = display.height
+        val touch = Touch(
+            downTime, eventTime, pointerIds,
+            FloatArray(count) { scaleTouchToDisplay(normXs[it], width) },
+            FloatArray(count) { scaleTouchToDisplay(normYs[it], height) },
+        )
+        if (!inject(action, touch)) {
+            cancelActiveTouch()
+            return@sendInput false
+        }
+        activeTouch = when (masked) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> null
+            MotionEvent.ACTION_POINTER_UP -> touch.withoutPointer(
+                (action and MotionEvent.ACTION_POINTER_INDEX_MASK) shr MotionEvent.ACTION_POINTER_INDEX_SHIFT,
+            )
+            else -> touch
+        }
+        true
+    }
+
+    override suspend fun cancelTouch(version: Long, downTime: Long) {
+        manualControl.userInput {
+            if (controlVersion == version && activeTouch?.downTime == downTime) cancelActiveTouch()
         }
     }
 
-    override suspend fun swipe(points: List<Pair<Float, Float>>, durationMs: Long) {
+    /** 调用方持有输入锁，包括交还、改尺寸和关闭屏幕。 */
+    suspend fun cancelActiveTouch() {
+        val touch = activeTouch ?: return
+        activeTouch = null
+        withContext(NonCancellable + Dispatchers.IO) {
+            inject(MotionEvent.ACTION_CANCEL, touch.copy(eventTime = maxOf(touch.eventTime, SystemClock.uptimeMillis())))
+        }
+    }
+
+    private fun inject(action: Int, touch: Touch): Boolean = runCatching {
+        shell.injectTouchEvent(display.displayId, action, touch.downTime, touch.eventTime, touch.ids, touch.xs, touch.ys)
+    }.getOrDefault(false)
+
+    override suspend fun tap(version: Long, fx: Float, fy: Float) {
+        sendInput(version) {
+            shell.injectTap(
+                display.displayId,
+                scaleTouchToDisplay(fx, display.width).toInt(), scaleTouchToDisplay(fy, display.height).toInt(),
+            )
+        }
+    }
+
+    override suspend fun swipe(version: Long, points: List<Pair<Float, Float>>, durationMs: Long) {
         if (points.size < 2) {
-            if (points.size == 1) tap(points[0].first, points[0].second)
+            points.singleOrNull()?.let { (x, y) -> tap(version, x, y) }
             return
         }
-        withContext(Dispatchers.IO) {
-            val n = points.size
-            runCatching {
-                shell.injectStroke(
-                    display.displayId,
-                    IntArray(n) { (points[it].first * display.width).toInt() },
-                    IntArray(n) { (points[it].second * display.height).toInt() },
-                    LongArray(n) { durationMs * it / (n - 1) },
-                )
-            }
+        sendInput(version) {
+            val width = display.width
+            val height = display.height
+            shell.injectStroke(
+                display.displayId,
+                IntArray(points.size) { scaleTouchToDisplay(points[it].first, width).toInt() },
+                IntArray(points.size) { scaleTouchToDisplay(points[it].second, height).toInt() },
+                LongArray(points.size) { durationMs * it / (points.size - 1) },
+            )
         }
     }
 
-    override suspend fun back() {
-        withContext(Dispatchers.IO) {
-            runCatching { shell.injectKey(display.displayId, KeyEvent.KEYCODE_BACK) }
+    override suspend fun back(version: Long) {
+        sendInput(version) {
+            cancelActiveTouch()
+            shell.injectKey(display.displayId, KeyEvent.KEYCODE_BACK)
         }
+    }
+
+    private suspend fun sendInput(version: Long, send: suspend () -> Boolean): Boolean = withContext(Dispatchers.IO) {
+        val session = manualControl.currentSession ?: return@withContext false
+        manualControl.userInput(session) {
+            if (controlVersion != version) return@userInput false
+            try {
+                if (targetReady() && !session.isCancelled) send()
+                else {
+                    cancelActiveTouch()
+                    false
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                cancelActiveTouch()
+                false
+            }
+        } == true
     }
 }
 
@@ -100,36 +218,39 @@ internal class PhoneRuntime(
     private val setMuteFailedFor: (String?) -> Unit,
     private val workspaceKey: () -> WorkspaceKey = { WorkspaceKey.Conversation(conversationId) },
 ) {
-    /** 浮层上的声音开关:恢复过声音的再按一次静回去,没恢复的按一次恢复(重复点击重试真实动作);没有手机侧或目标 App 时不动。 */
+    /** 浮层上的声音开关:此刻有声的([pipSoundOn])按一次静上,真静着的按一次恢复(重复点击重试真实动作);没有手机侧或目标 App 时不动。 */
     fun togglePipSound() {
         scope.launch(Dispatchers.IO) {
-            val restored = pipSoundRestored()
+            val soundOn = pipSoundOn()
             val targetPkg = phone()?.screen?.target?.value?.packageName
             val handed = takeover()?.handedOverPackage
-            Log.i(TAG, "togglePipSound restored=$restored target=$targetPkg handed=$handed unmuted=${phone()?.audio?.userUnmuted?.value}")
-            if (restored) mutePipSound(takeover()) {
+            Log.i(TAG, "togglePipSound soundOn=$soundOn target=$targetPkg handed=$handed unmuted=${phone()?.audio?.userUnmuted?.value}")
+            if (soundOn) mutePipSound(takeover()) {
                 val p = phone() ?: return@mutePipSound
                 val target = p.screen.target.value ?: return@mutePipSound
                 if (!p.audio.muteAgain(target.packageName, copyUser(target.userId))) {
-                    Log.w(TAG, "could not mute again ${target.packageName} from pip")
+                    MikaLog.w(TAG, "could not mute again ${target.packageName} from pip")
                 }
             } else restorePipSound(takeover()) {
                 val p = phone() ?: return@restorePipSound
                 val target = p.screen.target.value ?: return@restorePipSound
                 if (!p.audio.unmute(target.packageName, copyUser(target.userId))) {
-                    Log.w(TAG, "could not restore sound of ${target.packageName} from pip")
+                    MikaLog.w(TAG, "could not restore sound of ${target.packageName} from pip")
                 }
             }
         }
     }
 
-    /** 小窗当前目标的声音是否已被用户恢复过:接管中看交出去的包,否则看虚拟屏目标;键的取法与 unmute/muteAgain 一致。 */
-    fun pipSoundRestored(): Boolean {
+    /**
+     * 小窗当前目标此刻有声:接管中看交出去的包,否则看虚拟屏目标;键的取法与 unmute/muteAgain 一致。
+     * 只有真静着的([AppMuter.silenced]:静上了、核对下来没在出声)才算没声;用户恢复过的、没静成的、静了还在出声的都算有声。
+     */
+    fun pipSoundOn(): Boolean {
         val p = phone() ?: return false
         val target = p.screen.target.value
         val pkg = takeover()?.handedOverPackage ?: target?.packageName ?: return false
         val user = target?.takeIf { it.packageName == pkg }?.let { copyUser(it.userId) }
-        return AppAudioKey.of(pkg, user) in p.audio.userUnmuted.value
+        return AppAudioKey.of(pkg, user) !in p.audio.silenced.value
     }
 
     internal suspend fun shareWorkspaceAudio(path: String): ShareableFile? = withContext(Dispatchers.IO) {
@@ -162,13 +283,13 @@ internal class PhoneRuntime(
         }.getOrElse { runCatching { shell.isSystemPackage(pkg) }.getOrDefault(false) }
         return AppMuter(
             audio,
-            enabled = { FeatureFlags.get(service).muteTarget() },
             mutable = { pkg -> pkg != own && (runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull() != null || !system(pkg)) },
             onMainScreen = { pkg, user -> runCatching { shell.visibleOnMainScreen(pkg, user ?: AppCopyReader.myUser) }.getOrDefault(true) },
             failed = { pkg ->
                 setMuteFailedFor(pkg)
                 publish(state._state.value)
             },
+            audible = { displayId, keys -> runCatching { shell.audibleApps(displayId, keys.toTypedArray())?.toSet() }.getOrNull() },
         )
     }
 
@@ -194,14 +315,35 @@ internal class PhoneRuntime(
         val side = sideScope() ?: return
         side.launch(Dispatchers.IO) {
             p.screen.foregroundApps().collect { t ->
-                if (handoverRef()?.handedOver != true) p.audio.opened(t.packageName, copyUser(t.userId))
+                if (handoverRef()?.handedOver == true) return@collect
+                // 用户在主屏上点通知、图标打开的 App 落到了 Mika 屏上(焦点在这块屏时系统往这儿开):挪回用户主屏,任务不被顶掉
+                if (p.screen.openedByUser(t) && p.screen.sendToMain(t)) {
+                    Log.i(TAG, "user-opened ${t.packageName} moved off Mika's display")
+                    return@collect
+                }
+                p.audio.opened(t.packageName, copyUser(t.userId))
                 delay(FOREGROUND_GAP_MS)
+            }
+        }
+        // 已静的 App 跑到用户主屏上看得见(自己打开、挪过去、点通知):窗口一变就把声音还回去,不管任务在干活还是停着
+        side.launch(Dispatchers.IO) {
+            p.a11y.windowChanges().conflate().collect {
+                p.audio.releaseShownOnMain()
+                delay(MAIN_CHECK_GAP_MS)
             }
         }
         side.launch(Dispatchers.IO) {
             val stage = takeover()?.stage ?: MutableStateFlow(Takeover.Stage.None)
-            combine(p.screen.target, p.audio.userUnmuted, stage) { _, _, _ -> }.collect {
-                state._pipSoundOn.value = pipSoundRestored()
+            combine(p.screen.target, p.audio.silenced, stage) { _, _, _ -> }.collect {
+                state._pipSoundOn.value = pipSoundOn()
+            }
+        }
+        // 静上的是不是真没声:系统报告还在出声的照实提示、走第二条路,小窗跟着改(见 AppMuter.check)
+        side.launch(Dispatchers.IO) {
+            while (true) {
+                delay(PLAYBACK_CHECK_MS)
+                if (handoverRef()?.handedOver == true) continue
+                p.audio.check(p.display.current?.displayId ?: -1)
             }
         }
         side.launch(Dispatchers.IO) {
@@ -270,5 +412,9 @@ internal class PhoneRuntime(
         const val TAG = "MikaTask"
         /** Mika 屏上的前台 App 两次重读之间至少隔这么久。 */
         const val FOREGROUND_GAP_MS = 300L
+        /** 窗口变化后查一次主屏上有没有已静的 App,两次之间至少隔这么久。 */
+        const val MAIN_CHECK_GAP_MS = 500L
+        /** 核对静上的 App 是否真没声的间隔;连着两次在出声才算数。 */
+        const val PLAYBACK_CHECK_MS = 3_000L
     }
 }

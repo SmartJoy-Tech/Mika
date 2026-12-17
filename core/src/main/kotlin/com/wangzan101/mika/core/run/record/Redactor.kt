@@ -126,8 +126,9 @@ object Redactor {
     private const val CODE_WINDOW = 24
 
     /**
-     * 证据账本里的材料(读屏、网页、命令输出)进账前经它:[text] 认得的 Key 之外,一次性码也遮住——
-     * 前后 [CODE_WINDOW] 个字以内有「验证」「短信」「code」一类词的 4–8 位数字。密码框的字本来就不进读屏文字。
+     * 往外发的追踪数据([com.wangzan101.mika.core.run.trace.TracePayload])经它:[text] 认得的 Key 之外,一次性码也遮住——
+     * 前后 [CODE_WINDOW] 个字以内有「验证」「短信」「code」一类词的 4–8 位数字。
+     * 证据账本(核查用、留在本机)不经它:验证码照原样留着,用户问「验证码是多少」时才证得了。
      */
     fun evidence(s: String): String {
         val t = text(s)

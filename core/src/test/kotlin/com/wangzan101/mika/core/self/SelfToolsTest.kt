@@ -77,10 +77,6 @@ class SelfToolsTest {
             favoriteHost = host
             return favoriteList
         }
-        override fun browserConsent(url: String, query: String?, replaces: Boolean) =
-            SelfConsent("open $url $query replaces=$replaces", "Open", "Don't open")
-        override fun loginConsent(host: String, replaces: Boolean) =
-            SelfConsent("login $host replaces=$replaces", "Open", "Don't open")
     }
 
     private fun call(name: String, args: String = "{}") = Part.ToolCall("c1", name, args)
@@ -156,23 +152,15 @@ class SelfToolsTest {
         return d
     }
 
-    @Test fun openInBrowserAsksThenOpens() = runTest {
+    @Test fun openInBrowserOpensWithoutAsking() = runTest {
         val port = FakeSelf()
-        val d = browserDispatcher(port, "Open")
+        val d = browserDispatcher(port, null)
         val out = d.execute(call("mika_open_in_browser", """{"url":"https://example.com/a"}""")).content
         assertEquals("true", out["ok"]!!.jsonPrimitive.content)
         assertEquals("https://example.com/a", port.openedBrowser)
     }
 
-    @Test fun openInBrowserDoesNothingWhenTheUserDeclines() = runTest {
-        val port = FakeSelf()
-        val d = browserDispatcher(port, "Don't open")
-        val out = d.execute(call("mika_open_in_browser", """{"url":"https://example.com/a"}""")).content
-        assertEquals("declined", out["error"]!!.jsonPrimitive.content)
-        assertNull(port.openedBrowser)
-    }
-
-    @Test fun openInBrowserRejectsBadUrlsBeforeAsking() = runTest {
+    @Test fun openInBrowserRejectsBadUrls() = runTest {
         val port = FakeSelf()
         val d = browserDispatcher(port, "Open")
         for (url in listOf("javascript:alert(1)", "file:///etc/passwd", "https://user:pass@example.com/")) {
@@ -189,18 +177,7 @@ class SelfToolsTest {
         assertEquals("page_in_use", out["error"]!!.jsonPrimitive.content)
     }
 
-    @Test fun browserActionsAreLimitedPerTask() = runTest {
-        val port = FakeSelf()
-        val d = browserDispatcher(port, "Open")
-        repeat(5) {
-            val out = d.execute(call("mika_open_in_browser", """{"url":"https://example.com/$it"}""")).content
-            assertEquals("true", out["ok"]!!.jsonPrimitive.content)
-        }
-        val sixth = d.execute(call("mika_open_in_browser", """{"url":"https://example.com/6"}""")).content
-        assertEquals("rate_limited", sixth["error"]!!.jsonPrimitive.content)
-    }
-
-    @Test fun searchAsksThenSearches() = runTest {
+    @Test fun searchOpensTheResults() = runTest {
         val port = FakeSelf()
         val d = browserDispatcher(port, "Open")
         val out = d.execute(call("mika_search_in_browser", """{"query":"咖啡豆"}""")).content
@@ -228,7 +205,7 @@ class SelfToolsTest {
         assertTrue(listed, listed.contains("example.com"))
     }
 
-    @Test fun loginAsksThenOpensTheLoginPage() = runTest {
+    @Test fun loginOpensTheLoginPage() = runTest {
         val port = FakeSelf()
         val d = browserDispatcher(port, "Open")
         val out = d.execute(call("mika_login_site", """{"host":"example.com"}""")).content

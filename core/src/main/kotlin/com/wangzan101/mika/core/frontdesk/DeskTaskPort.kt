@@ -5,8 +5,11 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** 前台能对后台任务做的几件事;任务编号就是这件任务的子会话编号。 */
 interface DeskTaskPort {
-    /** 派一件新任务:[words] 是用户原话,[note] 是前台补的说明(两者分开交给后台),挂在 [parentConversation] 下。 */
-    fun dispatch(words: String, note: String, parentConversation: String): DispatchOutcome
+    /**
+     * 派一件新任务:[words] 是用户原话,[note] 是前台补的说明(两者分开交给后台),挂在 [parentConversation] 下。
+     * [resultOf] 是接着哪件任务的结果:那件交给用户的文件一并放进新任务的工作区。
+     */
+    fun dispatch(words: String, note: String, parentConversation: String, resultOf: String? = null): DispatchOutcome
 
     /**
      * 派一件要带文件的新任务(用户在输入框带着附件发来的一句):先开好子会话(挂在 [parentConversation] 下),
@@ -15,6 +18,12 @@ interface DeskTaskPort {
      */
     suspend fun dispatchWithFiles(parentConversation: String, prepare: suspend (child: String) -> String?): DispatchOutcome =
         DispatchOutcome.Failed("files_unsupported")
+
+    /** 记下派单时给这件任务起的名字([DeskTaskEntry.title]),重开对话时按它接回;不记名字的端口什么也不做。 */
+    fun named(taskId: String, title: String) {}
+
+    /** 这件任务交给用户的文件:文字文档带全文,别的只有名字。没有、不支持时为空。要读盘,别在主线程调。 */
+    fun documents(taskId: String): List<DeskDocument> = emptyList()
 
     /** 这件任务的状态;不认识这个编号时为 null。 */
     fun state(taskId: String): StateFlow<TaskState>?
@@ -36,7 +45,16 @@ interface DeskTaskPort {
 
     /** 取消任务;已经收尾或不认识时返回 false。 */
     fun cancel(taskId: String): Boolean
+
+    /**
+     * 这件任务以 [end] 收尾后,在它自己的会话里补写的交代:停下的是停下前做到了哪一步,没办成的是失败前已确认做完的进度。
+     * 交代是收尾之后才写的,这里等它写好(或写不成)再返回;没有为 null。前台靠它把交代带回所属的聊天,子会话本身不给用户看。
+     */
+    suspend fun closingNote(taskId: String, end: TaskState.Terminal): String? = null
 }
+
+/** 任务交给用户的一个文件:[text] 是文字文档的全文,不是文字的为 null。 */
+data class DeskDocument(val name: String, val text: String?)
 
 /** 派单的结果:开始了、排在后面([position] 从 1 起)、或者没派成。 */
 sealed interface DispatchOutcome {

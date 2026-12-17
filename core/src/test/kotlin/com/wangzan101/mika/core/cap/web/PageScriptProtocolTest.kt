@@ -102,7 +102,9 @@ class PageScriptProtocolTest {
         val r = PageScriptProtocol.READER
         // 和 page.js 同一条规则(那边的清单见 app 的 PageScriptSecretRuleTest)
         assertEquals(listOf("password", "hidden"), PageScriptProtocol.SECRET_INPUT_TYPES)
-        for (t in listOf("current-password", "new-password", "one-time-code", "cc-number", "cc-csc")) assertTrue(t, t in PageScriptProtocol.SECRET_AUTOCOMPLETE)
+        for (t in listOf("current-password", "new-password", "cc-number", "cc-csc")) assertTrue(t, t in PageScriptProtocol.SECRET_AUTOCOMPLETE)
+        // 验证码框照常读值:验证码本来就要 Mika 看见、填进去
+        assertTrue("one-time-code" !in PageScriptProtocol.SECRET_AUTOCOMPLETE)
         assertTrue("k === 'value' && secret(el)" in r)
         assertTrue("secret(el) ? (el.value ? MASK : '')" in r)
         assertTrue("const textOf = (el) => (secret(el) ? ''" in r)

@@ -72,10 +72,12 @@ import com.wangzan101.mika.voice.ui.VoiceSheetHost
 import com.wangzan101.mika.voice.ui.holdToTalk
 import com.wangzan101.mika.voice.ui.rememberVoiceHold
 import com.wangzan101.mika.voice.ui.voiceState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * 玻璃胶囊输入栏:左边「＋」,右边发送(没内容时灰);任务在跑时多一个停止,补充消息先排在输入栏上方。
- * 聊天走前台:前台在办的事在输入栏上方一条([DeskTray]),输入栏不因为后台任务变忙。
+ * 聊天走前台:前台在办的事画在对话里那一轮下面([deskTaskCards]);卡片滚出屏幕时输入栏上方一行提示([DeskPill]),输入栏不因为后台任务变忙。
  * 「＋」打开功能面板([onPlus],对话页里是从底部升起的列表)。待发的附件在输入栏上方一排([PendingTray])。
  */
 @Composable
@@ -109,6 +111,9 @@ internal fun Composer(
     /** 要随下一句话发出去的引用;有时输入框上方一张小条,× 去掉。 */
     quote: QuoteMessage.Quote? = null,
     onRemoveQuote: () -> Unit = {},
+    /** Active in-place message edit session, if any. */
+    editing: EditingMessage? = null,
+    onCancelEdit: () -> Unit = {},
     /** 这个对话单独选了模型时「＋」旁的小标签;用默认模型时不显示。 */
     mainModel: MainModelUi = MainModelUi(),
     onMainModel: () -> Unit = {},
@@ -117,6 +122,8 @@ internal fun Composer(
     /** 输入栏后面那层内容的画面;为 null 时输入栏不做模糊、用不透明底。 */
     backdrop: GlassBackdrop? = null,
     reduceMotion: Boolean = false,
+    /** 输入框聚焦状态变化:空对话的示例跟它同步进退,不等收键盘的动画放完。 */
+    onFieldFocusChanged: (Boolean) -> Unit = {},
     /** 按住说话从这里开会话;null 时输入框只能打字。 */
     voice: VoiceSource? = null,
     /** 说完的字;调用方把它接在已有的字后面,不自动发送。 */
@@ -134,14 +141,10 @@ internal fun Composer(
     onVoiceHolding: (Boolean) -> Unit = {},
     sendFromIme: Boolean = false,
     draftKey: String? = null,
-    /** 这条会话前台派过的任务:有在办的就在输入栏上方一条进度条。 */
-    deskTasks: List<com.wangzan101.mika.core.frontdesk.DeskTaskView> = emptyList(),
-    /** 进度条里一件的「停止」。 */
-    onStopTask: (String) -> Unit = {},
-    /** 进度条里一件的「查看详细过程」。 */
-    onTaskDetail: (String) -> Unit = {},
-    /** 进度条里等手机座位的那一行:跳到占着手机的对话。 */
-    onTaskJump: (String) -> Unit = {},
+    /** 前台在办、此刻卡片不在屏幕上的几件:有就在输入栏上方一行提示。 */
+    deskHidden: List<com.wangzan101.mika.core.frontdesk.DeskTaskView> = emptyList(),
+    /** 点那行提示:滚回那件事的卡片。 */
+    onTaskOpen: (String) -> Unit = {},
 ) {
     val c = MikaTheme.colors
     var fieldFocused by remember { mutableStateOf(false) }
@@ -150,7 +153,7 @@ internal fun Composer(
     val busy = mode == ComposerMode.Busy
     val context = LocalContext.current
     // 附件功能开着就保留「＋」;此刻不能加时只提示,不展开面板
-    val showAttach = onPlus != null || attachBlocked
+    val showAttach = (onPlus != null || attachBlocked) && editing == null
     val density = LocalDensity.current
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -174,9 +177,14 @@ internal fun Composer(
     LaunchedEffect(ime, density, vh != null) {
         if (vh == null) return@LaunchedEffect
         var wasUp = false
-        snapshotFlow { ime.getBottom(density) > 0 }.collect { up ->
-            if (wasUp && !up && fieldFocused) focus.clearFocus()
+        // 有的输入法在动画、切候选栏时会短暂报 0 高度：马上失焦会把正在打的字框收掉，收起要持续一会儿才算
+        snapshotFlow { ime.getBottom(density) > 0 }.collectLatest { up ->
+            val dropped = wasUp && !up
             wasUp = up
+            if (dropped) {
+                delay(IME_HIDE_SETTLE_MS)
+                if (ime.getBottom(density) <= 0 && fieldFocused) focus.clearFocus()
+            }
         }
     }
     // 输入框外面的字一变(说完填进来、点了示例),光标放到末尾,接着说或接着打都在后面
@@ -189,22 +197,20 @@ internal fun Composer(
             .padding(start = ComposerInset, end = ComposerInset, top = 10.dp, bottom = 6.dp),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            DeskTray(deskTasks, reduceMotion, backdrop, onStopTask, onTaskDetail, onTaskJump)
+            DeskPill(deskHidden, reduceMotion, backdrop, onTaskOpen)
             FollowUpTray(
                 queued, active = mode != ComposerMode.Idle,
                 onEdit = onEditQueued, onCancel = onCancelQueued, onStartNow = onStartQueued, onActions = onQueueActions,
             )
+            editing?.let { EditMessageBanner(it, onCancelEdit, Modifier.padding(bottom = 6.dp)) }
             quote?.let { QuoteChip(it, onRemoveQuote, Modifier.padding(bottom = 6.dp)) }
             if (attachments.isNotEmpty()) PendingTray(attachments, onRemove, Modifier.padding(bottom = 2.dp))
             if (importing || rejected.isNotEmpty() || overLimit > 0) {
                 Column(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (importing) Text(AttachCopy.IMPORTING, style = MikaType.Caption, color = c.ink3)
                     if (rejected.isNotEmpty() || overLimit > 0) {
-                        // 超限提示写当前档位,不再硬编码 200 MiB
-                        val ctx = LocalContext.current
-                        val attachmentLimitLabel = remember(ctx) {
-                            trPlural(R.plurals.settings_attachment_file_limit_mb_n, com.wangzan101.mika.settings.FeatureFlags.get(ctx).attachmentMaxMb())
-                        }
+                        val attachmentLimitLabel = trPlural(R.plurals.settings_attachment_file_limit_mb_n,
+                            (com.wangzan101.mika.cap.sandbox.Attachments.MAX_BYTES shr 20).toInt())
                         val why = listOfNotNull(
                             rejected.takeIf { it.isNotEmpty() }?.map { failure ->
                                 when (failure.reason) {
@@ -231,11 +237,14 @@ internal fun Composer(
             Box(Modifier.fillMaxWidth()) {
             // 实底卡片:半透明玻璃在两行身后衬的底不一致会显出两个色,输入栏不走高斯模糊
             GlassBar(Modifier.fillMaxWidth().keepsKeyboard()) {
-                val canSend = AttachTray.canSend(text, attachments, importing)
-                // 两行:第一行纯输入,第二行按钮;字再多按钮排布也不动
-                Column(Modifier.weight(1f)) {
-                    // start 14dp:文字左缘对齐＋图标可视左缘(40dp 按钮内 20dp 图标居中,字形自身再内缩约 4dp)
-                    Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 4.dp)) {
+                val canSend = if (editing != null) EditableMessageParts.canSave(editing.originalGoal, text)
+                else AttachTray.canSend(text, attachments, importing)
+                // 空着(没点进去、没字、也没附件引用这些)时一行:＋ / 提示 / 话筒 / 发送;点进去或有字变两行:
+                // 第一行纯输入,第二行按钮,字再多按钮排布也不动。同一个输入框只挪位置,切换时不丢焦点
+                val chipShown = mainModel.available && mainModel.label != null && (mainModel.override != null || mainModel.fallback)
+                val oneLine = !fieldFocused && text.isEmpty() && attachments.isEmpty() && quote == null && editing == null && !chipShown
+                ComposerLayout(oneLine, reduceMotion, Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth()) {
                         val converting = vState is HoldToTalk.State.Converting
                         if (text.isEmpty() && !converting) {
                             if (vh != null) VoicePlaceholder(mode)
@@ -246,13 +255,15 @@ internal fun Composer(
                             { v -> fieldValue = v; if (v.text != text) onText(v.text) },
                             Modifier.fillMaxWidth().testTag("composer-field").focusRequester(field)
                                 .alpha(if (converting) 0f else 1f)
-                                .onFocusChanged { fieldFocused = it.isFocused },
+                                .onFocusChanged { fieldFocused = it.isFocused; onFieldFocusChanged(it.isFocused) },
                             textStyle = MikaType.Body.copy(color = c.ink, textDirection = TextDirection.Content),
                             cursorBrush = SolidColor(c.accent),
                             maxLines = 5,
                             keyboardOptions = if (sendFromIme) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
                             keyboardActions = if (sendFromIme) KeyboardActions(onSend = {
-                                if (AttachTray.canSend(text, attachments, importing)) onSend()
+                                val ready = if (editing != null) EditableMessageParts.canSave(editing.originalGoal, text)
+                                else AttachTray.canSend(text, attachments, importing)
+                                if (ready) onSend()
                             }) else KeyboardActions.Default,
                         )
                         // 服务商松开后在转:输入框里转圈,转好的字填进来
@@ -261,7 +272,7 @@ internal fun Composer(
                             Box(Modifier.matchParentSize().holdToTalk(vh) { field.requestFocus(); keyboard?.show() })
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         if (showAttach) {
                             val label = AttachCopy.ADD
                             val blockedHint = stringResource(R.string.attach_blocked_running)
@@ -278,7 +289,8 @@ internal fun Composer(
                             }
                         }
                         MainModelChip(mainModel, onClick = onMainModel, onReset = onResetMainModel, Modifier.padding(start = 2.dp))
-                        Spacer(Modifier.weight(1f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         // 话筒常驻:按住才听,点一下提示按住(引擎不可用则直接弹说明页);键盘出来以后长按输入框留给系统选字
                         if (vh != null) {
                             val hint = stringResource(R.string.voice_hold_to_talk)
@@ -320,3 +332,45 @@ internal fun Composer(
         }
     }
 }
+
+/**
+ * 输入栏里三块的摆法:[content] 依次是输入框、左边的按钮(＋、模型标签)、右边的按钮(话筒、发送 / 停止)。
+ * [oneLine] 时排成一行,输入框夹在两组按钮中间、竖着居中;否则输入框单占第一行,按钮在第二行左右两头。
+ * 两种之间按比例插值,高度和位置一起滑过去;三块始终是同一批节点,输入框不会因为换行重建而丢焦点。
+ */
+@Composable
+private fun ComposerLayout(oneLine: Boolean, reduceMotion: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val t by androidx.compose.animation.core.animateFloatAsState(
+        if (oneLine) 0f else 1f,
+        if (reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(220),
+        label = "composer-lines",
+    )
+    androidx.compose.ui.layout.Layout(content, modifier) { ms, cs ->
+        val w = cs.maxWidth
+        val lead = ms[1].measure(cs.copy(minWidth = 0, minHeight = 0))
+        val trail = ms[2].measure(cs.copy(minWidth = 0, minHeight = 0))
+        val row = maxOf(lead.height, trail.height, MikaSize.IconButton.roundToPx())
+        // 两行时文字左缘对齐＋图标可视左缘(40dp 按钮内 20dp 图标居中,字形自身再内缩约 4dp),上面留 4
+        val twoStart = 14.dp.roundToPx()
+        val twoEnd = 8.dp.roundToPx()
+        val twoTop = 4.dp.roundToPx()
+        val oneStart = lead.width + 4.dp.roundToPx()
+        val oneEnd = trail.width + 4.dp.roundToPx()
+        fun mix(a: Int, b: Int) = (a + (b - a) * t).toInt()
+        val start = mix(oneStart, twoStart)
+        val fieldW = (w - start - mix(oneEnd, twoEnd)).coerceAtLeast(0)
+        val field = ms[0].measure(androidx.compose.ui.unit.Constraints(minWidth = fieldW, maxWidth = fieldW))
+        val oneH = maxOf(row, field.height)
+        val twoH = twoTop + field.height + row
+        val h = mix(oneH, twoH)
+        layout(w, h) {
+            field.placeRelative(start, mix((oneH - field.height) / 2, twoTop))
+            val rowTop = mix((oneH - row) / 2, twoTop + field.height)
+            lead.placeRelative(0, rowTop + (row - lead.height) / 2)
+            trail.placeRelative(w - trail.width, rowTop + (row - trail.height) / 2)
+        }
+    }
+}
+
+/** 键盘高度报 0 之后要持续这么久才当作用户真的收起了键盘。 */
+private const val IME_HIDE_SETTLE_MS = 450L

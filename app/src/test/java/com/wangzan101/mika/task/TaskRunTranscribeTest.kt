@@ -11,6 +11,7 @@ import com.wangzan101.mika.core.safety.guard.OperationGuards
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.run.record.RunSink
 import com.wangzan101.mika.core.run.RunOrigin
+import com.wangzan101.mika.core.run.RunProvenance
 import com.wangzan101.mika.core.tool.ToolDispatcher
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.screen.uistate.ScreenPort
@@ -123,7 +124,7 @@ class TaskRunTranscribeTest {
         EmptyScreen(),
         transcribeProvider = {
             taskTranscribePort(
-                RunOrigin.Ui,
+                RunProvenance(RunOrigin.Ui),
                 stt,
                 legacyPort = { null },
                 migratedPort = { port },
@@ -193,7 +194,7 @@ class TaskRunTranscribeTest {
         val tools = toolDispatcher(
             EmptyScreen(),
             transcribe = taskTranscribePort(
-                RunOrigin.Ui,
+                RunProvenance(RunOrigin.Ui),
                 stt,
                 legacyPort = { legacyCalls++; UnusedTranscribePort },
                 migratedPort = { migratedCalls++; UnusedTranscribePort },

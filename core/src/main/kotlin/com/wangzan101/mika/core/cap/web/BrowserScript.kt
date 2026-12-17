@@ -1,6 +1,7 @@
 package com.wangzan101.mika.core.cap.web
 
 import com.wangzan101.mika.core.model.Part
+import com.wangzan101.mika.core.model.takeWhole
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -61,7 +62,7 @@ internal class ScriptCalls(private val callId: String, private val sub: SubActio
     private fun tool(verb: Verb): String = tools.nameOf(verb, WEB)!!
 
     override fun log(text: String) {
-        if (logs.size < MAX_LOGS) logs += text.take(MAX_LOG_CHARS) else droppedLogs++
+        if (logs.size < MAX_LOGS) logs += text.takeWhole(MAX_LOG_CHARS) else droppedLogs++
     }
 
     override suspend fun call(op: String, args: JsonObject): JsonObject {
@@ -212,7 +213,7 @@ internal class ScriptCalls(private val callId: String, private val sub: SubActio
                 run is ScriptRun.Done -> {
                     put("ok", true); put("endedBy", "return")
                     val v = run.valueJson
-                    put("result", v?.take(EVAL_RESULT_MAX_CHARS) ?: "null")
+                    put("result", v?.takeWhole(EVAL_RESULT_MAX_CHARS) ?: "null")
                     put("truncated", (v?.length ?: 0) > EVAL_RESULT_MAX_CHARS)
                 }
                 run is ScriptRun.Navigated -> {

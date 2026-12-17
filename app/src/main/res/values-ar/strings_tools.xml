@@ -22,6 +22,7 @@
     <string name="tool_phone_run">تنفيذ عدة إجراءات على الهاتف</string>
     <string name="tool_list_device_files">تصفح ملفات الجهاز</string>
     <string name="tool_copy_device_file">نسخ ملف من الجهاز</string>
+    <string name="tool_copy_media">نسخ الصور والملفات</string>
     <string name="tool_process_files">العمل مع الملفات</string>
     <string name="tool_run_script">تشغيل نص برمجي مضمّن</string>
     <string name="tool_read_file">قراءة ملف</string>
@@ -33,7 +34,7 @@
     <string name="tool_job_status">التحقق من أمر الخلفية</string>
     <string name="tool_job_output">قراءة مخرجات الخلفية</string>
     <string name="tool_job_stop">إيقاف أمر الخلفية</string>
-    <string name="tool_export_file">تصدير ملف</string>
+    <string name="tool_hand_over_file">تسليم ملف</string>
     <string name="tool_open_page">فتح صفحة ويب</string>
     <string name="tool_switch_tab">تبديل علامة التبويب</string>
     <string name="tool_switch_version">تبديل إصدار الصفحة</string>
@@ -54,6 +55,7 @@
     <string name="tool_list_settings">قراءة الإعدادات</string>
     <string name="tool_set_setting">تغيير إعداد</string>
     <string name="tool_save_skill">حفظ مهارة</string>
+    <string name="tool_import_skill">استيراد مهارات</string>
     <string name="tool_memory_search">البحث في الذاكرة</string>
     <string name="tool_memory_save">الكتابة في الذاكرة</string>
     <string name="tool_memory_edit">تعديل الذاكرة</string>
@@ -85,10 +87,27 @@
     <string name="tool_mika_login_site">تسجيل الدخول إلى موقع</string>
     <string name="tool_mika_confirm_login">تأكيد تسجيل الدخول</string>
     <string name="tool_mika_favorites">المواقع المتكررة</string>
-    <string name="tool_wechat_owner">إرسال إلى WeChat الخاص بي</string>
+    <string name="tool_channel_owner">إرسال إلى دردشتي</string>
     <string name="tool_phone_data_read">قراءة بيانات الهاتف</string>
     <string name="tool_phone_data_write">تعديل بيانات الهاتف</string>
     <string name="tool_sms_send">إرسال رسالة نصية</string>
     <string name="tool_take_user_app">تولي التطبيق المفتوح على شاشتك</string>
     <string name="tool_present_to_user">إعادة التطبيق إلى شاشتك</string>
+    <string name="tool_open_link">فتح رابط</string>
+    <string name="tool_spawn_agent">بدء مهمة فرعية للبحث</string>
+    <string name="tool_schedule_task">إدارة المهام المجدولة</string>
+    <string name="tool_profile_edit">تعديل «عنّك»</string>
+    <string name="tool_do_each">التكرار لكل عنصر</string>
+    <string name="tool_history_read">مراجعة هذه المحادثة</string>
+    <string name="tool_notices_read">قراءة الإشعارات</string>
+    <string name="tool_view_user_screen">النظر إلى الشاشة التي أرسلتها</string>
+    <string name="tool_view_past_screens">مراجعة الشاشات السابقة</string>
+    <string name="tool_describe_screen">قراءة الشاشة من الصورة</string>
+    <string name="tool_find_visually">البحث على الشاشة من الصورة</string>
+    <string name="tool_web_script">تشغيل نص برمجي على الصفحة</string>
+    <string name="tool_web_interact">إجراء بالفأرة أو لوحة المفاتيح</string>
+    <string name="tool_task_memory_search">البحث في المهام السابقة</string>
+    <string name="tool_task_memory_timeline">قراءة خطوات مهمة سابقة</string>
+    <string name="tool_task_memory_step">قراءة خطوة من مهمة سابقة</string>
+    <string name="tool_update_directory_description">تحديث وصف المجلد</string>
 </resources>

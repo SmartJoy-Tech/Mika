@@ -53,12 +53,13 @@ class McpConnectorState(
         val preset = catalog.presets.find { it.id == id } ?: return
         val needsConsent = preset.packageSpec?.let { !store.packageAccepted(it) } == true
         val existing = _stage.value as? McpConnectStage.Form
+        val savedValues = store.servers.value.firstOrNull { it.presetId == id }?.fieldValues.orEmpty()
         _stage.value = if (existing?.preset?.id == id) {
             existing.copy(connecting = false, error = null, needsPackageConsent = needsConsent, secretValues = emptyMap())
         } else {
             McpConnectStage.Form(
                 preset = preset,
-                values = emptyMap(),
+                values = savedValues,
                 secretValues = emptyMap(),
                 connecting = false,
                 needsPackageConsent = needsConsent,
@@ -72,9 +73,9 @@ class McpConnectorState(
         val form = _stage.value as? McpConnectStage.Form ?: return
         val isSecret = form.preset.fields.any { it.id == id && it.secret }
         _stage.value = if (isSecret) {
-            form.copy(secretValues = form.secretValues + (id to value))
+            form.copy(secretValues = form.secretValues + (id to value), error = null)
         } else {
-            form.copy(values = form.values + (id to value))
+            form.copy(values = form.values + (id to value), error = null)
         }
     }
 
@@ -82,6 +83,7 @@ class McpConnectorState(
     fun confirmPackage() {
         val form = _stage.value as? McpConnectStage.Form ?: return
         form.preset.packageSpec?.let { store.acceptPackage(it) }
+        _stage.value = form.copy(needsPackageConsent = false, error = null)
         connect()
     }
 
@@ -97,10 +99,15 @@ class McpConnectorState(
         launch(form) {
             store.connectPreset(preset.id, form.values, form.secretValues).fold(
                 onSuccess = { result ->
-                    store.presetConfig(preset.id, form.values).fold(
-                        onSuccess = { config -> McpConnectStage.Connected(config, result.tools) },
-                        onFailure = { form.copy(connecting = false, error = it.message) },
-                    )
+                    val saved = store.servers.value.firstOrNull { it.presetId == preset.id }
+                    if (saved != null) {
+                        McpConnectStage.Connected(saved, result.tools)
+                    } else {
+                        store.presetConfig(preset.id, form.values).fold(
+                            onSuccess = { config -> McpConnectStage.Connected(config, result.tools) },
+                            onFailure = { form.copy(connecting = false, error = it.message) },
+                        )
+                    }
                 },
                 onFailure = { form.copy(connecting = false, error = it.message) },
             )
@@ -163,6 +170,7 @@ class McpConnectorState(
     }
 
     private fun launch(form: McpConnectStage.Form, block: suspend () -> McpConnectStage) {
+        if (form.connecting || inFlight?.isActive == true) return
         inFlight = scope.launch {
             _stage.value = form.copy(connecting = true, error = null)
             val result = try {

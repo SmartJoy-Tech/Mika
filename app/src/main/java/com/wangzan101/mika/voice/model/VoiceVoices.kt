@@ -1,5 +1,7 @@
 package com.wangzan101.mika.voice.model
 
+import com.wangzan101.mika.calls.OpenAiCallProtocol
+
 /**
  * Voices each protocol offers, so pages show a list instead of a free-text voice id.
  * A saved voice outside the list (an older custom value, a cloned voice) is kept and listed first.
@@ -8,6 +10,7 @@ object VoiceVoices {
     fun tts(protocol: TtsProtocol): List<String> = when (protocol) {
         TtsProtocol.AndroidSystem -> emptyList()
         TtsProtocol.OpenAiSpeech -> listOf("alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse", "marin", "cedar")
+        TtsProtocol.OpenAiRealtimeSpeech -> OpenAiCallProtocol.SPEECH_VOICES
         TtsProtocol.GeminiTts -> listOf(
             "Kore", "Puck", "Charon", "Zephyr", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe", "Enceladus",
             "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar",
@@ -43,7 +46,7 @@ object VoiceVoices {
             "zh_male_yunzhou_jupiter_bigtts",
             "zh_male_xiaotian_jupiter_bigtts",
         )
-        RealtimeProtocol.OpenAiRealtime -> listOf("marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse")
+        RealtimeProtocol.OpenAiRealtime -> OpenAiCallProtocol.SPEECH_VOICES
     }
 
     /** [known] with [current] in front when it is set and not one of them. */

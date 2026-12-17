@@ -14,12 +14,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlinx.serialization.json.jsonArray
 import org.junit.Test
 
 class DeskToolExecutorTest {
     /** 假的任务端口:记下收到的调用,派出去的任务按顺序编号 t1、t2…;[queueAt] 非空时派单结果是排队。 */
     private class FakePort : DeskTaskPort {
-        data class Dispatch(val words: String, val note: String, val parent: String)
+        data class Dispatch(val words: String, val note: String, val parent: String, val resultOf: String? = null)
 
         val dispatched = mutableListOf<Dispatch>()
         val steered = mutableListOf<Pair<String, String>>()
@@ -30,8 +31,8 @@ class DeskToolExecutorTest {
         var queueAt: Int? = null
         var accept = true
 
-        override fun dispatch(words: String, note: String, parentConversation: String): DispatchOutcome {
-            dispatched += Dispatch(words, note, parentConversation)
+        override fun dispatch(words: String, note: String, parentConversation: String, resultOf: String?): DispatchOutcome {
+            dispatched += Dispatch(words, note, parentConversation, resultOf)
             val id = "t${dispatched.size}"
             states[id] = MutableStateFlow(TaskState.Idle)
             return queueAt?.let { DispatchOutcome.Queued(id, it) } ?: DispatchOutcome.Started(id)
@@ -53,6 +54,14 @@ class DeskToolExecutorTest {
         override fun steer(taskId: String, words: String): Boolean = accept.also { steered += taskId to words }
         override fun answer(taskId: String, words: String): Boolean = accept.also { answered += taskId to words }
         override fun cancel(taskId: String): Boolean = accept.also { cancelled += taskId }
+
+        /** 任务交给用户的文件(任务编号到文件)。 */
+        val documents = HashMap<String, List<DeskDocument>>()
+        override fun documents(taskId: String): List<DeskDocument> = documents[taskId].orEmpty()
+
+        /** 派单时记下的名字(任务编号到名字)。 */
+        val names = HashMap<String, String>()
+        override fun named(taskId: String, title: String) { names[taskId] = title }
     }
 
     private var now = 1_000_000L
@@ -81,6 +90,15 @@ class DeskToolExecutorTest {
 
     private fun dispatch(words: String = "帮我订明天的会议室") =
         run(DeskTools.DISPATCH, "words" to words, "note" to "上午十点左右", "title" to "订会议室")
+
+    /** 名字按 ModelName 收:像名字的照用并存下;不像名字(在回答、解释)的不收,退回用户原话,不截一段凑数。 */
+    @Test
+    fun dispatchKeepsAGoodNameAndRefusesAReplyAsAName() {
+        run(DeskTools.DISPATCH, "words" to "打开设置看看电池", "title" to "查看电池")
+        run(DeskTools.DISPATCH, "words" to "打开设置看看存储", "title" to "抱歉，我无法直接打开您设备上的设置，但可以告诉你怎么在设置里查看")
+        assertEquals(listOf("查看电池", "打开设置看看存储"), ledger.all().map { it.title })
+        assertEquals(mapOf("t1" to "查看电池", "t2" to "打开设置看看存储"), port.names)
+    }
 
     @Test
     fun dispatchRejectsUnverifiedWords() {
@@ -112,7 +130,7 @@ class DeskToolExecutorTest {
     @Test
     fun dispatchFailureIsNotRecorded() {
         val failing = object : DeskTaskPort by port {
-            override fun dispatch(words: String, note: String, parentConversation: String) = DispatchOutcome.Failed("no_model")
+            override fun dispatch(words: String, note: String, parentConversation: String, resultOf: String?) = DispatchOutcome.Failed("no_model")
         }
         val result = runBlocking {
             DeskToolExecutor(failing, ledger, words, { now }, "c1", { notified += it })
@@ -192,10 +210,76 @@ class DeskToolExecutorTest {
     @Test
     fun toolSetsCarryOnlyHandoffTools() {
         fun names(set: DeskToolSet) = DeskTools.specs(set).map { LlmBrain.toolSpec(it).name }.toSet()
-        assertEquals(setOf("dispatch_task", "add_to_task", "answer_task", "cancel_task"), names(DeskToolSet.User))
+        assertEquals(setOf("dispatch_task", "add_to_task", "answer_task", "cancel_task", "read_task_result"), names(DeskToolSet.User))
         assertEquals(setOf("ask_owner"), names(DeskToolSet.Phone))
         val dispatchSpec = LlmBrain.toolSpec(DeskTools.specs(DeskToolSet.User).first { LlmBrain.toolSpec(it).name == DeskTools.DISPATCH })
         assertFalse(dispatchSpec.description.startsWith("\""))
+    }
+
+    /** 派单说明写明派出去的工作能做什么:前台手上没有的工具(命令行、下载……)不等于做不了(#1131)。 */
+    @Test
+    fun dispatchDescriptionNamesWhatTheWorkCanDo() {
+        val description = LlmBrain.toolSpec(DeskTools.specs(DeskToolSet.User).first { LlmBrain.toolSpec(it).name == DeskTools.DISPATCH }).description
+        for (can in listOf("shell", "curl", "Python", "download", "files", "code", "apps", "web")) assertTrue("missing $can", can in description)
+        assertTrue("never means it cannot be done" in description)
+    }
+
+    /** 办完的结果和它交给用户的文档整篇给,不分段:文字文档带全文,别的只有名字。 */
+    @Test
+    fun readTaskResultGivesTheWholeResultAndItsDocuments() {
+        run(DeskTools.DISPATCH, "words" to "列清单", "title" to "清单")
+        val full = (1..400).joinToString("\n") { "第${it}条 \"引号\" 😀" }
+        port.states.getValue("t1").value = TaskState.Succeeded("  $full\n")
+        val doc = "| 车次 | 出发 |\n" + (1..2_000).joinToString("\n") { "| G$it | 07:00 |" }
+        port.documents["t1"] = listOf(DeskDocument("对比.md", doc), DeskDocument("截图.png", null))
+        val read = run(DeskTools.READ_RESULT, "task_id" to "t1")
+        assertEquals("ok", read.str("status"))
+        assertEquals(full, read.str("text"))
+        val docs = read["documents"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("对比.md", "截图.png"), docs.map { it["name"]!!.jsonPrimitive.content })
+        assertEquals(doc, docs[0]["text"]!!.jsonPrimitive.content)
+        assertNull(docs[1]["text"])
+    }
+
+    @Test
+    fun readTaskResultNeedsAKnownFinishedTask() {
+        assertEquals("unknown_task", run(DeskTools.READ_RESULT, "task_id" to "t9").str("status"))
+        run(DeskTools.DISPATCH, "words" to "列清单", "title" to "清单")
+        port.states.getValue("t1").value = TaskState.Running(step = 1, note = "x")
+        assertEquals("no_result", run(DeskTools.READ_RESULT, "task_id" to "t1").str("status"))
+    }
+
+    /** 新的活接着一件办完的做:那件的完整结果(不截)引在原话前面交过去,原话和账本里记的还是用户说的。 */
+    @Test
+    fun resultOfPassesTheFullResultOnWhenDispatchingAndAdding() {
+        run(DeskTools.DISPATCH, "words" to "查一下价格", "title" to "查价")
+        val full = "价".repeat(20_000) + "结尾"
+        port.states.getValue("t1").value = TaskState.Succeeded(full)
+
+        val second = run(DeskTools.DISPATCH, "words" to "按这个做表", "title" to "做表", DeskTools.RESULT_OF to "t1")
+        assertEquals("attached", second.str(DeskTools.RESULT_OF))
+        val sent = port.dispatched.last().words
+        assertTrue(sent.startsWith(com.wangzan101.mika.core.agent.QuoteMessage.From.Mika.header))
+        assertTrue(sent.endsWith("\n\n按这个做表"))
+        assertEquals(full, com.wangzan101.mika.core.agent.QuoteMessage.parse(sent).quote!!.text)
+        assertEquals("按这个做表", ledger.get("t2")!!.words)
+        // 那件交给用户的文件也放进新任务:端口收到是接着哪一件
+        assertEquals("t1", port.dispatched.last().resultOf)
+
+        port.states.getValue("t2").value = TaskState.Running(step = 1, note = "x")
+        val added = run(DeskTools.ADD, "task_id" to "t2", "words" to "再加一列", DeskTools.RESULT_OF to "t1")
+        assertEquals("ok", added.str("status"))
+        assertEquals(full, com.wangzan101.mika.core.agent.QuoteMessage.parse(port.steered.last().second).quote!!.text)
+    }
+
+    /** 引的那件不认识、还没结果时照常只交原话,并说明没带上。 */
+    @Test
+    fun resultOfFallsBackToTheWordsAlone() {
+        val result = run(DeskTools.DISPATCH, "words" to "做表", "title" to "做表", DeskTools.RESULT_OF to "t9")
+        assertEquals("started", result.str("status"))
+        assertEquals("not_found", result.str(DeskTools.RESULT_OF))
+        assertEquals("做表", port.dispatched.last().words)
+        assertNull(port.dispatched.last().resultOf)
     }
 
     @Test
@@ -239,7 +323,7 @@ class DeskToolExecutorTest {
     @Test
     fun dispatchThrowingPortGivesFailed() {
         val throwing = object : DeskTaskPort by port {
-            override fun dispatch(words: String, note: String, parentConversation: String): DispatchOutcome = error("service gone")
+            override fun dispatch(words: String, note: String, parentConversation: String, resultOf: String?): DispatchOutcome = error("service gone")
         }
         val result = runBlocking {
             DeskToolExecutor(throwing, ledger, words, { now }, "c1", { notified += it })
@@ -309,17 +393,28 @@ class DeskToolExecutorTest {
         assertEquals(listOf("t1" to sentence), port.answered)
     }
 
-    // 一句话办两件事:两件都带整句,不因为原话相同被当成重复;同一件再派一次才算重复
+    // 一句话里有几件事只派一件:后台拿到的是整句,会把每件都办了;前台再拿同一句的另一段、换个标题和备注派,
+    // 回已在办的那一件,不另派一件把整句重做一遍
     @Test
-    fun oneSentenceCanStartTwoTasks() {
-        val sentence = "帮我订日料,再查汇率"
-        said = { f -> sentence.takeIf { f in it } }
-        val first = run(DeskTools.DISPATCH, "words" to "帮我订日料", "title" to "订日料")
-        val second = run(DeskTools.DISPATCH, "words" to "再查汇率", "title" to "查汇率")
-        assertEquals(listOf("started", "started"), listOf(first.str("status"), second.str("status")))
-        assertEquals(listOf(sentence, sentence), port.dispatched.map { it.words })
-        val again = run(DeskTools.DISPATCH, "words" to "再查汇率", "title" to "查汇率")
-        assertEquals(buildJsonObject { put("status", "already_dispatched"); put("task_id", "t2") }, again)
+    fun oneSentenceStartsOneTask() {
+        val sentence = "记住我的车牌号是沪A12345，然后把媒体音量调大两格"
+        said = { f -> sentence.takeIf { DeskWords.matches(it, f) } }
+        val first = run(DeskTools.DISPATCH, "words" to "记住我的车牌号是沪A12345", "title" to "记住车牌号", "note" to "存进记忆")
+        val second = run(DeskTools.DISPATCH, "words" to "把媒体音量调大两格", "title" to "调高媒体音量", "note" to "加两格")
+        assertEquals("started", first.str("status"))
+        assertEquals(buildJsonObject { put("status", "already_dispatched"); put("task_id", "t1") }, second)
+        assertEquals(listOf(sentence), port.dispatched.map { it.words })
+        assertEquals(1, ledger.all().size)
+    }
+
+    // 不同的话照样各派一件;同一句的那件办完了,再说一遍是新的一件
+    @Test
+    fun differentSentencesStartTheirOwnTasks() {
+        assertEquals("t1", run(DeskTools.DISPATCH, "words" to "帮我订日料", "title" to "订日料").str("task_id"))
+        assertEquals("t2", run(DeskTools.DISPATCH, "words" to "查一下汇率", "title" to "查汇率").str("task_id"))
+        port.states.getValue("t1").value = TaskState.Succeeded("订好了")
+        assertEquals("t3", run(DeskTools.DISPATCH, "words" to "帮我订日料", "title" to "再订一次").str("task_id"))
+        assertEquals(listOf("帮我订日料", "查一下汇率", "帮我订日料"), port.dispatched.map { it.words })
     }
 
     // 取消也要用户这一轮的原话:没带、或只是之前说过的,都不停

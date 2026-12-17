@@ -24,7 +24,11 @@
     <string name="desk_need_takeover_foot">Ekranda bitirdiğinde ben devam ederim.</string>
     <string name="desk_need_stop">Bu görevi durdur</string>
     <string name="desk_tray_stop">Durdur</string>
-    <string name="desk_tray_detail">Ayrıntılı süreci gör ›</string>
     <string name="chat_menu_tasks">Bu sohbetteki görevler</string>
     <string name="desk_tasks_empty">Bu sohbette henüz görev verilmedi.</string>
+    <string name="desk_card_earlier">%1$d önceki adım</string>
+    <string name="desk_card_detail">Süreci gör ›</string>
+    <string name="desk_pill_many">%1$d devam ediyor</string>
+    <string name="desk_pill_waiting">· %1$d sizi bekliyor</string>
+    <string name="desk_card_preparing">Hazırlanıyor</string>
 </resources>

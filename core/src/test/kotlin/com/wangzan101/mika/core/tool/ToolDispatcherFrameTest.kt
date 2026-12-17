@@ -60,7 +60,7 @@ class ToolDispatcherFrameTest {
         val back = d.execute(call("view_past_screens", """{"ids":[$id]}"""))
         assertEquals(1, back.images.size)
         // 发给模型时按统一编码:JPEG,长边 1280
-        val part = d.modelImage(r.images.single(), r.imageIds.single())
+        val part = d.modelImage(r.images.single(), r.imageIds.single()) as Part.Image
         assertEquals("image/jpeg", part.mime)
         assertEquals(1280, maxOf(part.width, part.height))
         assertEquals(id.toInt(), part.screenshotId)
@@ -221,7 +221,7 @@ class ToolDispatcherFrameTest {
     @Test fun noOpsSendsOriginalWithSniffedType() {
         val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10, 0, 0, 0, 13,
             'I'.code.toByte(), 'H'.code.toByte(), 'D'.code.toByte(), 'R'.code.toByte(), 0, 0, 4, 200.toByte(), 0, 0, 10, 140.toByte())
-        val p = ModelImage.part(png, null, 3)
+        val p = ModelImage.part(png, null, 3) as Part.Image
         assertEquals("image/png", p.mime)
         assertEquals(1224 to 2700, p.width to p.height)
         assertEquals(3, p.screenshotId)

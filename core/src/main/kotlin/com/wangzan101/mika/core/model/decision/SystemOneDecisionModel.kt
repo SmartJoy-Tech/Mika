@@ -1,9 +1,11 @@
 package com.wangzan101.mika.core.model.decision
 
+import com.wangzan101.mika.core.model.KeyLedger
 import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.core.model.ModelHttp
 import com.wangzan101.mika.core.model.Usage
 import com.wangzan101.mika.core.model.headerOrReject
+import com.wangzan101.mika.core.model.withKeyRotationOnFailure
 import com.wangzan101.mika.core.net.NetProxy
 import com.wangzan101.mika.core.model.usage.ConversationMeter
 import com.wangzan101.mika.core.model.usage.RunUsageTally
@@ -32,6 +34,10 @@ class SystemOneDecisionModel(
     apiKey: String,
     private val model: String,
     http: OkHttpClient = NetProxy.shared.client(),
+    /** 每次请求现取密钥池里的一把;没有接池时用构造时给的这一把。 */
+    private val keySupplier: (() -> String?)? = null,
+    /** 每把密钥的结果交给密钥池记账:被拒(429/401/403)冷却或耗尽、换下一把重发,用成功了恢复可用(见 [KeyLedger])。 */
+    private val keyLedger: KeyLedger? = null,
     private val onUsage: (Usage?, Int) -> Unit = { _, _ -> },
 ) : DecisionModel {
     private val url = DecisionConfig.endpointUrl(endpoint) ?: throw DecisionError.InvalidRequest()
@@ -55,7 +61,7 @@ class SystemOneDecisionModel(
         applicability: String?,
     ): DecisionChoice {
         val context = currentCoroutineContext()
-        var issued = false
+        var issued = 0
         var usage: Usage? = null
         try {
             context.ensureActive()
@@ -77,22 +83,25 @@ class SystemOneDecisionModel(
                     }
                 }
             }
-            val request = Request.Builder().url(url)
-                .headerOrReject("Authorization", "Bearer $key")
-                .header("Accept", "application/json")
-                .post(payload.toString().toRequestBody(JSON))
-                .build()
-            // No inference trace tag: a decision must not copy its state or provider reply into chat traces.
-            issued = true
-            val reply = ModelHttp.send(client, request)
-            if (!reply.ok) throw when (reply.status) {
-                401, 403 -> ModelError.Auth()
-                402 -> ModelError.QuotaExceeded()
-                else -> DecisionError.Http(reply.status)
+            val root = withKeyRotationOnFailure(::resolveKey, keyLedger) { key ->
+                val request = Request.Builder().url(url)
+                    .headerOrReject("Authorization", "Bearer ${key.orEmpty()}")
+                    .header("Accept", "application/json")
+                    .post(payload.toString().toRequestBody(JSON))
+                    .build()
+                // No inference trace tag: a decision must not copy its state or provider reply into chat traces.
+                issued++
+                val reply = ModelHttp.send(client, request)
+                if (!reply.ok) throw when (reply.status) {
+                    401, 403 -> ModelError.Auth()
+                    402 -> ModelError.QuotaExceeded()
+                    429 -> ModelError.RateLimited(null)
+                    else -> DecisionError.Http(reply.status)
+                }
+                try { Json.parseToJsonElement(reply.body) as? JsonObject }
+                    catch (_: Exception) { null }
+                    ?: throw DecisionError.InvalidResponse()
             }
-            val root = try { Json.parseToJsonElement(reply.body) as? JsonObject }
-                catch (_: Exception) { null }
-                ?: throw DecisionError.InvalidResponse()
             usage = usage(root)
             return choice(root, options, applicability != null)
         } catch (error: CancellationException) {
@@ -103,18 +112,22 @@ class SystemOneDecisionModel(
             throw error
         } catch (error: ModelError.QuotaExceeded) {
             throw error
+        } catch (error: ModelError.RateLimited) {
+            throw error
         } catch (error: ModelError.Proxy) {
             throw ModelError.Proxy(error.failure)
         } catch (_: Exception) {
             // Do not retain a cause: DNS, TLS, JSON and header exceptions can echo sensitive content.
             throw DecisionError.Network()
         } finally {
-            val attempts = if (issued) 1 else 0
+            val attempts = issued
             context[RunUsageTally]?.add(usage, httpAttempts = attempts)
             runCatching { context[ConversationMeter]?.record(usage, attempts) }
             runCatching { onUsage(usage, attempts) }
         }
     }
+
+    private fun resolveKey(): String = keySupplier?.invoke()?.trim()?.takeIf { it.isNotEmpty() } ?: key
 
     private fun choice(root: JsonObject, options: Map<String, String>, needsApplicability: Boolean): DecisionChoice {
         val answers = root["answers"] as? JsonObject ?: throw DecisionError.InvalidResponse()

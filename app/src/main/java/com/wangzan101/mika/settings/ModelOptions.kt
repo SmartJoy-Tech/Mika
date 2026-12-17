@@ -25,7 +25,6 @@ data class ModelOption(
 ) {
     /** 供参考的能力标记;用户选模型时不按它们过滤。 */
     val canBeMain: Boolean get() = capabilities.toolCalls
-    val canSee: Boolean get() = capabilities.vision
 }
 
 object ModelOptions {
@@ -228,5 +227,8 @@ object ProviderConnection {
     fun nameForUrl(baseUrl: String): String =
         ProviderPresets.forBaseUrl(baseUrl)?.label ?: baseUrl.trim().toHttpUrlOrNull()?.host ?: baseUrl.trim()
 
-    fun normalizeUrl(url: String) = url.trim().trimEnd('/')
+    fun normalizeUrl(url: String): String {
+        val trimmed = url.trim()
+        return Provider.cleanBaseUrl(trimmed) ?: trimmed.toHttpUrlOrNull()?.toString()?.trimEnd('/') ?: trimmed.trimEnd('/')
+    }
 }

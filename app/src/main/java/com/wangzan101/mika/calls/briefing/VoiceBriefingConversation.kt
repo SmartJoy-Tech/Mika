@@ -1,5 +1,9 @@
 package com.wangzan101.mika.calls.briefing
 
+import com.wangzan101.mika.calls.CallMsg
+import com.wangzan101.mika.calls.CallText
+import com.wangzan101.mika.calls.CallTextError
+
 import com.wangzan101.mika.calls.CallPolicy
 import com.wangzan101.mika.calls.CallTaskBrief
 import com.wangzan101.mika.calls.VolcRealtimeEvent
@@ -29,13 +33,13 @@ internal class VoiceBriefingConversation(initialBrief: CallTaskBrief?) {
     /** A null return means keep listening. A snapshot can be returned at most once. */
     fun accept(event: VolcRealtimeEvent.UserTranscript): CallTaskBrief? {
         if (terminal || !event.isFinal) return null
-        if (!event.isCompleteFinal) throw VoiceBriefingFailure("这句话未完整识别，请重新交代")
+        if (!event.isCompleteFinal) throw VoiceBriefingFailure(CallMsg.BRIEF_NOT_FULLY_RECOGNIZED())
         // The shared provider event deliberately has no turn identity/sequence. Never reorder
         // a late correction by arrival time, or silently lose it by discarding it.
-        if (!event.isCurrentTurn) throw VoiceBriefingFailure("口述定稿顺序发生变化，未拨号；请重新完整交代")
+        if (!event.isCurrentTurn) throw VoiceBriefingFailure(CallMsg.BRIEF_ORDER_CHANGED())
         if (VoiceBriefingAuthorization.matches(event)) {
             if (event.hasUnresolvedPriorTurn) {
-                throw VoiceBriefingFailure("之前的交代尚未完整识别，未拨号；请重新完整交代")
+                throw VoiceBriefingFailure(CallMsg.BRIEF_EARLIER_INCOMPLETE())
             }
             val brief = snapshot()
             terminal = true
@@ -45,7 +49,7 @@ internal class VoiceBriefingConversation(initialBrief: CallTaskBrief?) {
         // instruction and cannot consume the task capacity twice.
         if (event.text.isNotBlank() && event.text.trim() != turns.lastOrNull()) turns.add(event.text.trim())
         if (ownerTranscript.length > CallTaskBrief.MAX_CONTEXT_CHARS) {
-            throw VoiceBriefingFailure("交代超过可完整保存的长度，请精简后重新开始；本次不会拨号")
+            throw VoiceBriefingFailure(CallMsg.BRIEF_TOO_LONG())
         }
         return null
     }
@@ -53,7 +57,7 @@ internal class VoiceBriefingConversation(initialBrief: CallTaskBrief?) {
     fun cancel() { terminal = true }
 
     private fun snapshot(): CallTaskBrief {
-        if (turns.isEmpty()) return initial ?: throw VoiceBriefingFailure("还没有听到本次任务，请先交代要办的事")
+        if (turns.isEmpty()) return initial ?: throw VoiceBriefingFailure(CallMsg.BRIEF_NOTHING_HEARD())
         val original = initial?.let {
             buildString {
                 append("原有交代：\n目标：").append(it.goal)
@@ -65,7 +69,7 @@ internal class VoiceBriefingConversation(initialBrief: CallTaskBrief?) {
         }.orEmpty()
         val full = original + ownerTranscript
         if (full.length > CallTaskBrief.MAX_CONTEXT_CHARS) {
-            throw VoiceBriefingFailure("交代超过可完整保存的长度，请精简后重新开始；本次不会拨号")
+            throw VoiceBriefingFailure(CallMsg.BRIEF_TOO_LONG())
         }
         // Keep every owner instruction verbatim, including corrections and boundaries. Model
         // clarifications never enter the task as if they were owner-confirmed facts.
@@ -105,4 +109,6 @@ internal class VoiceBriefingConversation(initialBrief: CallTaskBrief?) {
     }
 }
 
-internal class VoiceBriefingFailure(val safeMessage: String) : Exception(safeMessage)
+internal class VoiceBriefingFailure(val safeMessage: CallText) : Exception(safeMessage.model), CallTextError {
+    override val text: CallText get() = safeMessage
+}

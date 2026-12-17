@@ -22,7 +22,6 @@
     <string name="guard_stop">Cơ chế bảo vệ đã dừng</string>
     <string name="guard_warn">Cảnh báo của cơ chế bảo vệ</string>
     <string name="guard_with_what">%1$s: %2$s</string>
-    <string name="guard_repeating">Lặp lại cùng một hành động</string>
     <string name="guard_no_progress">Màn hình không thay đổi</string>
     <string name="guard_failures">Các hành động liên tục thất bại</string>
     <string name="err_ref_expired">Màn hình đã thay đổi; cần xem lại</string>
@@ -44,7 +43,6 @@
     <string name="err_double_click">Không hỗ trợ nhấn đúp</string>
     <string name="err_app_blocked">Ứng dụng đang bị tắt</string>
     <string name="err_app_unverified">Không xác định được ứng dụng</string>
-    <string name="err_app_unavailable">Cài đặt quyền truy cập ứng dụng không khả dụng</string>
     <string name="err_app_protected">Ứng dụng được bảo vệ không thể tự động hóa</string>
     <string name="verify_passed">Kiểm tra đạt</string>
     <string name="verify_unverified">Không xác minh được</string>
@@ -85,9 +83,10 @@
     <string name="timeline_export_hint">Lưu mức sử dụng token của mỗi câu trả lời của mô hình và các sự kiện nén ngữ cảnh dưới dạng JSONL.</string>
     <string name="timeline_exported">Đã lưu bản ghi sử dụng</string>
     <string name="timeline_export_failed">Không xuất được bản ghi sử dụng. Kiểm tra rằng bản ghi khả dụng và nơi đích ghi được.</string>
+    <string name="timeline_export_run">Xuất bản ghi lần chạy này</string>
+    <string name="timeline_export_run_hint">Đóng gói các bước của lần chạy này (đã ẩn dữ liệu nhạy cảm), cảnh báo gần đây và bản ghi sự cố của Mika thành tệp zip để chia sẻ. Không bao gồm ảnh chụp màn hình.</string>
+    <string name="timeline_export_run_failed">Không thể xuất bản ghi lần chạy này. Bản ghi có thể đã bị xóa.</string>
     <string name="timeline_running">Đang chạy</string>
     <string name="timeline_step_limit">Các bước</string>
     <string name="timeline_step_limit_value">%1$d / %2$d</string>
-    <string name="timeline_token_budget">Ngân sách token</string>
-    <string name="timeline_token_budget_value">%1$s / %2$s</string>
 </resources>

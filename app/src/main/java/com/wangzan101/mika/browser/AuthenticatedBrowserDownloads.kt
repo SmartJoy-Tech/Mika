@@ -12,11 +12,15 @@ import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import com.wangzan101.mika.cap.web.WebTab
 import com.wangzan101.mika.core.net.NetProxy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
 import java.io.IOException
@@ -52,12 +56,7 @@ internal class AuthenticatedBrowserDownloads(context: Context) {
         val call = client.newCall(Request.Builder().url(url).apply {
             if (userAgent.isNotBlank()) header("User-Agent", userAgent)
         }.build())
-        val uri = resolver.insert(collection, ContentValues().apply {
-            put(MediaColumns.DISPLAY_NAME, name)
-            put(MediaColumns.RELATIVE_PATH, DIRECTORY)
-            put(MediaColumns.IS_PENDING, 1)
-            mime?.takeIf { it.isNotBlank() }?.let { put(MediaColumns.MIME_TYPE, it) }
-        }) ?: return null
+        val uri = create(name, mime) ?: return null
         // Negative IDs keep MediaStore rows separate from the system download IDs.
         val id = -ContentUris.parseId(uri)
         val initial = BrowserDownload(id, name, DownloadManager.STATUS_RUNNING, 0, -1, mime, 0,
@@ -67,6 +66,64 @@ internal class AuthenticatedBrowserDownloads(context: Context) {
         scope.launch { download(transfer) }
         name
     }.getOrNull()
+
+    /**
+     * 页面自己生成的内容(blob:、data:)已在内存里:直接写进下载目录,和别的下载一样出现在下载面板里。
+     * 和 [enqueue] 一样先清掉上次进程留下的半截记录;分块写入,块与块之间让协程检查取消;
+     * 写完才发布(IS_PENDING),任何失败、发布出错或被取消都会删掉这条没发布的记录,不留占位。
+     * 返回实际保存的名字(重名时系统会加编号);写不进去时为 null。
+     */
+    suspend fun save(bytes: ByteArray, name: String, mime: String?): String? =
+        withContext(Dispatchers.IO) { write(bytes, name, mime) }
+
+    private suspend fun write(bytes: ByteArray, name: String, mime: String?): String? {
+        cleanInterrupted
+        val uri = try {
+            create(name, mime)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        var published = false
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                var offset = 0
+                while (offset < bytes.size) {
+                    currentCoroutineContext().ensureActive()
+                    val count = minOf(SAVE_CHUNK, bytes.size - offset)
+                    output.write(bytes, offset, count)
+                    offset += count
+                }
+            } ?: throw IOException("Cannot open download")
+            currentCoroutineContext().ensureActive()
+            if (resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null) != 1) {
+                throw IOException("Cannot publish download")
+            }
+            published = true
+        } catch (e: CancellationException) {
+            // 取消照常往上走;没发布的记录由 finally 删掉
+            throw e
+        } catch (_: Exception) {
+            return null
+        } finally {
+            if (!published) delete(uri)
+        }
+        return displayName(uri) ?: name
+    }
+
+    /** 这一条在下载目录里的名字(系统可能因重名改过)。 */
+    private fun displayName(uri: Uri): String? = runCatching {
+        resolver.query(uri, arrayOf(MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+
+    /** 在下载目录里建一条待发布的记录。 */
+    private fun create(name: String, mime: String?): Uri? = resolver.insert(collection, ContentValues().apply {
+        put(MediaColumns.DISPLAY_NAME, name)
+        put(MediaColumns.RELATIVE_PATH, DIRECTORY)
+        put(MediaColumns.IS_PENDING, 1)
+        mime?.takeIf { it.isNotBlank() }?.let { put(MediaColumns.MIME_TYPE, it) }
+    })
 
     fun list(): List<BrowserDownload> {
         cleanInterrupted
@@ -148,6 +205,8 @@ internal class AuthenticatedBrowserDownloads(context: Context) {
 
     private companion object {
         val DIRECTORY = "${Environment.DIRECTORY_DOWNLOADS}/Mika Browser/"
+        /** 写入分块的大小:块与块之间让协程检查取消。 */
+        const val SAVE_CHUNK = 64 * 1024
         val COLUMNS = arrayOf(MediaColumns._ID, MediaColumns.DISPLAY_NAME, MediaColumns.SIZE, MediaColumns.MIME_TYPE, MediaColumns.DATE_ADDED)
     }
 }

@@ -141,10 +141,13 @@ internal object VendorHttp {
     /** A WebSocket as a channel of text frames; the channel closes on close/failure (failure carried as the cause). */
     class Socket(val ws: WebSocket, val frames: Channel<String>)
 
-    suspend fun openSocket(url: String, http: OkHttpClient = client, timeoutMs: Long = 10_000): Socket {
+    suspend fun openSocket(
+        url: String, http: OkHttpClient = client, timeoutMs: Long = 10_000, headers: Map<String, String> = emptyMap(),
+    ): Socket {
         val frames = Channel<String>(Channel.UNLIMITED)
         val opened = kotlinx.coroutines.CompletableDeferred<WebSocket>()
-        val ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+        val request = Request.Builder().url(url).apply { headers.forEach { (name, value) -> header(name, value) } }.build()
+        val ws = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { opened.complete(webSocket) }
             override fun onMessage(webSocket: WebSocket, text: String) { frames.trySend(text) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); frames.close() }

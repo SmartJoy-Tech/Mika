@@ -45,4 +45,5 @@
     <string name="file_library_type_audio">الصوت</string>
     <string name="file_library_type_video">الفيديو</string>
     <string name="file_library_type_other">ملفات أخرى</string>
+    <string name="file_library_none">لا توجد ملفات بعد</string>
 </resources>

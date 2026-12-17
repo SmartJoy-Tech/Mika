@@ -4,21 +4,18 @@
 
 > 从电脑使用 Mika，先看[从电脑使用 Mika](computer.md)：怎么在 CLI + Skill 和 MCP 之间选、怎么连。
 
-CLI 与 MCP 是并列入口,共用手机端的远程任务服务。CLI 调用普通 HTTP 任务 API,不需要 MCP SDK、握手、工具发现或 MCP 客户端配置。Skill 告诉电脑 Agent 怎样使用 CLI、处理追问和报告真实结果;手机上的 Mika 仍负责规划和执行。
+CLI 调用手机上的普通 HTTP 任务 API,直接开任务、查状态;这套接口目前冻结(不加新功能)。MCP 不走这条路:经 MCP 是像用户一样跟 Mika 说话,话交给对话的前台,见[电脑连接(MCP)](mcp.md)。CLI 不需要 MCP SDK、握手、工具发现或 MCP 客户端配置。Skill 告诉电脑 Agent 怎样使用 CLI、处理追问和报告真实结果;手机上的 Mika 仍负责规划和执行。
 
 ```mermaid
 flowchart LR
     Skill["电脑 Agent + Skill"] --> CLI["Mika CLI"]
     Shell["用户 / Shell 脚本"] --> CLI
-    Client["MCP 客户端"] --> MCP
     subgraph Phone["Android 手机 · 同一监听与鉴权"]
         API["RemoteTaskApi · /api/v1"]
-        MCP["McpRpc + McpTaskTools · /mcp"]
         Shared["RemoteTaskService · 共用任务用例"]
         Hub["RemoteTaskHub · 同一任务索引"]
         Engine["TaskService / TaskRun / AgentLoop"]
         API --> Shared
-        MCP --> Shared
         Shared --> Hub --> Engine
     end
     CLI -->|"HTTP，可经 ADB 转发"| API
@@ -55,7 +52,7 @@ mika --adb-server-port 5038 devices --json
 mika --adb-server-port 5038 connect --device SERIAL --json
 ```
 
-之后的 `doctor`、`task`、`ui`、`notification-doctor` 都带上同一个选项。这是电脑上 ADB 服务器的端口,与手机上 Mika 的监听端口无关,也不能与 `--url` 同用。不指定时沿用 adb 自己的选择(包括 `ANDROID_ADB_SERVER_PORT` 环境变量)。换了服务器端口后,无线 ADB 设备要在这个服务器上重新 `adb -P 5038 connect`。有的手机拔插 USB 时会重启 `adbd`,由 USB 启动的手机助手会随之退出;在 Mika 里完成无线调试配对后,手机端会自己重新拉起助手。
+它和 `--device` 一样是连接选项,每个子命令都接受。这是电脑上 ADB 服务器的端口,与手机上 Mika 的监听端口无关,也不能与 `--url` 同用。不指定时沿用 adb 自己的选择(包括 `ANDROID_ADB_SERVER_PORT` 环境变量)。换了服务器端口后,无线 ADB 设备要在这个服务器上重新 `adb -P 5038 connect`。有的手机拔插 USB 时会重启 `adbd`,由 USB 启动的手机助手会随之退出;在 Mika 里完成无线调试配对后,手机端会自己重新拉起助手。
 
 也可以使用手机设置里显式开启的局域网/私有网络连接:
 
@@ -76,6 +73,14 @@ mika screen --device SERIAL --package com.wangzan101.mika.dev --json
 `screen` 经已授权的 ADB 以 shell 身份运行 Mika APK 里的读屏入口,读出各显示屏(包括 Mika 的虚拟屏)上可访问的窗口和控件树,每个窗口带 `display_id`。它用安卓公开的 `UiAutomation` 能力连接,并带 `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`,读屏期间 Mika 的无障碍服务照常运行;系统自带的 `adb shell uiautomator dump` 用的是会压制其他无障碍服务的连接,会让 Mika 暂时断开,所以不要用它代替。系统给不出这种连接时直接报错,不退回会压制的方式。
 
 只读:不点击、不输入、不改设置,也不需要手机上的任务服务。密码框(及其子控件)不输出文字和描述,只标 `password: true`;单次最多 2500 个控件、60 层,每段文字最多 1000 个字符,整次输出约 100 万个字符;获得焦点的、活动的窗口先读。超出时 `truncated` 为真,`truncated_by` 写明是哪一项(`nodes`、`depth`、`text`、`output`),用结果前先看 `node_count` 和 `truncated`。另一个界面自动化会话正占用时返回 `screen_unavailable`(`reason` 为 `connect_failed`),手机上 15 秒内读不完返回 `timeout`。需要包含此入口的 Mika 版本;旧版本返回 `reason` `outdated_app` 并提示更新,ADB 出错为 `adb_failed`,输出不是读屏结果为 `unreadable`,都不会把手机上的原始输出当结果。只用局域网连接(`--url`)时没有这个命令。
+
+## 排查 App 通知收不到
+
+```bash
+mika notification-doctor --device SERIAL --package com.example.app --json
+```
+
+某个 App 的通知收不到时，用它经 ADB 读出这个 App 的通知相关配置，不需要手机上的任务服务。`--dependency 包名` 一并检查相关的包（可重复），`--listener 包名/类名` 检查某个通知监听服务的授权和绑定，`--user ID` 查看别的安卓用户或分身（默认 0）。它不打开 App、不改设置，也不返回通知内容。报告里没发现问题不代表通知一定能送达，之后再用一条真实通知试一下。只用局域网连接（`--url`）时没有这个命令。
 
 ## 任务命令
 
@@ -100,7 +105,11 @@ mika --device SERIAL task export TASK_OR_RUN_ID --json
 
 `export` 按任务编号或运行记录编号拉取这一轮已经落盘的脱敏记录(和手机「查看过程」同一份 `run.json` + `events.jsonl`,再过一遍脱敏)。默认一个 JSON 对象,`exportFormat` 为 1,头里写明 `task_id`、`conversation_id`、run_id;`events` 是事件数组。`partial` 为 true 表示还在进行,内容是到目前为止的事件。`--events` 改成第一行是头、之后一行一个事件。默认不含截图文件,`media` 事件只留编号和步号。未知编号会失败并说明原因;手机上自己发起的运行拉不到。旧 APK 没有 run_export 能力时会提示升级。
 
-`--json` 将成功结果和错误都作为单个 JSON 对象写入 stdout;默认输出缩进 JSON,错误写入 stderr。连接选项和 `--json` 可以写在命令前后。可用 `--request-timeout` 调整 HTTP 超时;等待请求的读取预算至少是任务等待时间加 5 秒。
+导出只写到标准输出，没有 `--output` 参数，要存成文件请重定向，例如 `mika task export RUN_ID --events > run.jsonl`。加了 `--events` 时输出原样的 NDJSON，`--json` 不起作用，换行固定为 LF（Windows 上也一样）。CLI 最多读 32 MiB，超过时报 `export_too_large`。手机声明 `run_export_chunks` 时，CLI 按块拉取（每块最多 512 KiB）再拼起来，所以局域网、USB 和中继三种连接都能导出超过 1 MiB 的记录；任务还在跑、记录在拉取途中变了时会从头再拉，连续三次都在变则报 `export_changed`，等任务结束再导。
+
+`task list` 用 `--limit` 控制条数，范围 1–50，默认 10。还有更早的任务时结果带 `next_before`，把它传给 `--before` 取下一页。本机对话和运行记录的分页（`offset` / `limit`）只在下面的 HTTP 历史接口里提供，CLI 没有对应命令。
+
+`--json` 将成功结果和错误都作为单个 JSON 对象写入 stdout;默认输出缩进 JSON,错误写入 stderr。连接选项和 `--json` 可以写在命令前后。可用 `--request-timeout` 调整 HTTP 超时（1–120 秒，默认 15）;等待请求的读取预算至少是任务等待时间加 5 秒。`--adb` 指定 ADB 程序（默认 `adb`），`--version` 显示 CLI 版本。Mika 自己的 `--package`（指定 Mika 的应用 ID）不能用于 `devices` 和 `notification-doctor`；`notification-doctor` 的 `--package` 指要排查的 App。
 
 | 退出码 | 含义 |
 | --- | --- |
@@ -128,6 +137,31 @@ mika task download TASK_ID FILE_ID --output 核对结果.csv
 
 `status` 返回的 `files` 含输出文件的编号、名称、字节数和导出时的 SHA-256。CLI 在目标目录暂存并校验数据，校验通过后才创建指定文件。已有同名文件会保留。macOS 和 Linux 上不支持硬链接的卷（例如 exFAT）使用独占创建后复制，若这一步写盘中断，需检查输出文件。可下载范围沿用手机保留的远程任务索引。任务编号的保留期结束后，已导出的文件仍可从手机的下载目录查看。带附件的提交丢失回执时，先按原请求编号查询。任务台重试会沿用原上传编号及顺序。重新运行带附件路径的 CLI 命令会得到新的上传编号。如果原请求已受理，手机会返回 409，可按原请求编号查回结果。
 
+## 亮屏解锁、通话与小应用
+
+这些命令走 HTTP 接口上的手机工具（`PhoneTools`）。手机发现响应里有对应能力（`device_control`、`calls`、`miniapps`、`miniapp_import`）时才可用；手机不支持的项不会出现，CLI 会报缺哪项能力。亮屏和解锁还要手机 设置 › 手机操作 里的「亮屏和解锁」开着（默认开），关着时返回 `disabled`。
+
+```bash
+mika device state --json                       # 只读设备状态
+mika device wake --json                        # 点亮屏幕
+mika device unlock --json                      # 用手机上保存的解锁凭据解锁
+mika call state --json
+mika call dial 10086 --sim-id 1 --task-file call-task.json --json
+mika call answer CALL_ID --json
+mika call hangup CALL_ID --json
+mika call takeover --json
+mika miniapp list --json
+mika miniapp authoring --json
+mika miniapp open APP_ID [--file PATH] --json
+mika miniapp query APP_ID --action ACTION [--params '{"k":"v"}'] --json
+mika miniapp query APP_ID --sql "SELECT ..." --json
+mika miniapp run APP_ID ACTION [--params '{"k":"v"}'] --json
+mika miniapp save request.json --json          # 正文同 mika_miniapp_save 的参数
+mika miniapp import app.mikaapp --json
+```
+
+手机工具返回 `"ok": false` 时退出码为 1，结果里的 `message` 说明原因。
+
 ## 浏览器任务台
 
 ```bash
@@ -145,21 +179,29 @@ mika ui --device SERIAL --no-open
 | --- | --- |
 | GET 根路径 | API 版本、服务器版本、能力和输入上限。 |
 | GET /device | 只读设备状态;未提供设备接口时返回 503。 |
+| POST /device/wake、/device/unlock | 空对象；亮屏 / 用手机上保存的凭据解锁。 |
+| GET /calls | 当前通话状态。 |
+| POST /calls/dial | `number`，可选 `sim_id`、`task`（通话任务说明）。 |
+| POST /calls/answer、/calls/hangup | `call_id`。 |
+| POST /calls/takeover | 空对象；机主接管当前通话。 |
+| GET /miniapps、/miniapps/authoring | 小应用列表 / 编写说明。 |
+| POST /miniapps/open、/query、/run、/save、/import | 小应用的查看、查询、动作、保存和导入。 |
 | POST /uploads | `name` 和字节数 `size`，返回一次性 `upload_id`。 |
 | POST /uploads/ID | 按顺序发送 `offset` 和 Base64 的 `data`，每块原始数据最多 128 KiB，确认值为 `next_offset`。 |
 | POST /uploads/ID/discard | 空对象，放弃暂存的附件。未使用的编号空闲 30 分钟后失效。 |
 | POST /tasks | `goal`、可选的 `conversation`、“request_id” 和上传编号列表 `attachments`。带请求编号时，返回的任务编号与之相同。 |
-| GET /tasks/ID/files/FILE_ID?offset=N | 返回本轮输出文件自该字节偏移起的一块数据，响应含 `offset` 与 Base64 的 `data`。 |
-| GET /tasks?limit=10 | 最近远程任务;limit 范围 1–50。 |
+| GET /tasks/ID/files/FILE_ID?offset=N | 返回本轮输出文件自该字节偏移起的一块数据，响应含 `offset`、Base64 的 `data`、文件总字节数 `size` 和下一块的 `next_offset`（读完为 null）。 |
+| GET /tasks?limit=10 | 最近远程任务;limit 范围 1–50。还有更早的任务时返回 `next_before`，作为下一页的 `before` 参数。 |
 | GET /tasks/ID | 当前任务状态。 |
+| GET /tasks/ID/export | 这一轮的脱敏运行记录，一个 JSON 对象。加 `?events=jsonl` 并在 Accept 里带 `application/x-ndjson` 时改为 NDJSON。只接受 `events` 和 `offset`。带 `offset=N` 时改为分块：返回该字节偏移起最多 512 KiB 的 Base64 `data`、整份字节数 `size`、`next_offset`（读完为 null）和整份的 `sha256`，按 `next_offset` 拉完拼接；`sha256` 前后不一致说明记录变了，从 0 重来。发现响应含 `run_export_chunks` 时可用。 |
 | POST /tasks/ID/wait | timeout_s 范围 1–50,默认 30;返回状态与 changed。 |
 | POST /tasks/ID/answer | text;返回 task_id 与 accepted。 |
 | POST /tasks/ID/steer | text;202 返回 task_id、message_id 与 accepted。只接受 running 任务。 |
 | POST /tasks/ID/cancel | 空对象;接受时 202,终态任务 200,返回 accepted。 |
 
-业务校验失败为 400,任务不存在为 404,当前状态不能回答为 409,任务服务拒绝启动为 503。认证、来源和限流策略与 `/mcp` 共用。两种入口使用同一远程任务索引；任务控制接口只认电脑交来的任务。状态中有运行记录时额外返回 `"run_id"`，任务 ID 与运行 ID 各自保留。
+业务校验失败为 400,任务不存在为 404,当前状态不能回答为 409,任务服务拒绝启动为 503。认证、来源和限流策略与 `/mcp` 共用。任务控制接口只认电脑交来的任务。状态中有运行记录时额外返回 `"run_id"`，任务 ID 与运行 ID 各自保留。
 
-支持历史查询的手机在发现响应中报告 `history` 能力及 `"history_enabled"` 字段。机主先在手机「连接电脑 → 高级设置」授权历史查看，以下 GET 接口才可读取本机对话与运行记录。未授权或读取期间撤销授权返回 `403 history_disabled`，缺失的对话、运行或请求返回 404。
+支持历史查询的手机在发现响应中报告 `history` 能力及 `"history_enabled"` 字段（新版手机始终为 `true`，留给旧版电脑端识别）。连上的电脑都可以用以下 GET 接口读取本机对话与运行记录，手机上不用另开。旧版手机关着「查看历史记录」时会返回 `403 history_disabled`；缺失的对话、运行或请求返回 404。
 
 | 路径 | 返回 |
 | --- | --- |

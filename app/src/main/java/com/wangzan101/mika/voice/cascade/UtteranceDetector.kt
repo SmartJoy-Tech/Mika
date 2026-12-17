@@ -1,6 +1,6 @@
 package com.wangzan101.mika.voice.cascade
 
-import com.wangzan101.mika.voice.Pcm16
+import com.wangzan101.mika.core.model.Pcm16
 
 /**
  * Cuts a stream of 16 kHz mono frames into utterances by loudness: an adaptive noise floor, a short run of loud
@@ -17,12 +17,28 @@ class UtteranceDetector(
     private val bargeInSpeechMs: Int = 360,
     private val maxUtteranceMs: Int = 30_000,
     private val prerollMs: Int = 300,
+    /** Absolute loudness needed to open / keep a turn; phone downlink is much quieter than a mic. */
+    private val minStart: Float = MIN_START,
+    private val minKeep: Float = MIN_KEEP,
+    /**
+     * Relative keep level: while a turn is open, sound below this share of the turn's own loudness ([speechLevel])
+     * counts as silence, so a TV or traffic far quieter than the speaker cannot hold the turn open. 0 = off.
+     */
+    private val relativeKeep: Float = 0f,
+    /** Lowest the noise floor may go. A phone downlink idles near 3e-5, far below a handset mic's room noise. */
+    private val minFloor: Float = MIN_FLOOR,
 ) {
     enum class Signal { None, Start, Speech, End }
+
+    /** Absolute levels for a quieter source than a handset mic (the phone downlink); see the constructor parameters. */
+    data class Levels(val start: Float, val keep: Float, val relativeKeep: Float = 0f, val minFloor: Float = MIN_FLOOR)
 
     var inSpeech = false
         private set
     var floor = INITIAL_FLOOR
+        private set
+    /** Loudness of the open turn (rises fast, decays slowly); [relativeKeep] is measured against it. */
+    var speechLevel = 0f
         private set
 
     private val preroll = ArrayDeque<ShortArray>()
@@ -42,24 +58,26 @@ class UtteranceDetector(
         val level = Pcm16.level(frame)
         if (!inSpeech) {
             remember(frame)
-            val start = maxOf(floor * START_RATIO, MIN_START) * if (strict) STRICT_RATIO else 1f
+            val start = maxOf(floor * START_RATIO, minStart) * if (strict) STRICT_RATIO else 1f
             if (level > start) voicedMs += ms else {
                 voicedMs = 0
                 // Track the room: fall fast, rise slowly, only while nobody is talking.
                 floor = if (level < floor) floor * 0.9f + level * 0.1f else floor * 0.995f + level * 0.005f
-                floor = floor.coerceIn(MIN_FLOOR, MAX_FLOOR)
+                floor = floor.coerceIn(minFloor, MAX_FLOOR)
             }
             if (voicedMs >= if (strict) bargeInSpeechMs else minSpeechMs) {
                 inSpeech = true
                 silentMs = 0
                 speechBreakoutMs = 0
                 utteranceMs = prerollSamples * 1000 / sampleRate
+                speechLevel = level
                 return Signal.Start
             }
             return Signal.None
         }
         utteranceMs += ms
-        val keep = maxOf(floor * KEEP_RATIO, MIN_KEEP)
+        speechLevel = if (level > speechLevel) speechLevel * 0.7f + level * 0.3f else speechLevel * SPEECH_DECAY
+        val keep = maxOf(floor * KEEP_RATIO, minKeep, speechLevel * relativeKeep)
         if (level > keep) {
             speechBreakoutMs += ms
             // Only cancel the silence countdown if the sound persists for minSpeechMs (genuine speech resumed),
@@ -72,7 +90,7 @@ class UtteranceDetector(
             silentMs += ms
             // Slowly track background noise during pauses so long-running fan/AC noise doesn't trap the detector.
             floor = if (level < floor) floor * 0.98f + level * 0.02f else floor * 0.999f + level * 0.001f
-            floor = floor.coerceIn(MIN_FLOOR, MAX_FLOOR)
+            floor = floor.coerceIn(minFloor, MAX_FLOOR)
         }
         if (silentMs >= silenceMs || utteranceMs >= maxUtteranceMs) {
             reset()
@@ -98,6 +116,7 @@ class UtteranceDetector(
         silentMs = 0
         speechBreakoutMs = 0
         utteranceMs = 0
+        speechLevel = 0f
         preroll.clear()
         prerollSamples = 0
     }
@@ -120,5 +139,7 @@ class UtteranceDetector(
         const val STRICT_RATIO = 2f
         const val MIN_START = 0.012f
         const val MIN_KEEP = 0.008f
+        /** Per 20 ms frame: halves in about 3 s, so a loud start does not make a quieter end count as silence. */
+        const val SPEECH_DECAY = 0.996f
     }
 }

@@ -1,8 +1,8 @@
 <resources>
     <string name="trace_switch">ثبت گزارش دقیق اجرا</string>
-    <string name="trace_switch_detail">برای اجراهای جدید. متن درخواست ممکن است حاوی اطلاعات خصوصی باشد. با خاموش کردن این گزینه، ثبت بلافاصله متوقف می‌شود.</string>
+    <string name="trace_switch_detail">شامل متن درخواست‌ها؛ ممکن است خصوصی باشد</string>
     <string name="trace_storage_limit">محدودیت فضای گزارش‌ها</string>
-    <string name="trace_storage_hint">در صورت نیاز به فضا، گزارش‌های قدیمی‌ترِ پایان‌یافته حذف می‌شوند.</string>
+    <string name="trace_storage_hint">وقتی پر شود قدیمی‌ترین حذف می‌شود</string>
     <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">گزارش دقیق اجرا</string>
     <string name="trace_partial">گزارش ناقص</string>

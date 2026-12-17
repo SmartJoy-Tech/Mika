@@ -1,6 +1,7 @@
 package com.wangzan101.mika.voicecall.ui
 
 import androidx.compose.foundation.layout.Column
+import com.wangzan101.mika.ui.components.MikaSheet
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -8,9 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,11 +35,8 @@ import com.wangzan101.mika.ui.theme.MikaType
 internal fun CallRecordsSheet(calls: List<ConversationCall>, current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val c = MikaTheme.colors
     val context = LocalContext.current
-    ModalBottomSheet(
+    MikaSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = MikaShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("voicecall-records-sheet")) {
             Text(stringResource(R.string.voicecall_records), Modifier.padding(horizontal = 16.dp), style = MikaType.BodyStrong, color = c.ink)
@@ -57,7 +53,7 @@ internal fun CallRecordsSheet(calls: List<ConversationCall>, current: String, on
                         else -> call.durationMs?.let(ChatCopy::clock)
                     }
                     ListRow(
-                        MikaIcons.Handset, callTime(context, call.startMs), subtitle = detail, first = i == 0,
+                        MikaIcons.Wave, callTime(context, call.startMs), subtitle = detail, first = i == 0,
                         onClick = { onPick(call.id) },
                         modifier = Modifier.testTag("voicecall-record"),
                     )

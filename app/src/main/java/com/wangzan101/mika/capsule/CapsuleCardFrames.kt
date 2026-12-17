@@ -54,6 +54,20 @@ import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.task.ConfirmationCopy
 import com.wangzan101.mika.task.jumpTarget
 import com.wangzan101.mika.chat.ui.ScreenCopy
+import com.wangzan101.mika.settings.RecommendedTask
+import com.wangzan101.mika.core.model.takeWhole
+import com.wangzan101.mika.settings.TaskTemplate
+import com.wangzan101.mika.ui.components.ButtonSize
+import com.wangzan101.mika.ui.components.MikaButton
+import com.wangzan101.mika.ui.components.MikaTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import com.wangzan101.mika.ui.components.ButtonKind
 import com.wangzan101.mika.ui.components.MikaLogo
 import com.wangzan101.mika.ui.theme.MikaIcons
@@ -81,10 +95,12 @@ internal fun Header(title: String, sub: String, actions: CardActions, handle: Mo
             Text(title, style = Title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = Sub, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(MikaIcons.Power, tr(R.string.quit_title), actions::askQuit)
         IconButton(MikaIcons.Close, CardCopy.COLLAPSE, actions::collapse)
     }
 }
+
+/** 标题栏里当标题用的那几个字:去掉引用、网页说明这些,超长时截到 [TITLE_MAX] 个单元,不把一个字符切成两半。 */
+internal fun cardTitle(raw: String?): String = ScreenCopy.plain(raw.orEmpty()).let { if (it.length > TITLE_MAX) it.takeWhole(TITLE_MAX) + "…" else it }
 
 /** 空闲卡片的标题栏:「接着「…」聊 · 新对话」或「新对话 · 接着上次聊」;没有任何对话时只有「新对话」。 */
 @Composable
@@ -95,7 +111,7 @@ internal fun IdleHeader(card: CardView.Chat, actions: CardActions, handle: Modif
         MikaLogo(28.dp, corner = 14.dp)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (continuing) tr(R.string.card_continuing, card.title.orEmpty().let(ScreenCopy::plain).let { if (it.length > TITLE_MAX) it.take(TITLE_MAX) + "…" else it }) else CardCopy.NEW_CHAT,
+                if (continuing) tr(R.string.card_continuing, cardTitle(card.title)) else CardCopy.NEW_CHAT,
                 Modifier.weight(1f, fill = false), style = Title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (card.conversationId != null) {
@@ -103,7 +119,6 @@ internal fun IdleHeader(card: CardView.Chat, actions: CardActions, handle: Modif
                 TextLink(if (continuing) CardCopy.NEW_CHAT else CardCopy.CONTINUE_LAST) { actions.freshChat(continuing) }
             }
         }
-        IconButton(MikaIcons.Power, tr(R.string.quit_title), actions::askQuit)
         IconButton(MikaIcons.Close, CardCopy.COLLAPSE, actions::collapse)
     }
 }
@@ -120,33 +135,91 @@ private fun IconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 /**
- * 「完全退出」的确认:标题栏的电源按钮点过后替掉卡片内容。说清楚会发生什么:后台任务停下、胶囊和通知收起,
- * 下次打开 Mika 就回来。「取消」回到刚才那张卡片,「退出」交给 [CardActions.quit]。
- * 卡片按内容高,最矮和任务卡片一样,最高不超过 [height]。
+ * 常用任务的小列表(扇形里点了「常用任务」):替掉卡片内容,按内容高、最高 [height],放不下时列表自己滚。
+ * 每行是任务标题,右边写点了会怎样(「直接发」或「先填再发」,见 [CapsuleLauncher.savedAction]),点一行交给 [onPick];
+ * 一条都没有时说一句,给一个去 Mika 里添加的入口([onManage])。读屏下每行是一个按钮,读标题和右边那句。
  */
 @Composable
-internal fun QuitCard(actions: CardActions, height: Dp = Dp.Unspecified) {
+internal fun SavedCard(
+    tasks: List<RecommendedTask>, onPick: (RecommendedTask) -> Unit, onManage: () -> Unit, onClose: () -> Unit, height: Dp = Dp.Unspecified,
+) {
     val c = MikaTheme.colors
-    val quitLabel = tr(R.string.quit_title)
     CardFrame(height, fixed = false) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MikaLogo(28.dp, corner = 14.dp)
-            Text(tr(R.string.quit_title), Modifier.weight(1f), style = Title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(MikaIcons.Close, CardCopy.COLLAPSE, actions::collapse)
+            Text(tr(R.string.recommendations_title), Modifier.weight(1f), style = Title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(MikaIcons.Close, CardCopy.COLLAPSE, onClose)
         }
-        Text(tr(R.string.quit_confirm_body), Modifier.padding(top = 10.dp), style = Body, color = c.ink2)
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                Modifier.weight(1f).height(40.dp).testTag("capsule-quit-cancel").clip(MikaShapes.Pill).background(c.fill)
-                    .clickable(role = Role.Button, onClickLabel = tr(R.string.cancel)) { actions.cancelQuit() },
-                contentAlignment = Alignment.Center,
-            ) { Text(tr(R.string.cancel), style = Strong, color = c.ink) }
-            // 和「关闭网页」一样:淡红底、红字,和别的操作分开
-            Box(
-                Modifier.weight(1f).height(40.dp).testTag("capsule-quit").clip(MikaShapes.Pill).background(c.badSoft)
-                    .clickable(role = Role.Button, onClickLabel = quitLabel) { actions.quit() },
-                contentAlignment = Alignment.Center,
-            ) { Text(tr(R.string.quit_confirm_action), style = Strong, color = c.bad) }
+        if (tasks.isEmpty()) {
+            Text(tr(R.string.capsule_arc_saved_empty), Modifier.padding(top = 10.dp), style = Body, color = c.ink2)
+            Box(Modifier.padding(top = 12.dp).testTag("capsule-saved-add")) { Action(tr(R.string.capsule_arc_saved_add), ButtonKind.Tonal, onManage) }
+        } else Column(Modifier.testTag("capsule-saved").padding(top = 6.dp).weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            tasks.forEachIndexed { i, task ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.hair))
+                val fill = CapsuleLauncher.savedAction(task) == SavedAction.Fill
+                Row(
+                    // clickable 把一行的字合成一个按钮
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MikaShapes.Chip).clickable(role = Role.Button) { onPick(task) }
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(task.title, Modifier.weight(1f), style = Body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        tr(if (fill) R.string.capsule_arc_saved_fill else R.string.capsule_arc_saved_send),
+                        style = Sub, color = if (fill) c.accent else c.ink3, maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 填一条常用任务的空(列表里点了「先填再发」那行,或换进固定四格的那条):和 [SavedCard] 一样替掉卡片内容。
+ * 每个待填项一个带名字的输入框,规则和对话页的填写框一样([SavedFill]):每项都填了发送键才能点,发出的是填好的提示词。
+ * [focusable] 是卡片窗口此刻能拿焦点(见 [CapsuleController.openInput]):能拿时第一个框拿到焦点、键盘弹出;
+ * 某个框拿到焦点时 [onFocus] 让窗口能拿焦点。
+ */
+@Composable
+internal fun FillCard(
+    fill: SavedFill, focusable: Boolean, onValue: (Int, String) -> Unit, onFocus: () -> Unit, onSend: () -> Unit, onClose: () -> Unit,
+    height: Dp = Dp.Unspecified,
+) {
+    val c = MikaTheme.colors
+    val first = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    CardFrame(height, fixed = false) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MikaLogo(28.dp, corner = 14.dp)
+            Text(fill.task.title, Modifier.weight(1f), style = Title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(MikaIcons.Close, CardCopy.COLLAPSE, onClose)
+        }
+        Column(Modifier.testTag("capsule-fill").padding(top = 8.dp).weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            val last = fill.fields.lastIndex
+            fill.fields.forEachIndexed { i, field ->
+                MikaTextField(
+                    fill.values[i], { onValue(i, it) },
+                    Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else 8.dp).testTag("capsule-fill-$i")
+                        .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .onFocusChanged { if (it.isFocused) onFocus() },
+                    label = { Text(field) }, maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = if (i == last) ImeAction.Send else ImeAction.Next),
+                    keyboardActions = KeyboardActions(onSend = { if (fill.text != null) onSend() }),
+                )
+            }
+            if (fill.tooMany) Text(
+                tr(R.string.task_fields_too_many, TaskTemplate.MAX_FIELDS), Modifier.padding(top = 8.dp), style = Sub, color = c.bad,
+            )
+        }
+        MikaButton(
+            CardCopy.SEND, onSend, Modifier.padding(top = 12.dp).fillMaxWidth().testTag("capsule-fill-send"),
+            kind = ButtonKind.Primary, size = ButtonSize.Medium, enabled = fill.text != null,
+        )
+    }
+    LaunchedEffect(focusable) {
+        if (focusable && fill.fields.isNotEmpty()) {
+            first.requestFocus()
+            keyboard?.show()
         }
     }
 }
@@ -236,7 +309,7 @@ internal fun KeptCard(card: CardView.Kept, preview: Bitmap?, actions: CardAction
             }
             Text(p.host, style = Strong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOf(tr(R.string.kept_card_from, ScreenCopy.plain(p.goal).let { if (it.length > TITLE_MAX) it.take(TITLE_MAX) + "…" else it }), tr(R.string.kept_card_live))
+                listOf(tr(R.string.kept_card_from, cardTitle(p.goal)), tr(R.string.kept_card_live))
                     .joinToString(" · "),
                 style = Sub, color = c.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
@@ -268,6 +341,7 @@ internal fun Pinned(content: CardContent?, key: String, actions: CardActions) {
             is CardContent.Confirm -> {
                 Spacer(Modifier.height(0.dp))
                 Action(CardCopy.APPROVE_ONCE_ONLY, ButtonKind.Primary) { actions.approve(key, content.key) }
+                if (content.taskWide) Action(CardCopy.APPROVE_FOR_TASK, ButtonKind.Tonal) { actions.approveForTask(key, content.key) }
                 Action(CardCopy.DECLINE, ButtonKind.Tonal) { actions.decline(key, content.key) }
             }
             is CardContent.Question -> if (content.options.isNotEmpty()) {

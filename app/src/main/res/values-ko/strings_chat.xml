@@ -17,13 +17,12 @@
     <string name="chat_example_replace_action">초안 바꾸기</string>
     <string name="recommendations_title">저장한 작업</string>
     <string name="recommendations_drag">드래그하여 순서 변경</string>
-    <string name="recommendations_drag_hint">손잡이를 드래그하여 표시 순서를 바꾸세요.</string>
+    <string name="recommendations_drag_hint">오른쪽 손잡이를 끌어 순서를 바꾸고, 왼쪽 빼기 버튼으로 삭제합니다.</string>
     <string name="recommendations_move_up">위로 이동</string>
     <string name="recommendations_move_down">아래로 이동</string>
     <string name="recommendations_add">작업 추가</string>
     <string name="recommendations_edit">작업 편집</string>
     <string name="recommendations_empty">추천 작업이 없습니다</string>
-    <string name="recommendations_empty_sub">추가하면 새 대화 홈에 표시됩니다</string>
     <string name="recommendations_title_label">제목</string>
     <string name="recommendations_prompt_label">프롬프트</string>
     <string name="recommendations_delete">삭제</string>
@@ -37,7 +36,7 @@
     <string name="recommendations_unreadable">저장된 추천 작업을 읽지 못해 아직 수정할 수 없습니다.</string>
     <string name="recommendations_reset">지우고 다시 시작</string>
     <string name="recommendations_reset_body">읽을 수 없는 파일은 빈 목록으로 바뀝니다.</string>
-    <string name="recommendations_footer">새 대화 홈에서 작업을 누르면 프롬프트가 입력창에 들어갑니다. 자동으로 보내지 않습니다.</string>
+    <string name="recommendations_footer">누르면 새 대화를 열고 입력창에 넣어 줍니다. 확인한 뒤 보내세요. 수정·삭제·순서 변경은 오른쪽 위 「편집」에서 하세요.</string>
     <string name="share_draft_replace_body">공유한 내용이 현재 초안을 대체합니다.</string>
     <string name="chat_working_on">%1$s에서 작업 중</string>
     <string name="chat_working">작업 중</string>
@@ -46,10 +45,6 @@
     <string name="chat_waiting_for_you">내 차례를 기다리는 중</string>
     <string name="chat_paused">일시 중지됨</string>
     <string name="chat_queued">대기 중</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="other">이전 %1$d단계</item>
-    </plurals>
-    <string name="chat_background_note">백그라운드에서 실행 중이에요. 휴대전화를 계속 쓰세요. 작은 화면을 누르면 확대돼요.</string>
     <string name="chat_placeholder_busy">내용 추가 또는 변경…</string>
     <string name="chat_placeholder_answer">Mika의 질문에 답하기</string>
     <string name="chat_placeholder_more">더 말하기…</string>
@@ -57,21 +52,13 @@
     <string name="chat_missing">부족한 것: %1$s</string>
     <string name="chat_go_settings">설정 열기</string>
     <string name="chat_menu">메뉴</string>
-    <string name="drawer_personal">개인 비서</string>
+    <string name="personal_history_title">개인 비서</string>
     <string name="chat_new">새 채팅</string>
-    <string name="chat_expand_steps">단계 보기</string>
     <string name="chat_view_process">진행 과정 보기</string>
     <string name="chat_unlock_body">휴대전화가 잠겨 있어요. 잠금을 해제하면 Mika가 이어서 진행해요.</string>
-    <string name="chat_input_body">%1$s\n옵션을 누르거나 아래에 입력하세요. %2$s</string>
     <string name="chat_refuse">거부</string>
     <string name="chat_allow_once">이번만 허용</string>
     <string name="chat_continue">계속</string>
-    <string name="chat_not_done">끝내지 못했어요</string>
-    <string name="chat_stopped">중지됨.</string>
-    <string name="chat_resume_checkpoint">중단한 곳에서 계속</string>
-    <string name="chat_restart_task">처음부터 다시 시작</string>
-    <string name="chat_resume_request">중단한 곳에서 계속: %1$s</string>
-    <string name="chat_restart_request">처음부터 다시 시작: %1$s</string>
     <string name="chat_open">열기</string>
     <string name="chat_stop">중지</string>
     <string name="chat_send">보내기</string>
@@ -82,14 +69,23 @@
     <string name="drawer_phone_not_ready">휴대전화 제어가 준비되지 않았어요</string>
     <string name="all_ready">모두 준비됨</string>
     <string name="drawer_plans">예약 작업</string>
-    <string name="memory_and_skills">메모리 및 스킬</string>
     <string name="drawer_browser">브라우저</string>
+    <string name="drawer_all_features">더보기</string>
+    <string name="drawer_nav_pinned_hint">사이드바에 표시</string>
+    <string name="drawer_nav_more_hint">더보기에 보관</string>
+    <string name="drawer_nav_move_up">위로 이동</string>
+    <string name="drawer_nav_move_down">아래로 이동</string>
+    <string name="drawer_nav_pin">사이드바에 표시</string>
+    <string name="drawer_nav_unpin">사이드바에서 제거</string>
     <string name="drawer_recent">최근</string>
     <string name="drawer_delete_title">이 채팅을 삭제할까요?</string>
     <string name="drawer_delete_body">“%1$s”과(와) 그 안의 파일이 삭제돼요.</string>
     <string name="drawer_delete_running">실행 중인 작업도 중지돼요.</string>
     <plurals name="drawer_delete_schedules">
         <item quantity="other">이 채팅의 예약 작업 %1$d개는 유지돼요.</item>
+    </plurals>
+    <plurals name="drawer_delete_children">
+        <item quantity="other">이 채팅이 작업을 위해 연 채팅 %1$d개는 유지되며 삭제 후 사이드바에 표시됩니다.</item>
     </plurals>
     <string name="drawer_select">선택</string>
     <string name="drawer_selected_count">%1$d개 선택됨</string>
@@ -104,6 +100,9 @@
     </plurals>
     <plurals name="drawer_delete_many_schedules">
         <item quantity="other">그 안의 예약 작업 %1$d개는 유지돼요.</item>
+    </plurals>
+    <plurals name="drawer_delete_many_children">
+        <item quantity="other">이 채팅들이 작업을 위해 연 채팅 %1$d개는 유지되며 삭제 후 사이드바에 표시됩니다.</item>
     </plurals>
     <plurals name="drawer_delete_progress">
         <item quantity="other">채팅 %1$d개를 삭제하는 중…</item>
@@ -162,9 +161,6 @@
     <string name="step_declined_not_requested">이 메시지에서 기억하라고 하지 않아 기록하지 않았습니다</string>
     <string name="step_number">%1$d단계</string>
     <string name="source_label">출처</string>
-    <plurals name="screenshots">
-        <item quantity="other">스크린샷 %1$d장</item>
-    </plurals>
     <string name="attach_add">첨부 추가</string>
     <string name="attach_blocked_running">작업 실행 중에는 첨부 파일을 추가할 수 없습니다. 먼저 대기 모드로 전환하세요</string>
     <string name="attach_camera">카메라</string>
@@ -181,6 +177,7 @@
     <string name="attach_grant_hint">위의 “사진”을 눌러 시스템 사진 선택기를 쓸 수도 있어요</string>
     <string name="attach_full">한 번에 첨부는 최대 %1$d개예요</string>
     <string name="attach_no_camera">사용할 수 있는 카메라 앱이 없어요</string>
+    <string name="attach_camera_denied">카메라가 허용되지 않아 사진을 찍을 수 없어요</string>
     <string name="attach_gone">이 첨부 파일이 더 이상 없어요</string>
     <string name="attach_importing">첨부 파일을 추가하는 중…</string>
     <string name="attach_remove">%1$s 삭제</string>
@@ -244,7 +241,6 @@
     <string name="chat_usage_view_details">토큰 사용량 보기</string>
     <string name="chat_task_cost_estimate">약 %1$s</string>
     <string name="chat_task_cost_partial">%1$s(일부)</string>
-    <string name="chat_task_cost_unavailable">비용을 추정할 수 없음</string>
     <string name="follow_up_steer">이끌기</string>
     <string name="follow_up_queue">대기</string>
     <string name="follow_up_queue_hint">현재 작업이 끝나면 자동으로 시작합니다</string>
@@ -270,9 +266,9 @@
     <string name="chat_example_schedule_title">매일 알림 설정</string>
     <string name="chat_example_pdf">보내드린 PDF를 짧은 요약으로 정리해 줘</string>
     <string name="chat_example_schedule">매일 아침 8시에 오늘 날씨 확인하라고 알림해 줘</string>
-    <string name="chat_empty_value">한마디면 휴대폰 조작은 제가 할게요</string>
     <string name="saved_task_save">작업으로 저장</string>
-    <string name="task_field_add">입력 항목 추가</string>
+    <string name="task_field_add">매번 채울 빈칸</string>
+    <string name="task_field_hint">예: "도시" — 이 작업을 쓸 때마다 먼저 무엇을 채울지 물어봐요.</string>
     <string name="task_field_name">항목 이름</string>
     <string name="task_field_name_invalid">중괄호나 줄바꿈 없이 1~40자로 입력하세요.</string>
     <string name="task_field_insert">삽입</string>
@@ -286,9 +282,6 @@
     <string name="plus_skills_empty">아직 개인 스킬이 없습니다. 완료한 작업에서 Mika가 배운 스킬이 여기에 표시됩니다.</string>
     <string name="plus_clipboard_empty">클립보드에 붙여넣을 텍스트가 없습니다</string>
     <string name="plus_skill_directive">"%1$s" 스킬 사용:</string>
-    <string name="plus_reuse">자주 쓰는 항목</string>
-    <string name="plus_reuse_hint">문구 · 목록 · 흐름</string>
-    <string name="plus_reuse_phrases">자주 쓰는 문구</string>
     <string name="drawer_calls">AI 전화</string>
     <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
     <string name="chat_idea_maps">가장 가까운 카페로 길 안내해 줘</string>
@@ -301,12 +294,27 @@
     <string name="chat_idea_screenshot">가장 최근 스크린샷 찾아 줘</string>
     <string name="chat_idea_meeting">내일 오후 3시에 회의 일정 추가해 줘</string>
     <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">오픈 소스 Mika 프로젝트 응원하기</string>
-    <string name="chat_example_follow_blurb">개발자를 팔로우하고 대화에 참여하기</string>
-    <string name="chat_example_group_summary_blurb">오늘 읽지 않은 메시지를 한 줄로</string>
     <string name="chat_example_share_title">친구에게 Mika 공유</string>
-    <string name="chat_example_share_blurb">필요한 친구에게 추천하기</string>
     <string name="chat_example_share">Mika 프로젝트 링크 https://github.com/wangzan101/mika를 친구에게 공유하고, 휴대폰을 대신 조작해 준다고 알려 줘</string>
     <string name="chat_video">동영상</string>
     <string name="chat_video_play">재생</string>
+    <string name="chat_editing_message">메시지 수정 중</string>
+    <string name="chat_edit_cancel">수정 취소</string>
+    <string name="chat_edit_save_title">수정한 메시지 저장</string>
+    <string name="chat_edit_resend_warning_later">다시 보내면 이 답변과 이후의 모든 메시지가 삭제됩니다.</string>
+    <string name="chat_edit_resend_warning_reply">다시 보내면 현재 답변이 바뀝니다.</string>
+    <string name="chat_edit_save_and_resend">저장하고 다시 보내기</string>
+    <string name="chat_edit_save_only">저장만 하기</string>
+    <string name="chat_edited_badge">수정됨</string>
+    <string name="chat_edited_resend">다시 보내기</string>
+    <string name="chat_resend_edited_title">수정한 메시지 다시 보내기</string>
+    <string name="chat_hide_edits">수정 내역 숨기기</string>
+    <string name="recommendations_edit_list">편집</string>
+    <string name="drawer_nav_drag_hint">길게 눌러 순서 변경</string>
+    <string name="drawer_update">업데이트</string>
+    <string name="plus_no_attach">이 휴대폰에서는 사진과 파일을 보낼 수 없습니다(Mika가 파일을 처리하는 런타임은 64비트 ARM 휴대폰만 지원).</string>
+    <string name="chat_source_mcp">컴퓨터에서</string>
+    <string name="chat_source_via">%1$s 경유</string>
+    <string name="chat_source_channel">채널에서</string>
+    <string name="chat_source_trigger">예약 작업</string>
 </resources>

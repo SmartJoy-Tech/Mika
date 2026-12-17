@@ -88,7 +88,7 @@ internal fun CallNumberRuleEditor(config: CallConfig, personal: Boolean, onDismi
                 if (saveFailed) FooterNote(stringResource(R.string.calls_action_failed), color = MaterialTheme.colorScheme.error)
                 LazyColumn(contentPadding = PaddingValues(horizontal = MikaSpace.Page, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (personal) item { FooterNote(stringResource(R.string.calls_bypass_note)) }
+                    if (personal) item { PageIntro(stringResource(R.string.calls_bypass_note)) }
                     else item {
                         GroupCard {
                             RadioRow(stringResource(R.string.calls_only_list), mode == IncomingScope.LIST, { mode = IncomingScope.LIST }, first = true, enabled = !busy)

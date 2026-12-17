@@ -19,7 +19,7 @@ internal class UserScreenTurns(
     private val seesImages: Boolean,
     /** 能问看图模型(有 view_user_screen 又有看图模型、主模型看不到图)时详情里说一声。 */
     private val canAskVision: Boolean,
-    private val image: (ByteArray) -> Part.Image,
+    private val image: (ByteArray) -> Part,
     /** 这一句里给全的一屏(记进证据账本)。 */
     private val seen: (UserScreen) -> Unit = {},
 ) {

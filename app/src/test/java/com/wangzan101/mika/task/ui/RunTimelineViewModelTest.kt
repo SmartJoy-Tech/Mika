@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task.ui
 
+import com.wangzan101.mika.core.safety.guard.GuardCode
 import com.wangzan101.mika.i18n.ChineseTexts
 import com.wangzan101.mika.core.safety.guard.GuardVerdict
 import com.wangzan101.mika.core.safety.guard.Severity
@@ -8,7 +9,7 @@ import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.learn.replay.Anchors
 import com.wangzan101.mika.core.learn.replay.Selector
 import com.wangzan101.mika.record.RunHandle
-import com.wangzan101.mika.record.RunStore
+import com.wangzan101.mika.record.RunRecordStore
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -31,7 +32,7 @@ class RunTimelineViewModelTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private var clock = 1_760_000_000_000L
-    private val store by lazy { RunStore(tmp.root.resolve("files"), { null }, 30, { clock }) { it } }
+    private val store by lazy { RunRecordStore(tmp.root.resolve("files"), { null }, 30, { clock }) { it } }
 
     private fun run(goal: String, block: RunHandle.() -> Unit): String {
         val h = store.open(goal)
@@ -108,16 +109,15 @@ class RunTimelineViewModelTest {
         assertNull(ready(unlimited).header.stepLimit)
     }
 
-    @Test fun headerCarriesTheTokenBudgetAndUsesAllMeteredCallsWhenAvailable() {
+    @Test fun headerUsesAllMeteredCallsWhenAvailable() {
         val id = run("查天气") {
-            event(RunEvent.TaskStarted(clock, "查天气", "m1", tokenBudget = 500_000))
+            event(RunEvent.TaskStarted(clock, "查天气", "m1"))
             event(RunEvent.ModelReply(clock + 1_000, 1, "", null, null, 100, 20, 0, 900, repliedAtMs = clock + 1_000))
             event(RunEvent.ModelCalls(clock + 2_000, calls = 3, unreported = 0,
                 inputTokens = 300, outputTokens = 80, cachedTokens = 40, httpCalls = 3, httpUnreported = 0))
             event(RunEvent.TaskEnded(clock + 3_000, "succeeded", "晴"))
         }
         val header = ready(id).header
-        assertEquals(500_000L, header.tokenBudget)
         assertEquals("主循环和旁路调用合计；缓存输入不再加一次", 380L, header.tokensUsed)
 
         val legacy = run("旧记录") {
@@ -175,7 +175,7 @@ class RunTimelineViewModelTest {
         assertEquals(1, look.screenshotId)
         assertTrue(store.screen(id, 1)!!.isFile)
         assertEquals("没变化", tap.result)
-        assertEquals("出错:界面已经变了,要重新看屏幕", stale.result)
+        assertEquals("出错：界面已经变了，要重新看屏幕", stale.result)
         assertNull(launch.screenshotId)
 
         val h = ui.header
@@ -185,6 +185,23 @@ class RunTimelineViewModelTest {
         assertEquals("1 分 5 秒", h.duration)
         assertEquals(4, h.modelCalls)
         assertEquals("没有核查", h.verdict)
+    }
+
+    /** 这一步的详情按单元截到 80 个:切点落在 emoji 中间时退一格,不以半个代理结尾。 */
+    @Test fun aStepDetailIsNotCutInsideAnEmoji() {
+        val id = run("发消息") {
+            event(RunEvent.TaskStarted(clock, "发消息", "m1"))
+            event(RunEvent.ModelReply(clock, 1, "", "phone_type_text", """{"text":"${"字".repeat(79)}🎉还有"}""", 10, 1, null))
+            event(RunEvent.ToolResult(clock, 1, "phone_type_text", """{"ok":true}""", true, null))
+            event(RunEvent.TaskEnded(clock, "succeeded", "好了"))
+        }
+        assertEquals("字".repeat(79) + "…", ready(id).steps.single().detail)
+    }
+
+    /** 这一步出错的说明按单元截到 240 个（不带省略号）:切点落在 emoji 中间时退一格,不以半个代理结尾。 */
+    @Test fun anErrorMessageIsNotCutInsideAnEmoji() {
+        val message = "字".repeat(239) + "🎉还有"
+        assertEquals("出错：" + "字".repeat(239), RunTimelineViewModel.failureLabel("""{"ok":false,"error":"odd_code","message":"$message"}"""))
     }
 
     @Test fun rejectedLightReplyCountsAsCallButNotStep() {
@@ -271,8 +288,8 @@ class RunTimelineViewModelTest {
         // 和 AgentLoop 一样用守卫自己的序列化拼结果
         fun withGuard(vararg v: GuardVerdict) =
             JsonObject(mapOf("ok" to JsonPrimitive(true), "guard" to JsonArray(v.map { it.toJson() }))).toString()
-        val warn = withGuard(GuardVerdict("no_progress", Severity.Warn, buildJsonObject { put("same", 3) }))
-        val stop = withGuard(GuardVerdict("repeating_action", Severity.Stop, buildJsonObject { put("code", "x"); put("n", 3) }))
+        val warn = withGuard(GuardVerdict(GuardCode.NoProgress, Severity.Warn, buildJsonObject { put("same", 3) }))
+        val stop = withGuard(GuardVerdict(GuardCode.TooManyFailures, Severity.Stop, buildJsonObject { put("code", "x"); put("n", 3) }))
         // 键的顺序换了也认得
         val reordered = """{"ok":true,"guard":[{"evidence":{"a":1},"severity":"warn","code":"too_many_failures"},{"severity":"warn","code":"brand_new"}]}"""
         val id = run("发消息") {
@@ -296,14 +313,14 @@ class RunTimelineViewModelTest {
         }
         val ui = ready(id)
         assertEquals(listOf(Tag("守卫提醒:画面一直没变化", TagTone.Warn)), ui.steps[0].tags)
-        assertEquals(listOf(Tag("守卫停止:同一个操作反复做", TagTone.Bad)), ui.steps[1].tags)
+        assertEquals(listOf(Tag("守卫停止:操作连续失败", TagTone.Bad)), ui.steps[1].tags)
         assertEquals(listOf(Tag("核查没通过", TagTone.Bad)), ui.steps.single { it.step == 3 }.tags)
         val four = ui.steps.single { it.step == 4 }
         assertEquals(listOf(Tag("守卫提醒:操作连续失败", TagTone.Warn), Tag("守卫提醒", TagTone.Warn)), four.tags)
         assertEquals("出错了", ui.steps.single { it.step == 5 }.result)
         // 按规矩没收的不算出错:不带「出错」(界面按这个前缀把一步标成失败),说没收和原因;工具用界面上的名字
         val declined = ui.steps.single { it.step == 6 }
-        assertEquals("不是你亲口说的,没有写入", declined.result)
+        assertEquals("不是你亲口说的，没有写入", declined.result)
         assertEquals("写入记忆", declined.tool)
         // 同一个错误码,结果里没写不计入失败的(存技能)照旧算出错
         assertEquals("出错了", ui.steps.single { it.step == 7 }.result)

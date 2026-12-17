@@ -2,55 +2,81 @@ package com.wangzan101.mika.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /**
- * 用户选的视频服务商、模型和协议;Key 仍由 [ProviderStore] 按服务商保存。
+ * 用户选的视频服务和模型;[providerId] 是已添加的服务商 id,或在视频页添加的 [VideoService.id]。
  * [backendId] 是 [com.wangzan101.mika.core.model.VideoBackend.id]:服务商地址后来改了、不再说这种协议时,
  * [VideoProviders.resolve] 认出来,不把请求发错地方。
  */
 data class VideoChoice(val providerId: String, val model: String, val backendId: String)
 
 /**
- * 视频生成设置。默认关;打开并选了能生成视频的服务商和模型后才提供 video_generate。
- * [maxPerTask] 是每任务最多生成几个(默认 1),防止模型循环烧钱。
- * 时长、宽高比、清晰度是用户偏好;模型不支持时由工具退回模型支持的值(能力见 [VideoProviders.resolve])。
+ * 只为视频添加的服务:只做视频的服务、中转站。地址不必是官方的,协议由用户在表单里选([backendId])。
+ * 不进对话服务商列表,Key 加密后单独存。
  */
-data class VideoSettingsState(
-    val enabled: Boolean = false,
-    val choice: VideoChoice? = null,
-    val maxPerTask: Int = 1,
-    val durationSec: Int = 5,
-    val aspect: String = "16:9",
-    val resolution: String = "720p",
-) {
+data class VideoService(val id: String, val name: String, val baseUrl: String, val backendId: String) {
     companion object {
-        const val DEFAULT_MAX_PER_TASK = 1
-        const val MAX_PER_TASK_LIMIT = 4
+        const val ID_PREFIX = "video-service-"
     }
 }
 
-class VideoSettings(private val prefs: SharedPreferences) {
+/**
+ * 视频生成设置:选了服务、填了模型就提供 video_generate;[choice] 为 null 是「不使用」。
+ * 时长、比例、清晰度由 Mika 每次按用户的话传给工具,没说时用这里的兜底值(模型不支持时工具退到它支持的值);
+ * 每个任务最多 [MAX_PER_TASK] 个。这些都不再是设置。
+ */
+data class VideoSettingsState(
+    val choice: VideoChoice? = null,
+    val services: List<VideoService> = emptyList(),
+) {
+    /** 选了服务、填了模型。 */
+    val active: Boolean get() = choice != null && choice.model.isNotBlank()
+
+    companion object {
+        const val MAX_PER_TASK = 1
+        const val DEFAULT_DURATION_SEC = 5
+        const val DEFAULT_ASPECT = "16:9"
+        const val DEFAULT_RESOLUTION = "720p"
+    }
+}
+
+class VideoSettings(private val prefs: SharedPreferences, cipher: KeyCipher? = null) {
+    private val keys = MediaServiceKeys(prefs, KEYS_KEY, cipher)
     private val _state = MutableStateFlow(read())
     val state: StateFlow<VideoSettingsState> = _state.asStateFlow()
 
-    fun setEnabled(on: Boolean) = update { copy(enabled = on) }
     fun setChoice(choice: VideoChoice?) = update { copy(choice = choice) }
-    fun setMaxPerTask(n: Int) = update { copy(maxPerTask = n.coerceIn(1, VideoSettingsState.MAX_PER_TASK_LIMIT)) }
-    fun setDurationSec(n: Int) = update { copy(durationSec = n.coerceIn(1, 60)) }
-    fun setAspect(a: String) = update { copy(aspect = a) }
-    fun setResolution(r: String) = update { copy(resolution = r) }
+
+    fun service(id: String): VideoService? = _state.value.services.firstOrNull { it.id == id }
+
+    /** 新加一个视频服务并选中它;[model] 沿用页面上已经填的模型名。 */
+    fun addService(name: String, baseUrl: String, key: String?, backendId: String, model: String): VideoService {
+        val service = VideoService(VideoService.ID_PREFIX + UUID.randomUUID(), name, baseUrl, backendId)
+        keys.set(service.id, key)
+        update { copy(services = services + service, choice = VideoChoice(service.id, model, backendId)) }
+        return service
+    }
+
+    fun removeService(id: String) {
+        keys.set(id, null)
+        update { copy(services = services.filterNot { it.id == id }, choice = choice?.takeIf { it.providerId != id }) }
+    }
+
+    fun serviceKey(id: String): String? = keys.get(id)
 
     private fun update(block: VideoSettingsState.() -> VideoSettingsState) {
         val next = _state.value.block()
@@ -64,42 +90,48 @@ class VideoSettings(private val prefs: SharedPreferences) {
     }
 
     private fun encode(state: VideoSettingsState): JsonObject = buildJsonObject {
-        put("enabled", state.enabled)
-        put("maxPerTask", state.maxPerTask)
-        put("durationSec", state.durationSec)
-        put("aspect", state.aspect)
-        put("resolution", state.resolution)
         state.choice?.let { c ->
             put("providerId", c.providerId)
             put("model", c.model)
             put("protocol", c.backendId)
         }
+        put("services", buildJsonArray {
+            state.services.forEach { s ->
+                add(buildJsonObject {
+                    put("id", s.id)
+                    put("name", s.name)
+                    put("baseUrl", s.baseUrl)
+                    put("protocol", s.backendId)
+                })
+            }
+        })
     }
 
     private fun decode(obj: JsonObject): VideoSettingsState {
-        fun bool(key: String, fallback: Boolean) = (obj[key] as? JsonPrimitive)?.booleanOrNull ?: fallback
-        val providerId = (obj["providerId"] as? JsonPrimitive)?.contentOrNull
-        val model = (obj["model"] as? JsonPrimitive)?.contentOrNull
+        fun str(o: JsonObject, key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
+        val providerId = str(obj, "providerId")
         // 认不认得这种协议、服务商还对不对得上,交给 [VideoProviders.resolve];这里原样读回来
-        val backendId = (obj["protocol"] as? JsonPrimitive)?.contentOrNull
+        val backendId = str(obj, "protocol")
         val choice = if (providerId.isNullOrBlank() || backendId.isNullOrBlank()) null
-        else VideoChoice(providerId, model.orEmpty(), backendId)
-        return VideoSettingsState(
-            enabled = bool("enabled", false),
-            choice = choice,
-            maxPerTask = ((obj["maxPerTask"] as? JsonPrimitive)?.intOrNull ?: VideoSettingsState.DEFAULT_MAX_PER_TASK)
-                .coerceIn(1, VideoSettingsState.MAX_PER_TASK_LIMIT),
-            durationSec = ((obj["durationSec"] as? JsonPrimitive)?.intOrNull ?: 5).coerceIn(1, 60),
-            aspect = (obj["aspect"] as? JsonPrimitive)?.contentOrNull ?: "16:9",
-            resolution = (obj["resolution"] as? JsonPrimitive)?.contentOrNull ?: "720p",
-        )
+        else VideoChoice(providerId, str(obj, "model").orEmpty(), backendId)
+        val services = (obj["services"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = str(o, "id") ?: return@mapNotNull null
+            val url = str(o, "baseUrl") ?: return@mapNotNull null
+            val backend = str(o, "protocol") ?: return@mapNotNull null
+            VideoService(id, str(o, "name").orEmpty(), url, backend)
+        }
+        return VideoSettingsState(choice = choice, services = services)
     }
 
     companion object {
         private const val KEY = "video_settings"
+        /** 「服务 id → Key 密文」的 JSON，备份按 [com.wangzan101.mika.backup.BackupPrefs] 的登记逐项解密、重加密。 */
+        internal const val KEYS_KEY = "video_service_keys"
 
         fun get(context: Context) = VideoSettings(
             context.applicationContext.getSharedPreferences(FeatureFlags.PREFS, Context.MODE_PRIVATE),
+            KeystoreKeyCipher(),
         )
     }
 }

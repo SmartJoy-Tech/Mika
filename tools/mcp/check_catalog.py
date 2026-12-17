@@ -37,7 +37,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 FORMAT_VERSION = 1
-LOCALES = ["en", "zh", "zh-Hant", "ar", "fa", "ja", "ko", "es", "pt", "ru", "id", "tr"]
+LOCALES = ["en", "zh", "zh-Hant", "ar", "fa", "ja", "ko", "es", "pt", "ru", "id", "tr", "vi"]
 
 idPattern = re.compile(r"[a-z0-9][a-z0-9.-]*")
 fieldIdPattern = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")

@@ -1,0 +1,64 @@
+name: 问题反馈 / Bug report
+description: Mika 出错、闪退或者结果不对 / Mika errors out, crashes or gives a wrong result
+title: "[问题] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先看一眼 [常见问题](https://github.com/wangzan101/Mika/blob/main/docs/faq.md),很多情况那里有答案。从 Mika 里点 **关于 › 反馈问题 › 去 GitHub 提问题** 打开这一页,版本和机型会自动填好。
+        请不要贴账号、密码、API 密钥和私人内容。
+
+        Please check the [FAQ](https://github.com/wangzan101/Mika/blob/main/docs/faq.en.md) first. Opening this page from Mika (**About › Send feedback › Open an issue on GitHub**) fills in the version and phone for you.
+        Don't paste accounts, passwords, API keys or private content.
+  - type: input
+    id: mika-version
+    attributes:
+      label: Mika 版本 / Mika version
+      description: 设置 › 关于 Mika / Settings › About Mika
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: 手机型号 / Phone model
+      description: 厂商和型号 / Manufacturer and model
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: 安卓与系统版本 / Android and system version
+      description: 安卓版本,以及手机系统自己的版本号(如果有) / Android version, plus the phone's own system version if it has one
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      description: 做了哪几步、用的什么模型、让 Mika 做什么任务 / What you did, which model, what you asked Mika to do
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望的结果 / What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际的结果 / What actually happened
+      description: 看到的报错、截图都可以贴在这里 / Error messages or screenshots
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 诊断信息(可选) / Diagnostics (optional)
+      description: 在 Mika「关于 › 反馈问题 › 复制诊断信息」复制后粘贴在这里 / In Mika, open About › Send feedback › Copy diagnostics, then paste it here
+      render: text

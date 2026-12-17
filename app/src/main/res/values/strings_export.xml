@@ -8,6 +8,8 @@
     <string name="export_format_markdown">Markdown</string>
     <string name="export_format_json">JSON</string>
     <string name="export_format_html">HTML</string>
+    <string name="export_format_pdf">PDF</string>
+    <string name="export_pdf_note">Opens Android’s print screen. Choose “Save as PDF” there.</string>
     <string name="export_include_tool_steps">Tool steps</string>
     <string name="export_include_attachments">Attachments</string>
     <string name="export_include_screens">Screenshots</string>

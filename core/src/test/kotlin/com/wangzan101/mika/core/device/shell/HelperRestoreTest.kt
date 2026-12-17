@@ -23,15 +23,6 @@ class HelperRestoreTest {
     }
 
     @Test
-    fun explicitExitSuppressesEveryRestorePath() {
-        for (input in listOf(
-            RestoreWish.of(capsuleAlways = true, taskRunning = false, accessibilityWanted = true, accessibilityOn = true, userExited = true),
-            RestoreWish.of(capsuleAlways = false, taskRunning = true, accessibilityWanted = true, accessibilityOn = true, userExited = true),
-            RestoreWish.of(capsuleAlways = false, taskRunning = false, accessibilityWanted = true, accessibilityOn = true, userExited = true),
-        )) assertEquals(RestoreWish.NONE, input)
-    }
-
-    @Test
     fun accessibilityOnlyWhenWantedAndOn() {
         assertTrue(RestoreWish.of(true, false, accessibilityWanted = true, accessibilityOn = true).accessibility)
         // 用户在 Mika 里关掉了替我打开无障碍

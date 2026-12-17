@@ -33,6 +33,31 @@ def plugin_entries(src: str):
             yield entry_name(os.path.relpath(full, src)), full
 
 
+# 清单里决定产物文件名的两个字段。缺了就打不出包,所以缺的时候要说清缺哪个。
+REQUIRED_KEYS = ("id", "version")
+
+
+def read_manifest(p: str, src: str) -> dict:
+    """读出插件清单;读不动就停下来说清是哪个插件、为什么,不抛 Python 的栈。
+
+    manifest.json 是手写 JSON,尾逗号、少个字段、把对象写成数组都是预期内的输入;
+    App 侧的 PluginManifest 对同样的清单也是 fail-closed 拒收。所以这里报人话,
+    不把 json.decoder / KeyError 的栈丢给打包的人。
+    """
+    path = os.path.join(src, "manifest.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            m = json.load(f)
+    except (OSError, ValueError) as e:  # json.JSONDecodeError 是 ValueError 的子类
+        raise SystemExit(f"{p}: manifest.json cannot be read: {e}")
+    if not isinstance(m, dict):
+        raise SystemExit(f"{p}: manifest.json must be a JSON object, got {type(m).__name__}")
+    missing = [k for k in REQUIRED_KEYS if not m.get(k)]
+    if missing:
+        raise SystemExit(f"{p}: manifest.json is missing {', '.join(missing)}")
+    return m
+
+
 def build() -> int:
     os.makedirs(DIST, exist_ok=True)
     plugins = [d for d in os.listdir(ROOT)
@@ -43,8 +68,7 @@ def build() -> int:
         if not os.path.isfile(manifest_path):
             print(f"skip {p}: no manifest.json", file=sys.stderr)
             continue
-        with open(manifest_path, encoding="utf-8") as f:
-            m = json.load(f)
+        m = read_manifest(p, src)
         out = os.path.join(DIST, f"{m['id']}-{m['version']}.zip")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
             for arcname, full in plugin_entries(src):

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">Rascunho de acompanhamento para WeChat</string>
+    <string name="calls_draft_title">Rascunho de mensagem de acompanhamento</string>
     <string name="calls_draft_edit">Editar</string>
     <string name="calls_draft_copy">Copiar</string>
     <string name="calls_draft_copied">Copiado</string>

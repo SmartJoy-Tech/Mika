@@ -134,6 +134,17 @@ class NoticesReadTest {
         }
     }
 
+    // emoji 占两个单元:切点落在它中间时不留半个(模型读到的是问号),退一格
+    @Test fun aLongMessageIsNotCutInsideAnEmoji() {
+        val entry = NoticeEntry("com.chat", today + 9 * hour, "字".repeat(78) + "🎉群", "字".repeat(78) + "🎉老师", "字".repeat(298) + "🎉后面还有", group = true)
+        val item = (call(Fake(today - hour, listOf(entry), emptyList()), """{"view":"messages"}""").content["items"] as JsonArray).single() as JsonObject
+        // 套上不可信标记之前的那一段
+        fun bare(field: String) = item[field]!!.jsonPrimitive.content.let { it.removePrefix(Untrusted.OPEN + "\n").removeSuffix("\n" + Untrusted.CLOSE) }
+        assertEquals("字".repeat(78) + "…", bare("chat"))
+        assertEquals("字".repeat(78) + "…", bare("sender"))
+        assertEquals("字".repeat(298) + "…", bare("text"))
+    }
+
     @Test fun messagesCanBeNarrowedAndPaged() {
         val byApp = call(source(), """{"view":"messages","app":"淘宝"}""").content
         assertEquals(1, byApp["total"]!!.jsonPrimitive.int)

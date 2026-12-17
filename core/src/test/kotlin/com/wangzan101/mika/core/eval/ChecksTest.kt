@@ -25,6 +25,12 @@ class ChecksTest {
         assertFalse(Checks.passes(c, obs("你的版本是 14")))
     }
 
+    @Test fun answerChecksReadPastMarkup() {
+        assertTrue(Checks.passes(Check.AnswerRegex("是同一|不是同一"), obs("所以两边第一条是**同一条**")))
+        assertTrue(Checks.passes(Check.AnswerRegex("MU\\s*5401"), obs("最便宜的直飞是 `MU5401`")))
+        assertTrue(Checks.passes(Check.AnswerContains(listOf("律动S2")), obs("最便宜的是 __律动__S2")))
+    }
+
     @Test fun answerGroundedAcceptsItemsSeenOnScreen() {
         val answer = """
             首页前三条标题如下:
@@ -211,5 +217,15 @@ class ChecksTest {
         val c = Check.AnswerRegex("版本\\s*1[0-9]")
         assertTrue(Checks.passes(c, obs("安卓版本 14")))
         assertFalse(Checks.passes(c, obs("安卓版本九")))
+    }
+
+    @Test fun miniAppHasReadsWhatTheRunnerFound() {
+        val c = Check.MiniAppHas("账本", minRows = 3)
+        val o = obs()
+        assertFalse(Checks.passes(c, o))
+        assertTrue(Checks.passes(c, o.copy(miniappHas = mapOf(Checks.miniappKey(c) to true))))
+        assertFalse(Checks.passes(c, o.copy(miniappHas = mapOf(Checks.miniappKey(c) to false))))
+        // 不同的核对项各算各的
+        assertFalse(Checks.passes(c.copy(minRows = 4), o.copy(miniappHas = mapOf(Checks.miniappKey(c) to true))))
     }
 }

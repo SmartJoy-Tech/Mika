@@ -20,9 +20,9 @@ class CallVoiceProfileStoreTest {
     private fun store(backend: Backend) = CallVoiceProfileStore(backend, newId = { "profile-new" })
     private fun credentials(key: String) = VolcRealtimeCredentials(apiKey = key)
 
-    @Test fun legacyConfigurationMigratesWithoutLosingCredentialsOrAudioVerification() {
+    @Test fun legacyConfigurationMigratesWithoutLosingCredentials() {
         val backend = Backend()
-        val config = CallConfig(enabled = true, audioVerified = true, audioMode = CallAudioMode.REDIRECT)
+        val config = CallConfig(enabled = true, audioMode = CallAudioMode.REDIRECT)
         store(backend).migrateLegacy(config) { credentials("legacy-secret") }
 
         val reopened = store(backend)
@@ -30,15 +30,13 @@ class CallVoiceProfileStoreTest {
         assertNotNull(profile)
         assertTrue(profile!!.credentialsConfigured)
         assertTrue(profile.connectionTested)
-        assertTrue(profile.audioVerifications.isNotEmpty())
-        assertFalse(reopened.isAudioVerified(profile.id, CallAudioMode.DIRECT, "build-fingerprint"))
         assertEquals("legacy-secret", reopened.credentials(profile.id)?.apiKey)
         assertFalse(profile.toString().contains("legacy-secret"))
     }
 
     @Test fun temporaryLegacyReadFailureCanBeRetriedAfterReopen() {
         val backend = Backend()
-        val config = CallConfig(enabled = true, audioVerified = true)
+        val config = CallConfig(enabled = true)
         val first = store(backend)
         assertTrue(runCatching {
             first.migrateLegacy(config) { throw java.security.KeyStoreException("temporarily unavailable") }
@@ -61,7 +59,7 @@ class CallVoiceProfileStoreTest {
         assertEquals("restored-secret", reopened.credentials(CallVoiceProfile.DEFAULT_ID)?.apiKey)
     }
 
-    @Test fun profilesKeepIndependentCredentialsTestsAndAudioVerification() {
+    @Test fun profilesKeepIndependentCredentialsAndConnectionTests() {
         val backend = Backend()
         val store = store(backend)
         val first = store.save(CallVoiceProfile(id = "first", name = "First"), credentials("first-secret"))
@@ -69,12 +67,6 @@ class CallVoiceProfileStoreTest {
 
         store.markConnectionTested(first.id, true)
         store.markConnectionTested(second.id, true)
-        store.markAudioVerified(first.id, CallAudioMode.DIRECT, true, "device-build")
-        store.markAudioVerified(second.id, CallAudioMode.REDIRECT, true, "device-build")
-
-        assertTrue(store.isAudioVerified(first.id, CallAudioMode.DIRECT, "device-build"))
-        assertFalse(store.isAudioVerified(second.id, CallAudioMode.DIRECT, "device-build"))
-        assertTrue(store.isAudioVerified(second.id, CallAudioMode.REDIRECT, "device-build"))
         assertEquals("first-secret", store.credentials(first.id)?.apiKey)
         assertEquals("second-secret", store.credentials(second.id)?.apiKey)
 
@@ -84,7 +76,6 @@ class CallVoiceProfileStoreTest {
 
         val changed = store.save(second.copy(endpoint = "wss://voice.example.com/v2"))
         assertFalse(changed.connectionTested)
-        assertTrue(store.isAudioVerified(second.id, CallAudioMode.REDIRECT, "device-build"))
         val reopened = store(backend)
         assertTrue(reopened.load())
         assertEquals(2, reopened.state.value.size)

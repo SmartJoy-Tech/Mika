@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +28,7 @@ import com.wangzan101.mika.settings.VoiceChoice
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.Hairline
+import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
@@ -34,30 +37,32 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 
-/** 服务商:每家一行(写明在给哪些用途干活),加「添加服务商」;没有服务商或点了添加时,表单就摊在这里。 */
+/**
+ * 上手时的服务商一组。还没有服务商:「添加服务商」目录直接摊在这里,点一家进它的填 Key 页;
+ * 接好以后:每家一行(写明在给哪些用途干活),加「添加服务商」(打开目录)。
+ */
 @Composable
 internal fun ProvidersSection(ui: ModelSetupUi, actions: ModelSetupActions) {
     val c = MikaTheme.colors
-    if (ui.providers.isNotEmpty()) {
-        GroupCard {
-            ui.providers.forEachIndexed { i, p ->
-                val line = if (ui.signedOut(p)) ModelsCopy.CHATGPT_SIGNED_OUT else ModelsCopy.providerLine(p, ui.listing[p.id], ui.rolesOf(p))
-                // 有用着却没试通过的模型、或跳过测试存下且已经在用:这一行就提醒「没测试通过」
-                val warning = ModelsCopy.UNVERIFIED.takeIf {
-                    ui.unverified(p).isNotEmpty() || (ui.untested(p) && ui.rolesOf(p).isNotEmpty())
-                }
-                ProviderRow(p, line, first = i == 0, warning = warning) { actions.openProvider(p.id) }
+    if (ui.providers.isEmpty()) {
+        actions.directory?.let { VendorDirectoryContent(AddedVendors(ui.providers, null, null), VendorFilter.All, it) }
+        return
+    }
+    GroupCard {
+        ui.providers.forEachIndexed { i, p ->
+            val line = if (ui.signedOut(p)) ModelsCopy.CHATGPT_SIGNED_OUT else ModelsCopy.providerLine(p, ui.listing[p.id], ui.rolesOf(p))
+            // 有用着却没试通过的模型、或跳过测试存下且已经在用:这一行就提醒「没测试通过」
+            val warning = ModelsCopy.UNVERIFIED.takeIf {
+                ui.unverified(p).isNotEmpty() || (ui.untested(p) && ui.rolesOf(p).isNotEmpty())
             }
-            if (!ui.showForm) {
-                ListRow(
-                    MikaIcons.Plus, ModelsCopy.ADD_PROVIDER, titleColor = c.accent, tone = TileTone.Accent,
-                    onClick = actions.openForm,
-                )
-            }
+            ProviderRow(p, line, first = i == 0, warning = warning) { actions.openProvider(p.id) }
         }
+        ListRow(
+            MikaIcons.Plus, ModelsCopy.ADD_PROVIDER, titleColor = c.ink, tone = TileTone.Accent,
+            onClick = { actions.openDirectory(VendorFilter.Chat) }, modifier = Modifier.testTag("vendor-add"),
+        )
     }
     ProbeNote(ui, actions)
-    if (ui.providers.isEmpty()) AddProviderForm(ui, actions)
     FooterNote(ModelsCopy.KEY_NOTE)
 }
 
@@ -75,37 +80,23 @@ internal fun ProbeNote(ui: ModelSetupUi, actions: ModelSetupActions) {
         Text(
             ModelSetupCopy.PICK_MAIN,
             Modifier.padding(start = 16.dp, bottom = 12.dp).clickable { actions.pickRole(ModelRole.Main) }.testTag("setup-pick-main").padding(vertical = 4.dp),
-            style = MikaType.Label, color = c.accent,
+            style = MikaType.Label, color = c.ink,
         )
     }
 }
 
-/** 对话和声音模型共用一组用途卡。 */
+/** 模型页上列出来的用途:主模型、看图模型。轻量模型不设也照常工作(跟主模型),收在「高级设置」里。 */
+internal val PAGE_ROLES = listOf(ModelRole.Main, ModelRole.Vision)
+
+/** 对话和声音模型共用一组用途卡。思考强度、上下文这些调法在「高级设置」([AdvancedModelsContent])。 */
 @Composable
-internal fun RolesSection(ui: ModelSetupUi, onPick: (ModelRole) -> Unit, onReasoning: (ModelRole, String?) -> Unit,
-    onContext: ((String, ModelContextSettings) -> Boolean)? = null,
+internal fun RolesSection(ui: ModelSetupUi, onPick: (ModelRole) -> Unit,
     onVoice: (() -> Unit)? = null, voiceChoice: VoiceChoice? = null,
 ) {
     GroupCard {
-        ModelRole.entries.forEachIndexed { i, role ->
+        PAGE_ROLES.forEachIndexed { i, role ->
             RoleCard(ModelsCopy.roleIcon(role), ModelsCopy.roleLabel(role), ModelsCopy.roleLine(ui, role), first = i == 0, tag = "role-${role.name.lowercase()}") {
                 onPick(role)
-            }
-            if (ui.roles[role] == RoleChoice.SameAsMain) {
-                ReasoningControl(ui, role) { onReasoning(role, it) }
-            } else {
-                val reasoning = hasReasoningAction(ui, role)
-                val context = onContext != null && hasModelContextControl(ui, role)
-                if (reasoning || context) {
-                    Column(Modifier.padding(start = 70.dp, end = 16.dp)) {
-                        Hairline(start = 0.dp)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (reasoning) ReasoningControl(ui, role, Modifier.weight(1f)) { onReasoning(role, it) }
-                            if (reasoning && context) Box(Modifier.width(0.5.dp).height(14.dp).background(MikaTheme.colors.hair))
-                            if (onContext != null && context) ModelContextControl(ui, role, onContext, Modifier.weight(1f))
-                        }
-                    }
-                }
             }
         }
         if (onVoice != null) {
@@ -113,6 +104,66 @@ internal fun RolesSection(ui: ModelSetupUi, onPick: (ModelRole) -> Unit, onReaso
                 ModelsCopy.VOICE_ICON, stringResource(R.string.role_voice), ModelsCopy.voiceLine(ui.providers, voiceChoice),
                 tag = "role-voice", onClick = onVoice,
             )
+        }
+    }
+}
+
+/**
+ * 模型 › 高级设置:不设也能正常用的调法都在这里——轻量模型、各用途的思考强度和上下文、出错时换谁、决策模型。
+ * 每一项点进去还是原来那个页面或对话框。
+ */
+@Composable
+internal fun AdvancedModelsContent(ui: ModelSetupUi, actions: ModelSetupActions) {
+    GroupLabel(stringResource(R.string.models_advanced_run))
+    GroupCard {
+        val light = ModelRole.Light
+        RoleCard(ModelsCopy.roleIcon(light), ModelsCopy.roleLabel(light), ModelsCopy.roleLine(ui, light), first = true, tag = "role-light") {
+            actions.pickRole(light)
+        }
+        for (role in ModelRole.entries) ReasoningRow(ui, role, first = false) { actions.setReasoningEffort(role, it) }
+        for (role in ModelRole.entries) ModelContextRow(ui, role, first = false, actions.setModelContext)
+    }
+    GroupLabel(stringResource(R.string.models_advanced_failover))
+    GroupCard {
+        val anyFallback = ModelRole.entries.any { ui.roles.fallbacks(it).isNotEmpty() }
+        ListRow(ModelsCopy.FALLBACK_ICON, stringResource(R.string.models_fallbacks), first = true, onClick = actions.openFallbacks,
+            modifier = Modifier.testTag("models-fallbacks")) {
+            RowValue(if (anyFallback) stringResource(R.string.state_on) else ModelsCopy.UNSET)
+            RowChevron()
+        }
+        ListRow(MikaIcons.Copy, ModelsCopy.GROUPS, onClick = actions.openGroups) { RowChevron() }
+    }
+    actions.openDecision?.let { openDecision ->
+        GroupLabel(stringResource(R.string.settings_advanced_other))
+        GroupCard {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val decision by remember { com.wangzan101.mika.settings.DecisionSettings.get(context) }.state.collectAsState()
+            ListRow(MikaIcons.Route, stringResource(R.string.models_decision), first = true, onClick = openDecision,
+                modifier = Modifier.testTag("models-decision")) {
+                RowValue(stringResource(if (decision.enabled) R.string.state_on else R.string.state_turned_off))
+                RowChevron()
+            }
+        }
+    }
+    FooterNote(stringResource(R.string.models_advanced_note))
+}
+
+/** 模型页上的「网页搜索」一行:右边写开没开、用的哪家;页面本身在设置里([com.wangzan101.mika.settings.ui.SettingsPage.WebSearch])。 */
+@Composable
+internal fun WebSearchSection(onOpen: (() -> Unit)?) {
+    if (onOpen == null) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val config by androidx.compose.runtime.produceState<com.wangzan101.mika.settings.WebSearchConfig?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.wangzan101.mika.settings.WebSearchSettings.get(context).get()
+        }
+    }
+    GroupLabel(stringResource(R.string.models_group_web))
+    GroupCard {
+        ListRow(MikaIcons.Search, stringResource(R.string.web_search_title), first = true, onClick = onOpen,
+            modifier = Modifier.testTag("models-web-search")) {
+            config?.let { RowValue(com.wangzan101.mika.settings.ui.WebSearchCopy.value(it)) }
+            RowChevron()
         }
     }
 }
@@ -129,26 +180,26 @@ internal fun SpeechSection(ui: ModelSetupUi, onSpeech: (() -> Unit)?) {
     }
 }
 
-/** 图片模型:生成/改图用的模型,和语音一样单独一行。 */
+/** 「生成」一组:图片模型、视频模型各一行,右边写用的哪个模型;没选是「未设置」,选了但关着是「已关闭」。 */
 @Composable
-internal fun ImageModelSection(ui: ModelSetupUi, onImage: (() -> Unit)?) {
-    if (onImage == null) return
+internal fun GenerateSection(onImage: (() -> Unit)?, onVideo: (() -> Unit)?) {
+    if (onImage == null && onVideo == null) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    GroupLabel(stringResource(R.string.models_group_generate))
     GroupCard {
-        ListRow(ModelsCopy.IMAGE_ICON, stringResource(R.string.role_image), first = true, onClick = onImage) {
-            RowValue(ModelsCopy.imageLine(ui).title)
-            RowChevron()
+        if (onImage != null) {
+            val state by remember { com.wangzan101.mika.settings.ImageModelSettings.get(context) }.state.collectAsState()
+            ListRow(ModelsCopy.IMAGE_ICON, stringResource(R.string.role_image), first = true, onClick = onImage) {
+                RowValue(ModelsCopy.mediaModelValue(state.choice?.model))
+                RowChevron()
+            }
         }
-    }
-}
-
-/** 视频模型:生成短视频用的模型,和图片一样单独一行。 */
-@Composable
-internal fun VideoModelSection(onVideo: (() -> Unit)?) {
-    if (onVideo == null) return
-    GroupCard {
-        ListRow(ModelsCopy.VIDEO_ICON, stringResource(R.string.role_video), first = true, onClick = onVideo) {
-            RowValue(ModelsCopy.videoLine().title)
-            RowChevron()
+        if (onVideo != null) {
+            val state by remember { com.wangzan101.mika.settings.VideoSettings.get(context) }.state.collectAsState()
+            ListRow(ModelsCopy.VIDEO_ICON, stringResource(R.string.role_video), first = onImage == null, onClick = onVideo) {
+                RowValue(ModelsCopy.mediaModelValue(state.choice?.model))
+                RowChevron()
+            }
         }
     }
 }

@@ -17,8 +17,7 @@
     <string name="sandbox_incomplete">Tệp môi trường chưa hoàn chỉnh; bạn có thể đặt lại trong Cài đặt → Nâng cao</string>
     <string name="sandbox_not_finished">Thiết lập chưa hoàn tất; bạn có thể thử lại</string>
     <string name="sandbox_network">Cho phép script truy cập mạng</string>
-    <string name="sandbox_network_sub">Bật theo mặc định</string>
-    <string name="sandbox_network_explain">Theo mặc định Mika làm việc với tệp và chạy script trực tuyến. Khi bật, script có thể dùng mạng (ví dụ để tra cứu tài liệu hoặc bản đồ) và cũng có thể gửi tệp từ cuộc trò chuyện ra ngoài.</string>
+    <string name="sandbox_network_sub">Có thể tra cứu, cũng có thể gửi tệp trong trò chuyện ra ngoài</string>
     <string name="sandbox_isolation_unavailable">Thiết bị này không thể giữ script ngoại tuyến: Mika chỉ có thể làm việc với tệp và chạy script khi “Cho phép script truy cập mạng” đang bật</string>
     <string name="sandbox_reset_title">Đặt lại môi trường?</string>
     <string name="sandbox_reset_body">Xóa môi trường Mika dùng cho tệp và script, cùng các tệp tạo trong mỗi cuộc trò chuyện (kể cả tệp bạn đính kèm), rồi thiết lập lại tự động. Cuộc trò chuyện và cài đặt không bị ảnh hưởng.</string>

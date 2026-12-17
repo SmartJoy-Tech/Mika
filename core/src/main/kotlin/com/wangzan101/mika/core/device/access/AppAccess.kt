@@ -1,27 +1,19 @@
 package com.wangzan101.mika.core.device.access
 
-/** 应用分类仅用于整理列表,不决定执行权限。名字按界面语言放在 app 侧资源里(values/strings_appaccess.xml)。 */
-enum class AppCategory {
-    Finance, Social, Game, Shopping, Productivity, Media, Other, Unknown;
-}
-
-data class AppClassification(val category: AppCategory, val reason: String = "", val manual: Boolean = false)
-
 data class AppAccessState(
     val blocked: Set<String> = emptySet(),
     val shareAllowed: Set<String> = emptySet(),
-    val classifications: Map<String, AppClassification> = emptyMap(),
+    /** 设置文件读不出来时为 false:只用来在设置页提示重置,不拦任何操作(这时名单是空的,一律放行)。 */
     val available: Boolean = true,
     val revision: Long = 0,
 ) {
     fun denial(packageName: String?): AppAccessDenied? = when {
-        !available -> AppAccessDenied("app_access_unavailable", null)
         packageName.isNullOrBlank() && blocked.isNotEmpty() -> AppAccessDenied("app_access_unverified", null)
         packageName in blocked -> AppAccessDenied("app_blocked", packageName)
         else -> null
     }
 
-    fun canShare(packageName: String): Boolean = available && (packageName !in blocked || packageName in shareAllowed)
+    fun canShare(packageName: String): Boolean = packageName !in blocked || packageName in shareAllowed
 }
 
 /** 每次读取最新状态,不在任务开始时冻结权限。 */
@@ -41,8 +33,6 @@ class AppAccessDenied(val code: String, val packageName: String?) : RuntimeExcep
                 "If this app is required, stop and tell the user plainly that this app is disabled in Settings > Application access and can be allowed there; do not repeat this error or show its code."
         "app_access_protected" ->
             "This is an authorization or screen-sharing interface that only the user may operate. Stop and ask the user to handle this step. Do not tap or type here."
-        "app_access_unavailable" ->
-            "Application access settings are unavailable, so permission cannot be checked. Do not use phone tools. Tell the user to repair or reset Application access in Settings."
         else ->
             "Cannot verify which application is in front. This operation was not performed and no permission was changed. Observe the screen again to identify the app; if it stays uncertain, stop and ask the user."
     },

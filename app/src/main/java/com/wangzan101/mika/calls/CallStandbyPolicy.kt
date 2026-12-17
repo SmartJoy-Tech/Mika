@@ -13,7 +13,7 @@ internal object CallStandbyPolicy {
         incomingAuthorized || (explicitRequest && outgoingWork)
 
     fun optedIn(config: CallConfig, userUnlocked: Boolean): Boolean =
-        userUnlocked && config.enabled && config.autoAnswer && config.audioVerified && config.credentialsConfigured
+        userUnlocked && config.enabled && config.autoAnswer && config.credentialsConfigured
 
     fun interactiveForeground(visible: Boolean, interactive: Boolean, keyguardShowing: Boolean): Boolean =
         visible && interactive && !keyguardShowing

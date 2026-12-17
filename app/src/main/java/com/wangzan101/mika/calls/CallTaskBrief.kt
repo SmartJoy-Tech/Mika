@@ -1,5 +1,6 @@
 package com.wangzan101.mika.calls
 
+import com.wangzan101.mika.core.calls.PhoneCallScene
 import kotlinx.serialization.Serializable
 import java.util.Collections
 
@@ -10,20 +11,25 @@ data class CallTaskBrief(
     val questions: List<String> = emptyList(),
     val context: String = "",
     val constraints: String = "",
+    /** 这通电话属于哪类事,[PhoneCallScene.id];空 = 没说。旧记录没有这一项,读出来就是空。 */
+    val scene: String = "",
 ) {
+    /** 认得出的类别;认不出的旧值或空为 null。 */
+    val sceneKind: PhoneCallScene? get() = PhoneCallScene.of(scene)
+
     /** Validate before dialing and detach the pending call from any mutable form inputs. */
     fun validatedSnapshot(): CallTaskBrief {
         val normalizedGoal = goal.trim()
         val normalizedContext = context.trim()
         val normalizedConstraints = constraints.trim()
-        require(normalizedGoal.length in 1..MAX_GOAL_CHARS) { "本次目标需为 1–400 字" }
-        require(questions.size <= MAX_QUESTIONS) { "本次最多可添加 8 项必问事项" }
+        requireCall(normalizedGoal.length in 1..MAX_GOAL_CHARS) { CallMsg.TASK_GOAL_LENGTH() }
+        requireCall(questions.size <= MAX_QUESTIONS) { CallMsg.TASK_QUESTIONS_MAX() }
         val normalizedQuestions = questions.map(String::trim)
-        require(normalizedQuestions.all { it.length in 1..MAX_QUESTION_CHARS }) { "每项必问事项需为 1–200 字" }
-        require(normalizedContext.length <= MAX_CONTEXT_CHARS) { "本次背景最多 1000 字" }
-        require(normalizedConstraints.length <= MAX_CONSTRAINT_CHARS) { "本次边界最多 600 字" }
+        requireCall(normalizedQuestions.all { it.length in 1..MAX_QUESTION_CHARS }) { CallMsg.TASK_QUESTION_LENGTH() }
+        requireCall(normalizedContext.length <= MAX_CONTEXT_CHARS) { CallMsg.TASK_CONTEXT_MAX() }
+        requireCall(normalizedConstraints.length <= MAX_CONSTRAINT_CHARS) { CallMsg.TASK_CONSTRAINTS_MAX() }
         return CallTaskBrief(normalizedGoal, Collections.unmodifiableList(normalizedQuestions),
-            normalizedContext, normalizedConstraints)
+            normalizedContext, normalizedConstraints, sceneKind?.id.orEmpty())
     }
 
     override fun toString(): String = "CallTaskBrief(questions=${questions.size})"

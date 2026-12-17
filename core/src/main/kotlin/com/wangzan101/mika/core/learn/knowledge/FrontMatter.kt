@@ -22,7 +22,7 @@ object FrontMatter {
         return map to lines.drop(end + 1).joinToString("\n").trim()
     }
 
-    // 引号内的逗号不分隔
+    // 引号内的逗号不分隔；引号只在一项开头才算引号，McDonald's 这种词中的撇号照常是字符
     private fun splitList(s: String): List<String> {
         val out = mutableListOf<String>()
         val cur = StringBuilder()
@@ -30,7 +30,7 @@ object FrontMatter {
         for (c in s) {
             when {
                 quote != null -> { cur.append(c); if (c == quote) quote = null }
-                c == '"' || c == '\'' -> { quote = c; cur.append(c) }
+                (c == '"' || c == '\'') && cur.isBlank() -> { quote = c; cur.append(c) }
                 c == ',' -> { out += cur.toString(); cur.clear() }
                 else -> cur.append(c)
             }

@@ -61,6 +61,7 @@ object SpeechOptions {
         e is ModelError.Auth || e is LiveAsrError && e.auth -> tr(R.string.speech_live_auth)
         e is LiveAsrError -> tr(R.string.speech_live_refused, e.code)
         e is ModelError.RateLimited -> tr(R.string.speech_live_refused, "429")
+        e is ModelError.Server -> tr(R.string.speech_live_refused, e.status.toString())
         else -> tr(R.string.speech_live_unreachable)
     }
 

@@ -34,6 +34,11 @@ private data class ConditionPlanState(
     val executionWindowZone: String? = null,
     val executionWindows: List<ExecutionWindow> = emptyList(),
     val preauthorizedCallNumber: String? = null,
+    /** 小应用数据来源排的计划(设计稿 §9.1):所属小应用和数据来源;旧版不认识这两个键,只能放在这里。 */
+    val miniappId: String? = null,
+    val miniappFeed: String? = null,
+    /** 建计划的渠道;旧版不认识,只能放在这里。 */
+    val channelPeer: com.wangzan101.mika.core.run.ChannelPeer? = null,
 )
 
 @Serializable
@@ -59,7 +64,7 @@ private fun ByteArray.sha256(): String =
 
 private fun TriggerDefinition.conditionState() = ConditionPlanState(
     notifyWhen, cooldownMs, lastValue, baselineValue, baselineAtMs, lastFiredAtMs, calendarTimes, source,
-    executionWindowZone, executionWindows, preauthorizedCallNumber,
+    executionWindowZone, executionWindows, preauthorizedCallNumber, miniappId, miniappFeed, channelPeer,
 )
 
 private fun TriggerSnapshot.conditionStates(): Map<String, ConditionPlanState> =
@@ -78,6 +83,9 @@ private fun TriggerDefinition.legacy() = copy(
     executionWindowZone = null,
     executionWindows = emptyList(),
     preauthorizedCallNumber = null,
+    miniappId = null,
+    miniappFeed = null,
+    channelPeer = null,
 )
 
 private fun TriggerDefinition.withConditionState(state: ConditionPlanState?): TriggerDefinition {
@@ -96,6 +104,10 @@ private fun TriggerDefinition.withConditionState(state: ConditionPlanState?): Tr
         executionWindows = if (executionZone == null) emptyList() else state.executionWindows,
         // 只认规范写法;读到别的(手改、损坏)就当没授权,到时照常要确认
         preauthorizedCallNumber = state.preauthorizedCallNumber?.let(::normalizedCallNumber),
+        // 两个一起才算:只剩一半(手改、损坏)就当普通计划,不让它半截地限定到某个小应用
+        miniappId = state.miniappId?.takeIf { state.miniappFeed != null },
+        miniappFeed = state.miniappFeed?.takeIf { state.miniappId != null },
+        channelPeer = state.channelPeer,
     )
     if (conditionGoal == null) return plan
     return plan.copy(
@@ -122,7 +134,8 @@ class FileTriggerStore(
     private var memory = MemoryTriggerStore(committed.snapshot)
 
     @Synchronized override fun upsert(trigger: TriggerDefinition) { memory.upsert(trigger); save() }
-    @Synchronized fun edit(trigger: TriggerDefinition): Boolean = memory.edit(trigger).also { if (it) save() }
+    @Synchronized fun edit(trigger: TriggerDefinition, original: TriggerDefinition? = null): Boolean =
+        memory.edit(trigger, original).also { if (it) save() }
     @Synchronized override fun remove(id: String) { memory.remove(id); save() }
     @Synchronized override fun get(id: String) = memory.get(id)
     @Synchronized override fun all() = memory.all()

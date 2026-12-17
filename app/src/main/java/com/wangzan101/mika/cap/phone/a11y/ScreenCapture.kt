@@ -61,11 +61,7 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
     // 不进编号登记表:模型手里最新的 ref 仍然有效
     suspend fun peek(): ScreenSnapshot = capture(register = false)
 
-    /** Device-local SMS verification needs the exact IDs, including IDs on labelled buttons. */
-    internal suspend fun smsSnapshot(register: Boolean): ScreenSnapshot =
-        capture(register, fullResourceIds = true)
-
-    internal suspend fun capture(register: Boolean, fullResourceIds: Boolean = false): ScreenSnapshot = withContext(Dispatchers.IO) {
+    internal suspend fun capture(register: Boolean): ScreenSnapshot = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext ScreenSnapshot(snapshotId(), null, emptyList(), screen.screenWidth, screen.screenHeight, hasWindow = false)
         // 上一个动作过了一会儿才开到用户主屏上的:先挪回来再读(只在模型要读的这一屏上做,不在判效果的那一眼里做)
         val late = if (register) screen.spill.lateSpill() else null
@@ -78,7 +74,7 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
             snapshotId = snap.id,
             packageName = r.topPackage,
             elements = r.entries.map { entry ->
-                if (fullResourceIds) entry.element.copy(resourceId = entry.locator.resourceId) else entry.element
+                entry.element
             },
             width = screen.screenWidth,
             height = screen.screenHeight,

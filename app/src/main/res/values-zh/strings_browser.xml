@@ -9,7 +9,7 @@
     <string name="browser_engine_custom_name">名称</string>
     <string name="browser_engine_custom_url">搜索网址</string>
     <string name="browser_engine_custom_hint" formatted="false">用 %s 代表搜索词，例如 https://example.com/search?q=%s</string>
-    <string name="browser_engine_custom_invalid" formatted="false">请填写名称和包含一个 %s 的 http(s) 网址</string>
+    <string name="browser_engine_custom_invalid" formatted="false">请填写名称和包含一个 %s 的 http(s)网址</string>
     <string name="browser_engine_custom_remove">移除%1$s</string>
     <string name="browser_recent_source">最近打开</string>
     <string name="browser_search_colon">搜索：%1$s</string>
@@ -27,6 +27,7 @@
     <string name="browser_downloads">下载</string>
     <string name="browser_download_started">正在下载 %1$s</string>
     <string name="browser_download_failed_start">无法下载这个文件</string>
+    <string name="browser_download_too_large">文件太大，无法下载</string>
     <string name="browser_download_empty">还没有下载</string>
     <string name="browser_download_running">正在下载…</string>
     <string name="browser_download_done">已下载</string>
@@ -131,4 +132,10 @@
     <string name="browser_ask_web">网页</string>
     <string name="browser_ask_app">App</string>
     <string name="browser_ask_handling">页面交给你了，处理好了点「处理好了」。</string>
+    <string name="browser_app_link_ask_named">要在「%1$s」中打开吗？</string>
+    <string name="browser_app_link_ask_any">要在其他应用中打开吗？</string>
+    <string name="browser_app_link_body">这个网页想打开一个应用。</string>
+    <string name="browser_app_link_store_body">网页要打开的应用还没安装，要去应用商店看看吗？</string>
+    <string name="browser_app_link_open">打开</string>
+    <string name="browser_app_link_none">手机上没有能打开这个链接的应用。</string>
 </resources>

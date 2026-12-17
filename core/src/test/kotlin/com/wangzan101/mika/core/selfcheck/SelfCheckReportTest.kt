@@ -52,6 +52,12 @@ class SelfCheckReportTest {
     }
 
     @Test
+    fun romLineFollowsTheDeviceLine() {
+        val lines = SelfCheckReport.render(done().copy(facts = facts.copy(rom = "Xiaomi, HyperOS OS2.0.5 (major 2)"))).lines()
+        assertEquals("ROM: Xiaomi, HyperOS OS2.0.5 (major 2)", lines[2])
+    }
+
+    @Test
     fun cancelledRunSaysSo() {
         val s = done().copy(phase = SelfCheckState.Phase.Cancelled, elapsedMs = 9_000)
         assertTrue(SelfCheckReport.render(s).contains("Result: cancelled after 9 s;"))
@@ -70,7 +76,7 @@ class SelfCheckReportTest {
     @Test
     fun onlyKnownLinesAppear() {
         val text = SelfCheckReport.render(done())
-        val allowed = listOf("Mika self-check ", "Device: ", "Wireless debugging: ", "Developer options page: ", "Phone control: ", "Result: ") +
+        val allowed = listOf("Mika self-check ", "Device: ", "ROM: ", "Wireless debugging: ", "Developer options page: ", "Phone control: ", "Result: ") +
             SelfCheck.entries.map { "${it.number} ${it.key}: " }
         for (l in text.lines().filter { it.isNotEmpty() }) assertTrue(l, allowed.any { l.startsWith(it) })
     }

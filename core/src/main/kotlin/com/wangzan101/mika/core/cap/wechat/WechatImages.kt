@@ -48,7 +48,6 @@ data class WechatUploadedImage(val image: WechatImage)
 /** Client resource limits, not claims about the WeChat server's maximum sizes. */
 object WechatImages {
     const val MAX_BYTES = 10 * 1024 * 1024
-    const val MAX_IMAGES = 8
     const val CDN_BASE_URL = "https://novac2c.cdn.weixin.qq.com/c2c"
     private val random = SecureRandom()
 

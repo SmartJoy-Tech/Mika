@@ -45,30 +45,37 @@ class ArkSeedanceModel(
     private val headers: Map<String, String> = emptyMap(),
     private val pollMs: Long = 5_000,
     private val timeoutMs: Long = 30 * 60_000,
+    private val keySupplier: (() -> String?)? = null,
+    /** 每把密钥的结果交给密钥池记账:被拒(429/401/403)带上 HTTP 状态码,用成功了报一声(见 [KeyLedger])。 */
+    private val keyLedger: KeyLedger? = null,
 ) : VideoModel {
     override val name: String get() = model
     private val root = baseUrl.trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonType = "application/json".toMediaType()
 
+    private fun resolveKey(): String = keySupplier?.invoke()?.takeIf { it.isNotBlank() } ?: apiKey
+
     /** 提交用的客户端:连接失败不由 OkHttp 悄悄重发,免得一次生成建出两个付费任务。 */
     private val submitHttp = http.newBuilder().retryOnConnectionFailure(false).build()
 
     override suspend fun generate(request: VideoRequest, onProgress: suspend (VideoJobStage) -> Unit): VideoOutput {
         check(request)
-        val jobId = submit(request)
+        // 任务建好之后查询、取消都用提交时那把密钥:换一把去查,服务商认的不是同一个任务
+        val submitted = submit(request)
+        val jobId = submitted.jobId
         val outcome = try {
             onProgress(VideoJobStage.Submitted)
-            withTimeoutOrNull(timeoutMs) { poll(jobId, onProgress) }
+            withTimeoutOrNull(timeoutMs) { poll(jobId, submitted.key, onProgress) }
         } catch (e: CancellationException) {
-            abandon(jobId)
+            abandon(jobId, submitted.key)
             throw e
         } catch (e: Exception) {
-            if (!e.isTerminal()) abandon(jobId)
+            if (!e.isTerminal()) abandon(jobId, submitted.key)
             throw e
         }
         if (outcome == null) {
-            abandon(jobId)
+            abandon(jobId, submitted.key)
             throw VideoModelError.Timeout("video job did not finish within ${timeoutMs / 60_000} minutes")
         }
         return VideoOutput(
@@ -100,10 +107,14 @@ class ArkSeedanceModel(
         put("execution_expires_after", EXPIRES_AFTER_SEC)
     }
 
-    private suspend fun submit(request: VideoRequest): String {
+    /**
+     * 提交:密钥池里的一把被拒(429/401/403)时记账并换下一把重发;网络断开、提交结果不确定([VideoModelError.Unconfirmed])
+     * 不是密钥的事,照旧抛,不让上层当作没提交而重发。
+     */
+    private suspend fun submit(request: VideoRequest): Submitted = withKeyRotationOnFailure(::resolveKey, keyLedger) { key ->
         val req = Request.Builder().url("$root/contents/generations/tasks")
             .withHeaders(headers)
-            .headerOrReject("Authorization", "Bearer $apiKey")
+            .headerOrReject("Authorization", "Bearer ${key.orEmpty()}")
             .post(submitBody(request).toString().toRequestBody(jsonType))
             .build()
         val submitted = try {
@@ -114,18 +125,21 @@ class ArkSeedanceModel(
             throw VideoModelError.Unconfirmed(e)
         }
         if (submitted.status !in 200..299) throw ModelHttp.openAiError(submitted.status, submitted.retryAfter, submitted.body, model)
-        return parseJobId(submitted.body)
+        Submitted(parseJobId(submitted.body), key.orEmpty())
     }
+
+    /** 建好的任务和建它用的那把密钥。 */
+    private class Submitted(val jobId: String, val key: String)
 
     private class Done(val url: String, val durationSec: Int?)
 
-    private suspend fun poll(jobId: String, onProgress: suspend (VideoJobStage) -> Unit): Done {
+    private suspend fun poll(jobId: String, key: String, onProgress: suspend (VideoJobStage) -> Unit): Done {
         var last: VideoJobStage = VideoJobStage.Submitted
         var errors = 0
         while (true) {
             delay(pollMs)
             val r = try {
-                HttpSupport.execute(http, task(jobId).get().build())
+                HttpSupport.execute(http, task(jobId, key).get().build())
             } catch (e: ModelError) {
                 if (e.isTransient() && ++errors <= MAX_POLL_ERRORS) continue
                 throw e
@@ -158,15 +172,15 @@ class ArkSeedanceModel(
     }
 
     /** 尽力取消:不等太久、不被取消打断、失败也不抛。 */
-    private suspend fun abandon(jobId: String) {
+    private suspend fun abandon(jobId: String, key: String) {
         withContext(NonCancellable) {
-            withTimeoutOrNull(CANCEL_TIMEOUT_MS) { runCatching { HttpSupport.execute(http, task(jobId).delete().build()) } }
+            withTimeoutOrNull(CANCEL_TIMEOUT_MS) { runCatching { HttpSupport.execute(http, task(jobId, key).delete().build()) } }
         }
     }
 
-    private fun task(jobId: String): Request.Builder = Request.Builder().url("$root/contents/generations/tasks/$jobId")
+    private fun task(jobId: String, key: String): Request.Builder = Request.Builder().url("$root/contents/generations/tasks/$jobId")
         .withHeaders(headers)
-        .headerOrReject("Authorization", "Bearer $apiKey")
+        .headerOrReject("Authorization", "Bearer $key")
 
     private fun check(request: VideoRequest) {
         if (request.prompt.isBlank()) throw VideoModelError.Unsupported("prompt is empty")

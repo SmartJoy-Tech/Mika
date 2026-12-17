@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 import java.util.Locale
@@ -58,6 +59,8 @@ data class PlanDraft(
     val windowStart: String = "22:00",
     val windowEnd: String = "02:00",
     val preauthorizedCallNumber: String = "",
+    /** 复制的首次执行恰好是回拨后重复的钟点时，保留它的偏移；时间框文字和时区没改过就按这个精确时刻保存，跟重复方式无关。 */
+    val copiedFirstAt: ZonedDateTime? = null,
 )
 
 private val EDIT_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
@@ -137,25 +140,41 @@ fun TriggerDefinition.toPlanDraft(): PlanDraft {
 }
 
 fun TriggerDefinition.toCopyPlanDraft(nowMs: Long): PlanDraft {
-    val draft = toPlanDraft()
-    val firstAt = when {
-        draft.repeat == PlanRepeat.Daily || draft.repeat == PlanRepeat.Weekly -> draft.firstAt
-        nextAtMs > nowMs -> copyFirstAt(nextAtMs, draft.zone)
-        intervalMs != null -> copyFirstAt(upcoming(this, nowMs + 1, 1).single(), draft.zone)
-        else -> newPlanDraft(nowMs, ZoneId.of(draft.zone)).firstAt
+    // 编辑页没有启用开关:复制出来的新任务和新建的一样是开着的
+    val draft = toPlanDraft().copy(enabled = true)
+    return when {
+        draft.repeat == PlanRepeat.Daily || draft.repeat == PlanRepeat.Weekly -> draft
+        nextAtMs > nowMs -> draft.withCopiedFirstAt(nextAtMs)
+        intervalMs != null -> {
+            // 首次时间沿原排期递进，执行窗口只在计算实际执行时间时生效。
+            val schedule = copy(executionWindowZone = null, executionWindows = emptyList())
+            draft.withCopiedFirstAt(upcoming(schedule, nowMs + 1, 1).single())
+        }
+        else -> draft.copy(firstAt = newPlanDraft(nowMs, ZoneId.of(draft.zone)).firstAt)
     }
-    return draft.copy(firstAt = firstAt, enabled = false)
 }
 
 /**
- * 复制时「首次执行」用页面上的当地时间格式;带秒的计划向上取整到下一分钟,
+ * 复制时把带秒的「首次执行」向上取整到下一分钟,
  * 免得截掉秒后落到当前时刻之前,保存时被判成「时间不在将来」。
  */
-private fun copyFirstAt(atMs: Long, zone: String): String {
+private fun roundedCopyFirstAt(atMs: Long, zone: String): ZonedDateTime {
     val time = Instant.ofEpochMilli(atMs).atZone(ZoneId.of(zone))
-    val rounded = if (time.second == 0 && time.nano == 0) atMs
-        else time.withSecond(0).withNano(0).plusMinutes(1).toInstant().toEpochMilli()
-    return formatPlanEditorTime(rounded, zone)
+    return if (time.second == 0 && time.nano == 0) time else time.withSecond(0).withNano(0).plusMinutes(1)
+}
+
+/**
+ * 复制的首次执行时刻：下一次还在将来的(一次性和固定间隔)，和过期间隔的下一个班次，都从这里走。
+ * 页面只写当地钟点；它恰好是回拨后重复的钟点时(那个钟点当天出现两次)，按钟点解析会落到早的那一次，
+ * 早的那次已经过去就存不下来，所以记下它的偏移([PlanDraft.copiedFirstAt])，保存时照这个还原。
+ */
+private fun PlanDraft.withCopiedFirstAt(atMs: Long): PlanDraft {
+    val firstAt = roundedCopyFirstAt(atMs, zone)
+    val local = firstAt.toLocalDateTime()
+    return copy(
+        firstAt = formatPlanEditorTime(local),
+        copiedFirstAt = firstAt.takeIf { it.offset != local.atZone(it.zone).offset },
+    )
 }
 
 /**
@@ -169,6 +188,7 @@ fun editedTrigger(
     newThreadId: String,
     nowMs: Long,
     source: TriggerSource = TriggerSource.User,
+    preserveFutureCalendarStart: Boolean = true,
 ): TriggerDefinition {
     val content = draft.content.trim()
     if (content.isEmpty()) invalid(PlanValidation.MissingContent)
@@ -203,7 +223,10 @@ fun editedTrigger(
                 it.calendarTime == null && zone.id == it.toPlanDraft().zone &&
                     firstAt == formatPlanEditorTime(it.nextAtMs, zone.id)
             }?.nextAtMs
-            nextAt = originalTime ?: try {
+            val copiedTime = draft.copiedFirstAt?.takeIf {
+                it.zone == zone && firstAt == formatPlanEditorTime(it.toLocalDateTime())
+            }?.toInstant()?.toEpochMilli()
+            nextAt = originalTime ?: copiedTime ?: try {
                 // 模型沿用 ISO 时间以保留秒和偏移；页面继续使用当地 yyyy-MM-dd HH:mm。
                 runCatching { Instant.parse(firstAt).toEpochMilli() }.getOrElse {
                     LocalDateTime.parse(firstAt, EDIT_TIME).atZone(zone).toInstant().toEpochMilli()
@@ -231,7 +254,14 @@ fun editedTrigger(
             } catch (e: Exception) {
                 invalid(PlanValidation.InvalidClock)
             }
-            nextAt = nextCalendarAt(clocks, zone.id, days, nowMs)
+            // 日历计划认领时才推进排期。等空闲可能跨过执行窗口，仍要保留原钟点给这次执行记账。
+            val originalStart = original?.takeIf {
+                preserveFutureCalendarStart && it.matchesCalendarRule(clocks, zone.id, days)
+            }?.takeIf {
+                it.nextAtMs > nowMs || (it.enabled && draft.enabled && execution != null &&
+                    it.executionWindowZone == execution.first && it.executionWindows == execution.second)
+            }?.nextAtMs
+            nextAt = originalStart ?: nextCalendarAt(clocks, zone.id, days, nowMs)
             calendarTime = clocks.first()
             calendarTimes = clocks.takeIf { it.size > 1 }.orEmpty()
             calendarZone = zone.id

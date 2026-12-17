@@ -28,6 +28,7 @@
     <string name="browser_downloads">İndirilenler</string>
     <string name="browser_download_started">%1$s indiriliyor</string>
     <string name="browser_download_failed_start">Bu dosya indirilemiyor</string>
+    <string name="browser_download_too_large">Bu dosya indirilemeyecek kadar büyük</string>
     <string name="browser_download_empty">Henüz indirme yok</string>
     <string name="browser_download_running">İndiriliyor…</string>
     <string name="browser_download_done">İndirildi</string>
@@ -132,4 +133,10 @@
     <string name="browser_ask_web">Web</string>
     <string name="browser_ask_app">Uygulama</string>
     <string name="browser_ask_handling">Sayfa sizin. Bitirdiğinizde \“Tamam\”a dokunun.</string>
+    <string name="browser_app_link_ask_named">%1$s uygulamasında açılsın mı?</string>
+    <string name="browser_app_link_ask_any">Başka bir uygulamada açılsın mı?</string>
+    <string name="browser_app_link_body">Bu sayfa bir uygulama açmak istiyor.</string>
+    <string name="browser_app_link_store_body">Bu sayfanın açmak istediği uygulama yüklü değil. Uygulama mağazası açılsın mı?</string>
+    <string name="browser_app_link_open">Aç</string>
+    <string name="browser_app_link_none">Bu telefonda bu bağlantıyı açabilecek bir uygulama yok.</string>
 </resources>

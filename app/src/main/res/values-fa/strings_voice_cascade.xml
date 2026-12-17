@@ -64,7 +64,7 @@
     <string name="call_mode_idle_dialog_title">قطع پس از</string>
     <string name="call_mode_idle_dialog_hint">۱ تا ۱۲۰ دقیقه</string>
     <string name="call_think_backups_badge">+%1$d پشتیبان</string>
-    <string name="call_think_lead">مدل گفتگویی را انتخاب کنید که در تماس‌های صوتی، تماس‌های هوشمند و خلاصه تماس‌ها فکر و پاسخ می‌دهد.</string>
+    <string name="call_think_lead">مدل گفتگویی را انتخاب کنید که در تماس‌های صوتی و تماس‌های هوشمند فکر و پاسخ می‌دهد.</string>
     <string name="call_think_source_label">منبع مدل</string>
     <string name="call_think_source_own">مدل اختصاصی</string>
     <string name="call_think_source_main">استفاده از مدل اصلی</string>
@@ -91,6 +91,6 @@
     <string name="call_think_move_up">انتقال به بالا</string>
     <string name="call_think_move_down">انتقال به پایین</string>
     <string name="call_think_search_models">جستجوی ارائه‌دهنده یا مدل</string>
-    <string name="call_think_no_providers">هیچ ارائه‌دهنده‌ای تنظیم نشده است. در تنظیمات › مدل‌ها اضافه کنید.</string>
+    <string name="call_think_no_providers">هیچ ارائه‌دهنده‌ای تنظیم نشده است. در تنظیمات › مدل اضافه کنید.</string>
     <string name="call_think_no_matching_models">مدل منطبقی یافت نشد</string>
 </resources>

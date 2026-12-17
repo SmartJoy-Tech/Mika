@@ -1,5 +1,6 @@
 package com.wangzan101.mika.about.ui
 
+import androidx.compose.ui.test.assertTextEquals
 import com.wangzan101.mika.ChineseUi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -83,7 +84,7 @@ class AboutScreenTest {
         compose.onNodeWithText("版本 0.1.0").assertIsDisplayed()
         compose.onNodeWithText("Beta").assertIsDisplayed()
         compose.onNodeWithText("· 构建 abc1234").assertIsDisplayed()
-        for (t in listOf("检查更新", "更新记录", "联系作者", "关注作者", "反馈问题", "开源仓库", "使用说明与参与方式", AboutCopy.DATA_NOTE, AboutCopy.AUTHOR)) {
+        for (t in listOf("检查更新", "更新记录", "联系作者", "在 X 上关注", "反馈问题", "开源仓库", "使用说明", AboutCopy.DATA_NOTE, AboutCopy.AUTHOR)) {
             scrollTo(t)
             compose.onNodeWithText(t).assertIsDisplayed()
         }
@@ -94,7 +95,7 @@ class AboutScreenTest {
     @Test
     fun externalRowsOpenLinks() {
         val calls = about()
-        for (t in listOf("关注作者", "开源仓库", "使用说明与参与方式")) {
+        for (t in listOf("在 X 上关注", "开源仓库", "使用说明")) {
             scrollTo(t)
             compose.onNodeWithText(t).performClick()
         }
@@ -199,22 +200,38 @@ class AboutScreenTest {
         assertEquals(listOf(r.pageUrl), calls.urls)
     }
 
+    /** 下好了只剩「安装更新」(弹窗另有「以后再说」)。 */
     @Test
-    fun downloadedUpdateOffersInstallAndDelete() {
+    fun downloadedUpdateOffersInstall() {
         var installs = 0
-        var deletes = 0
         compose.setContent {
             MikaTheme {
                 androidx.compose.foundation.layout.Column {
                     UpdateDownloadActions(com.wangzan101.mika.about.ApkDownloadState(com.wangzan101.mika.about.DownloadPhase.Ready),
-                        false, null, {}, { installs++ }, { deletes++ })
+                        false, null, {}, { installs++ }, {})
                 }
             }
         }
         compose.onNodeWithText("安装更新").performClick()
-        compose.onNodeWithText("删除下载").performClick()
+        compose.onAllNodesWithText("删除下载").assertCountEquals(0)
         assertEquals(1, installs)
-        assertEquals(1, deletes)
+    }
+
+    /** 还没下:按钮写安装包大小;自动更新开着时提示连上 Wi-Fi 会自己下。 */
+    @Test
+    fun notDownloadedShowsSizeAndWifiHint() {
+        var downloads = 0
+        compose.setContent {
+            MikaTheme {
+                androidx.compose.foundation.layout.Column {
+                    UpdateDownloadActions(com.wangzan101.mika.about.ApkDownloadState(com.wangzan101.mika.about.DownloadPhase.Idle),
+                        false, null, { downloads++ }, {}, {}, size = 38L * 1000 * 1000, autoOnWifi = true)
+                }
+            }
+        }
+        compose.onNodeWithText("下载更新 · 38", substring = true).performClick()
+        compose.onNodeWithText("连上 Wi-Fi 会自动下载").assertExists()
+        assertEquals(1, downloads)
     }
 
     @Test
@@ -228,7 +245,8 @@ class AboutScreenTest {
                 }
             }
         }
-        compose.onNodeWithText("正在下载 50%").assertIsNotEnabled()
+        compose.onNodeWithTag("update-progress").assertExists()
+        compose.onNodeWithText("正在下载 50%").assertExists()
         compose.onNodeWithText("删除下载").performClick()
         assertEquals(1, deletes)
     }
@@ -259,9 +277,9 @@ class AboutScreenTest {
         assertEquals(listOf(MikaLinks.RELEASES), calls.urls)
     }
 
-    /** 侧栏最底下一行:设置靠左;有新版时右边才出现「更新」带红点(红点在最右边),点它进「关于 Mika」。 */
+    /** 有新版:侧栏顶部设置左边出「更新」按钮,点它打开新版说明;齿轮不因为有新版带红点。 */
     @Test
-    fun drawerFooterShowsUpdateOnlyWhenAvailable() {
+    fun drawerShowsUpdateButtonWhenUpdateAvailable() {
         val calls = mutableListOf<String>()
         compose.setContent {
             MikaTheme {
@@ -269,30 +287,18 @@ class AboutScreenTest {
                     Prerequisites.Check(emptyList()), DrawerSections(emptyList(), emptyList()),
                     onNew = {},
                     onSettings = { calls += "settings" }, onOpen = {},
-                    onAbout = { calls += "about" }, aboutDot = true,
+                    onUpdate = { calls += "update" },
                 )
             }
         }
-        compose.onNodeWithText("设置").assertIsDisplayed()
-        compose.onNodeWithText("更新").assertIsDisplayed()
-        compose.onNodeWithTag("update-dot", useUnmergedTree = true).assertExists()
-        val footer = compose.onNodeWithTag("drawer-footer").getUnclippedBoundsInRoot()
-        // 量文字本身(未合并的树):合并后的可点行节点比文字宽,量它判断不了左右半边
-        val settings = compose.onNodeWithText("设置", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val update = compose.onNodeWithText("更新", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val dot = compose.onNodeWithTag("update-dot", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val mid = (footer.left + footer.right) / 2
-        assertTrue(settings.right < mid)
-        assertTrue(update.left > mid)
-        // 更新那一项贴着右边:红点离行的右边只隔两层内边距(行 12dp + 项 12dp)
-        assertTrue(footer.right - dot.right <= 25.dp)
-        compose.onNodeWithText("设置").performClick()
-        compose.onNodeWithText("更新").performClick()
-        assertEquals(listOf("settings", "about"), calls)
+        compose.onAllNodesWithTag("drawer-settings-dot", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("drawer-update").assertTextEquals("更新").performClick()
+        compose.onNodeWithTag("drawer-settings").performClick()
+        assertEquals(listOf("update", "settings"), calls)
     }
 
     @Test
-    fun drawerFooterNoUpdateEntryWithoutUpdate() {
+    fun drawerSettingsNoDotWhenAllReady() {
         compose.setContent {
             MikaTheme {
                 ChatDrawer(
@@ -301,9 +307,8 @@ class AboutScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("设置").assertIsDisplayed()
-        compose.onNodeWithText("更新").assertDoesNotExist()
-        compose.onAllNodesWithTag("update-dot", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("drawer-settings").assertIsDisplayed()
+        compose.onAllNodesWithTag("drawer-settings-dot", useUnmergedTree = true).assertCountEquals(0)
     }
 
     /** 设置首页「关于 Mika」一行:有新版写「x 可更新」带红点。 */

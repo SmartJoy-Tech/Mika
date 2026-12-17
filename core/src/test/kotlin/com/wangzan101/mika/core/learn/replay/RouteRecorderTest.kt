@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.learn.replay
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.run.record.RunEvent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -182,5 +183,22 @@ class RouteRecorderTest {
         // 批里取到了目标的子步和单步一样记
         val sub = RunEvent.ActionTarget(3, 3, "phone_back", "{}", null, editor, editor, true, "c3.2", source = "batch")
         assertEquals(listOf("phone_launch_app", "phone_tap", "phone_back", "phone_type_text"), RouteRecorder.record(goal, run(sub, result(3, "phone_back", """{"ok":true,"changed":true}""", "c3.2")), 1, TOOLS)!!.steps.map { it.tool })
+    }
+
+    /** 小应用页面填进来的值带着一对看不见的标记:按原字记,模板里不留标记,打字说的同一句也对得上。 */
+    @Test fun pageAskedGoalRecordsAPlainTemplate() {
+        val asked = "在备忘录里写" + PageValues.mark("今天天气不错")
+        val r = RouteRecorder.record(asked, run(goal = asked), 1, TOOLS)!!
+        assertEquals("在备忘录里写{1}", r.template)
+        assertEquals(listOf("明天下雨"), RouteSlots.extract(r, "在备忘录里写明天下雨"))
+    }
+
+    /** 没成槽的页面值留在模板里照样标着(模板要交给选路线的模型);按原字比,打字说的同一句照样对得上、同一个模板照样算同一条。 */
+    @Test fun pageValueLeftInTheTemplateStaysMarked() {
+        val asked = PageValues.mark("网页标题") + "在备忘录里写" + PageValues.mark("今天天气不错")
+        val r = RouteRecorder.record(asked, run(goal = asked), 1, TOOLS)!!
+        assertEquals(PageValues.mark("网页标题") + "在备忘录里写{1}", r.template)
+        assertEquals(listOf("明天下雨"), RouteSlots.extract(r, "网页标题在备忘录里写明天下雨"))
+        assertTrue(sameTemplate(r, r.copy(template = "网页标题在备忘录里写{1}")))
     }
 }

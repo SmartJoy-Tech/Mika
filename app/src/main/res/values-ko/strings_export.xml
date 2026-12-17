@@ -8,6 +8,8 @@
     <string name="export_format_markdown">Markdown</string>
     <string name="export_format_json">JSON</string>
     <string name="export_format_html">HTML</string>
+    <string name="export_format_pdf">PDF</string>
+    <string name="export_pdf_note">시스템 인쇄 화면이 열립니다. 거기서 「PDF로 저장」을 선택하세요.</string>
     <string name="export_include_tool_steps">도구 단계</string>
     <string name="export_include_attachments">첨부 파일</string>
     <string name="export_include_screens">스크린샷</string>

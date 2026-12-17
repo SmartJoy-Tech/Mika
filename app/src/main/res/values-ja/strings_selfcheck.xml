@@ -57,6 +57,7 @@
     <string name="selfcheck_advice_read">ページのコントロールを読み取れませんでした。Mika のユーザー補助をいったんオフにして、もう一度オンにしてから、もう一度実行してください。</string>
     <string name="selfcheck_advice_blank">仮想ディスプレイの映像が真っ黒か空です。ご報告ください。</string>
     <string name="selfcheck_advice_action">反映されなかった操作があります(レポートをご覧ください)。ご報告ください。</string>
+    <string name="selfcheck_advice_key_denied">Android が Mika のキー操作（「戻る」など）を拒否しました。この端末では内蔵ヘルパーにキー入力を送る権限がありません。</string>
     <string name="selfcheck_advice_frames">仮想ディスプレイが、しばらくすると更新されなくなるため、タスクが止まることがあります。ご報告ください。</string>
     <string name="selfcheck_advice_main">チェック中にあなたの画面が変化しました。このページから離れていない場合は、ご報告ください。</string>
     <string name="selfcheck_advice_no_webview">このシステムには使える WebView がないため、内蔵ブラウザは動作しません。システムの WebView コンポーネントをインストールするか、アップデートしてください。</string>

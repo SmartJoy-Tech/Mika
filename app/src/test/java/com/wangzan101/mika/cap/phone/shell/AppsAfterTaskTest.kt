@@ -83,4 +83,12 @@ class AppsAfterTaskTest {
         assertEquals("closed 2 (move not supported 2); move not supported",
             AppsAfterTask.diagnosticsLine(0, listOf("a:move_not_supported", "b@10:move_not_supported"), AppsAfterTask.NOTE_MOVE_UNSUPPORTED))
     }
+
+    @Test
+    fun keptTaskTheUserBroughtForwardSinceIsTheUsers() {
+        val k = KeptTask("a", keptAt = 1_000)
+        assertEquals(true, k.userTookOver(1_500))
+        assertEquals(false, k.userTookOver(900))
+        assertEquals(false, k.userTookOver(null))
+    }
 }

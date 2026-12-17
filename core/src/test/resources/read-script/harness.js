@@ -222,8 +222,8 @@ const form = add(body, new HTMLElement('form'));
 const pw = add(form, new HTMLInputElement('input', { type: 'password', value: 'hunter2' }));
 add(form, new HTMLInputElement('input', { type: 'hidden', name: 'csrf', value: 'tok-123' }));
 const query = add(form, new HTMLInputElement('input', { type: 'text', name: 'q', value: 'shoes' }));
-add(form, new HTMLInputElement('input', { type: 'number', name: 'otp', autocomplete: 'one-time-code', value: '482913' }));
-add(form, new HTMLTextAreaElement('textarea', { name: 'code', autocomplete: 'one-time-code' }, 'otp-in-textarea'));
+add(form, new HTMLInputElement('input', { type: 'number', name: 'otp', autocomplete: 'cc-number', value: '482913' }));
+add(form, new HTMLTextAreaElement('textarea', { name: 'code', autocomplete: 'cc-number' }, 'otp-in-textarea'));
 const note = add(form, new HTMLTextAreaElement('textarea', { name: 'note' }, 'leave at door'));
 add(form, new XCard('x-card', {}, 'card'));
 // template 里的隐藏字段:不在文档树上,innerHTML 照样写出来
@@ -237,20 +237,20 @@ const frameForm = add(frameBody, new frame.HTMLElement('form'));
 add(frameForm, new frame.HTMLInputElement('input', { type: 'password', name: 'password' }))._value = 'typed-in-frame';
 add(frameForm, new frame.HTMLInputElement('input', { type: 'hidden', name: 'csrf', value: 'tok-frame' }));
 add(frameForm, new frame.HTMLInputElement('input', { type: 'text', name: 'q', value: 'frame-q' }));
-add(frameForm, new frame.HTMLTextAreaElement('textarea', { autocomplete: 'one-time-code' }, 'frame-otp'))._cdata = true;
+add(frameForm, new frame.HTMLTextAreaElement('textarea', { autocomplete: 'cc-number' }, 'frame-otp'))._cdata = true;
 add(body, new HTMLIFrameElement('iframe'))._doc = frameDoc;
 // 开放的 shadow root:里面的节点不在文档树上
 const host = add(body, new HTMLElement('div'));
 host._shadow = new ShadowRoot(host);
 add(host._shadow, new HTMLInputElement('input', { type: 'password', value: 'shadow-default' }));
 add(host._shadow, new HTMLInputElement('input', { type: 'hidden', value: 'shadow-token' }));
-const shadowCode = add(host._shadow, new HTMLTextAreaElement('textarea', { autocomplete: 'one-time-code' }, 'shadow-otp'));
+const shadowCode = add(host._shadow, new HTMLTextAreaElement('textarea', { autocomplete: 'cc-number' }, 'shadow-otp'));
 // SVG 里也有叫 template 的元素:它没有 content,子节点就在文档树上
 add(add(add(body, new Element('svg')), new Element('template')), new Element('circle'));
 // 链接、选项里的秘密 textarea(页面脚本放进去的):a、option 的 text 一类按子孙的文字算;页面选中的是第二项
 const link = add(body, new HTMLAnchorElement('a'));
 add(link, new HTMLElement('span', {}, 'Link '));
-add(link, new HTMLTextAreaElement('textarea', { autocomplete: 'one-time-code' }, 'otp-in-link'));
+add(link, new HTMLTextAreaElement('textarea', { autocomplete: 'cc-number' }, 'otp-in-link'));
 const select = add(body, new HTMLSelectElement('select'));
 add(select, new HTMLOptionElement('option', {}, 'One'));
 const option = add(select, new HTMLOptionElement('option'));
@@ -261,16 +261,16 @@ select._selected = 1;
 select._shown = 'One\nCard 4111-in-option';
 const shown = add(body, new HTMLElement('p'));
 add(shown, new HTMLElement('span', {}, 'Code: '));
-add(shown, new HTMLTextAreaElement('textarea', { autocomplete: 'one-time-code' }, 'otp-in-p'));
+add(shown, new HTMLTextAreaElement('textarea', { autocomplete: 'cc-number' }, 'otp-in-p'));
 shown._shown = 'Code: ';
 // option 带 value 属性时 value 是属性;output 的 value、defaultValue 按子孙的文字算
 const select2 = add(body, new HTMLSelectElement('select'));
 const valued = add(select2, new HTMLOptionElement('option', { value: 'v-attr' }));
 add(valued, new HTMLElement('span', {}, 'Pick '));
-add(valued, new HTMLTextAreaElement('textarea', { autocomplete: 'one-time-code' }, 'otp-in-valued'));
+add(valued, new HTMLTextAreaElement('textarea', { autocomplete: 'cc-number' }, 'otp-in-valued'));
 const output = add(body, new HTMLOutputElement('output'));
 add(output, new HTMLElement('span', {}, 'Out '));
-add(output, new HTMLTextAreaElement('textarea', { autocomplete: 'one-time-code' }, 'otp-in-output'));
+add(output, new HTMLTextAreaElement('textarea', { autocomplete: 'cc-number' }, 'otp-in-output'));
 
 // 用例的 page:跑之前页面自己做的事(浏览器里是页面脚本),返回跑完后怎么还原
 const pageActions = {
@@ -289,7 +289,7 @@ const pageActions = {
   // 框后来才变成秘密:加上 autocomplete、改成密码框,把字写进模型拿着的那个节点,再换掉字、删掉 value 属性(节点脱离文档)
   lateSecret: () => {
     const n = note._textNode(), a = query._attrNode('value'), text = note._text, value = query._attrs.value;
-    note._attrs.autocomplete = 'one-time-code'; n._data = 'late-otp'; note._text = 'later'; note._textNode();
+    note._attrs.autocomplete = 'cc-number'; n._data = 'late-otp'; note._text = 'later'; note._textNode();
     query._attrs.type = 'password'; query._attrs.value = 'late-pw';
     a._kept = query._attrs.value; a._owner = null; delete query._attrs.value; delete query._attrNodes.value;
     return () => { delete note._attrs.autocomplete; note._text = text; note._textNode(); query._attrs.type = 'text'; query._attrs.value = value; };

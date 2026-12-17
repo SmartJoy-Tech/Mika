@@ -6,12 +6,18 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.Display
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.wangzan101.mika.core.cap.phone.GesturePacing
 import com.wangzan101.mika.core.cap.phone.TypingPacing
 import com.wangzan101.mika.core.screen.uistate.ActionResult
+import com.wangzan101.mika.core.screen.uistate.KeyInjectDenied
+import com.wangzan101.mika.core.device.shell.KeyInjection
+import com.wangzan101.mika.cap.phone.setup.ShellGrantHints
+import com.wangzan101.mika.cap.phone.shell.AsciiTextKeys
+import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.media.ShareableFile
 import com.wangzan101.mika.core.screen.uistate.APP_IN_USE_BY_OTHER_TASK
 import com.wangzan101.mika.core.screen.uistate.AppWait
@@ -83,7 +89,7 @@ class AndroidScreen(
     /** 在这个包名的 App 里打字的节奏(见 [TypingPacing]);默认一次写入全文。 */
     internal val typing: (String?) -> TypingPacing = { TypingPacing.Instant },
     /** 发出启动之前:要开的是 [packageName](装在 [user] 那份用户里的;null 为本来那份)。任务服务据此先静上,开头就没声。 */
-    internal val beforeOpen: (packageName: String, user: Int?) -> Unit = { _, _ -> },
+    internal val onBeforeOpen: (packageName: String, user: Int?) -> Unit = { _, _ -> },
     /** 启动被拒、没开出来:撤回 [beforeOpen] 提前做的。 */
     internal val notOpened: (packageName: String, user: Int?) -> Unit = { _, _ -> },
     override val appAccess: com.wangzan101.mika.core.device.access.AppAccessPolicy = com.wangzan101.mika.core.device.access.AppAccessPolicy.ALLOW,
@@ -112,6 +118,34 @@ class AndroidScreen(
 
     /** 最近一次 launch_app 成功打开的包,用于判断是否被切走。 */
     @Volatile internal var targetPackage: String? = null
+
+    /** 任务最近一次发出启动的包(启动前就登记,不等开出来):它冒出来时是任务开的,不是用户点开的。 */
+    @Volatile internal var openingPackage: String? = null
+
+    /** 发出启动之前调用:先登记要开的包,再交给任务服务(静音等)。 */
+    internal fun beforeOpen(packageName: String, user: Int?) {
+        openingPackage = packageName
+        onBeforeOpen(packageName, user)
+    }
+
+    /** 任务最近一次开始改动屏幕的动作的时刻(uptime 毫秒);用来分清屏上新冒出来的 App 是任务打开的还是用户点开的。 */
+    @Volatile var agentActAt = 0L
+
+    /**
+     * Mika 屏上最上面换成了 [t],是不是用户在主屏上点开的(点了通知、桌面图标):用户这一下点在任务上一个动作之后、就在刚才,
+     * 冒出来的又不是任务正在用的 App、不是从它那里挪回来的、也不是 Mika 自己。这种 App 该开在用户的主屏上(见 [sendToMain])。
+     */
+    fun openedByUser(t: TargetApp): Boolean {
+        val tap = ScreenAccessibility.lastMainTapAt
+        if (tap == 0L || tap < agentActAt || SystemClock.uptimeMillis() - tap > USER_OPEN_WINDOW_MS) return false
+        val target = _target.value
+        return t.packageName != a11y.packageName && t.packageName != targetPackage && t.packageName != openingPackage &&
+            t.packageName != target?.packageName &&
+            t.taskId != target?.taskId && t.taskId !in spill.adopted
+    }
+
+    /** 把用户点开、却落在 Mika 屏上的 App 挪回用户主屏;挪成了返回 true。 */
+    fun sendToMain(t: TargetApp): Boolean = t.taskId >= 0 && runCatching { shell.moveTask(t.taskId, Display.DEFAULT_DISPLAY) }.getOrDefault(false)
 
     /** 最近一次打开 App 时系统问「打开哪一个」的那个窗口所在的包:它在前台不算被切走。 */
     @Volatile internal var chooserPackage: String? = null
@@ -145,7 +179,6 @@ class AndroidScreen(
     // 读屏、截图、认字的耗时记进这一步的计时(见 StepTimer;等界面里的不另记)
     override suspend fun snapshot(): ScreenSnapshot = StepTimer.measure(StepTimer.Part.Read) { capture.snapshot() }
     override suspend fun peek(): ScreenSnapshot = StepTimer.measure(StepTimer.Part.Read) { capture.peek() }
-    internal suspend fun smsSnapshot(register: Boolean): ScreenSnapshot = capture.smsSnapshot(register)
     internal fun foregroundTaskPackage(): String? = capture.foregroundTaskPackage()
     fun foregroundApps(): Flow<TargetApp> = capture.foregroundApps()
     override suspend fun screenshotPng(): ByteArray? = StepTimer.measure(StepTimer.Part.Shot) { capture.screenshotPng() }
@@ -185,36 +218,56 @@ class AndroidScreen(
     override suspend fun tapXY(x: Int, y: Int): ActionResult = actions.tapXY(x, y)
     override suspend fun doubleTapRef(ref: String, snapshotId: String): ActionResult = actions.doubleTapRef(ref, snapshotId)
     override suspend fun doubleTapXY(x: Int, y: Int): ActionResult = actions.doubleTapXY(x, y)
+    override suspend fun longPressRef(ref: String, snapshotId: String, holdMs: Long): ActionResult = actions.longPressRef(ref, snapshotId, holdMs)
+    override suspend fun longPressXY(x: Int, y: Int, holdMs: Long): ActionResult = actions.longPressXY(x, y, holdMs)
     override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): ActionResult = actions.swipe(x1, y1, x2, y2, durationMs)
     override suspend fun gesture(paths: List<List<Pair<Int, Int>>>, durationMs: Long): ActionResult = actions.gesture(paths, durationMs)
     override suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean): ActionResult = actions.scroll(ref, snapshotId, down)
     override suspend fun idleScroll(fraction: Double): Boolean = actions.idleScroll(fraction)
-    override suspend fun back(): ActionResult = actions.back()
-    override suspend fun pressKey(keyCode: Int): ActionResult = actions.pressKey(keyCode)
+    override suspend fun back(): ActionResult = keyed { actions.back() }
+    override suspend fun pressKey(keyCode: Int): ActionResult = keyed { actions.pressKey(keyCode) }
 
 
     /** 打字 / 粘贴 / 清空,见 [TextInput]。 */
     internal val textInput = TextInput(this)
 
-    override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult = textInput.typeText(ref, snapshotId, text)
+    override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult = keyed { textInput.typeText(ref, snapshotId, text) }
 
-    override suspend fun clearText(ref: String?, snapshotId: String?): ActionResult = textInput.clearText(ref, snapshotId)
+    override suspend fun clearText(ref: String?, snapshotId: String?): ActionResult = keyed { textInput.clearText(ref, snapshotId) }
 
-    override suspend fun typeAt(x: Int, y: Int, text: String): ActionResult = textInput.typeAt(x, y, text)
+    override suspend fun typeAt(x: Int, y: Int, text: String): ActionResult = keyed { textInput.typeAt(x, y, text) }
 
-    override suspend fun clearAt(x: Int, y: Int): ActionResult = textInput.clearAt(x, y)
+    override suspend fun clearAt(x: Int, y: Int): ActionResult = keyed { textInput.clearAt(x, y) }
+
+    // ---------- 按键 ----------
+    // 按键都经内置助手注入(返回、删除、Ctrl+A/V、键盘打字)。有的系统关着开发者选项里的调试安全开关时,
+    // 助手没有注入权限,按键一律被系统拒绝(#1107)。下面几个入口在按键没投递时问助手原因,被拒就记下,
+    // 动作结束时由 [keyed] 把结果改写成说清原因和改法的那一种(见 [KeyInjectDenied])。
+
+    /** 这一个动作里有按键被系统以缺权限拒绝。 */
+    @Volatile internal var keyDenied = false
+
+    internal fun injectKey(keyCode: Int): Boolean =
+        runCatching { shell.injectKey(displayId, keyCode) }.getOrDefault(false).also { if (!it) noteKeyFailure() }
+
+    internal fun injectCtrlKey(keyCode: Int): Int =
+        runCatching { shell.injectCtrlKey(displayId, keyCode) }.getOrDefault(AsciiTextKeys.UNCONFIRMED)
+            .also { if (it != AsciiTextKeys.DISPATCHED) noteKeyFailure() }
+
+    /** 按键没投递成功时调:助手说是被系统以缺权限拒绝的,就记下。 */
+    internal fun noteKeyFailure() {
+        if (runCatching { shell.keyInjectState() }.getOrNull() == KeyInjection.DENIED) keyDenied = true
+    }
+
+    private suspend fun keyed(action: suspend () -> ActionResult): ActionResult {
+        keyDenied = false
+        val r = action()
+        return if (keyDenied) KeyInjectDenied.annotate(r, tr(ShellGrantHints.hintFor())) else r
+    }
 
     fun keyboardUp(): Boolean = textInput.keyboardUp()
 
 
-    /** 短信登录,见 [SmsLogin]。 */
-    internal val smsLogin = SmsLogin(this)
-
-    suspend fun prepareSmsLogin(p: com.wangzan101.mika.core.cap.phone.sms.SmsLoginProfile, authorize: (() -> Boolean) -> Boolean): Boolean = smsLogin.prepareSmsLogin(p, authorize)
-    suspend fun submitSmsLogin(p: com.wangzan101.mika.core.cap.phone.sms.SmsLoginProfile, code: CharArray, authorize: (() -> Boolean) -> Boolean): Boolean = smsLogin.submitSmsLogin(p, code, authorize)
-    suspend fun smsLoginOutcome(p: com.wangzan101.mika.core.cap.phone.sms.SmsLoginProfile, code: CharArray): com.wangzan101.mika.core.cap.phone.sms.SmsLoginOutcome = smsLogin.smsLoginOutcome(p, code)
-    suspend fun fillSmsLoginCode(p: com.wangzan101.mika.core.cap.phone.sms.SmsLoginProfile, code: CharArray, authorize: (() -> Boolean) -> Boolean): Boolean = smsLogin.fillSmsLoginCode(p, code, authorize)
-    suspend fun requestSmsLoginCode(p: com.wangzan101.mika.core.cap.phone.sms.SmsLoginProfile, authorize: (() -> Boolean) -> Boolean): Boolean = smsLogin.requestSmsLoginCode(p, authorize)
 
 
     /**
@@ -277,7 +330,7 @@ class AndroidScreen(
             drag = { points, slow -> drag(points, if (slow) WHEEL_DRAG_MS else WHEEL_SWIPE_MS, bow = false) },
             ocr = { readVisibleText() },
             imeShown = { textInput.imeBox() != null },
-            back = { runCatching { shell.injectKey(displayId, KeyEvent.KEYCODE_BACK) }.getOrDefault(false) },
+            back = { injectKey(KeyEvent.KEYCODE_BACK) },
         )
         driver.set(node, value)
     }
@@ -359,11 +412,14 @@ class AndroidScreen(
         relocatedTo: String? = null,
         fallback: (suspend (EventClock) -> Boolean)? = null,
         retryWhenUnchanged: Boolean = true,
+        /** 这一下落在屏幕上的位置(像素);给了就在粗格子判「没变」后再比一比它周围的一小块画面(见 [spotSettled])。 */
+        spot: Pair<Int, Int>? = null,
         action: suspend () -> Boolean,
     ): ActionResult {
         spill.lateSpill()?.let { return ActionResult.Failed("opened_elsewhere", spill.hintLateSpill(it.opened)) }
         val beforeTree = treeHash()
         val beforeFrame = frameSignature()
+        val beforeSpot = spot?.let { (x, y) -> spotSignature(x, y) }
         // 只有可能补点的动作才需要在动作前记住前台包名和输入法边界,其余动作不白读两次窗口
         val backup = fallback?.takeIf { retryWhenUnchanged }
         val beforePkg = backup?.let { ScreenReader.topPackage(windows()) }
@@ -386,10 +442,12 @@ class AndroidScreen(
                 null
             }
         } ?: return ActionResult.Failed("action_failed")
-        // 从挪回来的任务里又打开了一个的,一并算进来
+        // 粗格子看不出的小变化(勾上一个复选框):点的那一处周围变了、过一会儿还是这样,也算变了
+        val settled = if (!changed && spot != null && beforeSpot != null) spotSettled(beforeSpot, spot) else false
+        // 从挪回来的任务里又打开了一个的,一并算进去
         val profile = spill.adoptFromAdopted(w)
         val spilled = spill.takeSpill(w)
-        return ok(changed = changed || spilled?.opened?.pulledBack == true, relocatedTo = relocatedTo, spill = spilled, inProfile = profile)
+        return ok(changed = changed || settled || spilled?.opened?.pulledBack == true, relocatedTo = relocatedTo, spill = spilled, inProfile = profile)
     }
 
     // ---------- 开到用户主屏上的 ----------
@@ -548,6 +606,21 @@ class AndroidScreen(
         return runCatching { FrameMath.lumaGrid(bmp.width, bmp.height, bmp::getPixel) }.getOrNull()
     }
 
+    /** 屏幕上 (x, y) 周围那一小块画面(预览帧比屏幕小,位置按比例换算);没有画面时为 null。 */
+    private fun spotSignature(x: Int, y: Int): IntArray? {
+        val bmp = display.current?.frames?.value ?: return null
+        return runCatching { FrameMath.spot(bmp.width, bmp.height, bmp::getPixel, x * bmp.width / screenWidth, y * bmp.height / screenHeight) }.getOrNull()
+    }
+
+    /** 动作后隔 [SPOT_SETTLE_MS] 的两次取样都和动作前不同、两次之间又一样:变化留下来了,光标闪烁那种一闪一闪的不算。 */
+    private suspend fun spotSettled(before: IntArray, at: Pair<Int, Int>): Boolean {
+        val first = spotSignature(at.first, at.second) ?: return false
+        if (!FrameMath.spotDiffers(before, first)) return false
+        delay(SPOT_SETTLE_MS)
+        val second = spotSignature(at.first, at.second) ?: return false
+        return FrameMath.spotSettled(before, first, second)
+    }
+
     /** 画面是否全黑;安全窗口和虚拟屏合成失败都可能产生这种帧,不能单靠它判原因。 */
     internal fun frameBlack(): Boolean? {
         val bmp = display.current?.frames?.value ?: return null
@@ -594,6 +667,8 @@ class AndroidScreen(
         const val TAG = "MikaScreen"
         /** 动作开始后多久之内主屏冒出来的任务算这个动作开出来的。 */
         const val SPILL_WINDOW_MS = 6_000L
+        /** 用户在主屏上点了之后多久内 Mika 屏上冒出来的 App 算用户点开的。 */
+        const val USER_OPEN_WINDOW_MS = 3_000L
         /**
          * 窗口的宽、高都至少有主屏的这么多才算整屏的页面;比这小的是对话框、底部弹层一类。
          * 留得宽一些:状态栏、导航栏、挖孔会让整屏 App 的窗口也比屏小一截,横屏时导航栏还在侧边。
@@ -624,6 +699,9 @@ class AndroidScreen(
         val IN_USE_BY_OTHER = ActionResult.Failed(APP_IN_USE_BY_OTHER_TASK)
 
         const val QUIET_MS = 500L
+
+        /** 判点击处的小变化时两次取样隔这么久:光标闪烁的半周期约 500 毫秒,这样两次多半落在相反的相位上。 */
+        const val SPOT_SETTLE_MS = 450L
 
         /** 停留里轻轻滚的那块可滚动内容至少占屏幕这么大。 */
         const val IDLE_MIN_AREA = 0.5

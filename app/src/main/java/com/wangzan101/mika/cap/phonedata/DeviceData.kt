@@ -2,6 +2,7 @@ package com.wangzan101.mika.cap.phonedata
 
 import android.annotation.SuppressLint
 import android.app.NotificationManager
+import android.app.usage.StorageStatsManager
 import android.app.usage.UsageStatsManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -21,13 +22,17 @@ import android.nfc.NfcAdapter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
-import android.os.PowerManager
 import android.os.StatFs
+import android.os.UserHandle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.telephony.SubscriptionManager
 import com.wangzan101.mika.core.device.shell.PermissionCommands
+import com.wangzan101.mika.device.MainScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -41,7 +46,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.coroutines.resume
 
-/** 媒体与文件索引、设备状态、位置、使用时长、App、系统设置与开关、屏幕、剪贴板。 */
+/** 媒体与文件索引、设备状态、位置、使用时长、App 存储占用、系统设置与开关、屏幕、剪贴板。 */
 internal class DeviceData(private val context: Context, private val shell: ShellBroker) {
     private val resolver = context.contentResolver
     private val pm = context.packageManager
@@ -59,7 +64,7 @@ internal class DeviceData(private val context: Context, private val shell: Shell
         }
         args.s("query")?.let { sel += "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"; vals += "%$it%" }
         parseTime(args.s("from"))?.let { sel += "${MediaStore.MediaColumns.DATE_MODIFIED} >= ?"; vals += (it / 1000).toString() }
-        parseTime(args.s("to"))?.let { sel += "${MediaStore.MediaColumns.DATE_MODIFIED} <= ?"; vals += (it / 1000).toString() }
+        parseTimeEnd(args.s("to"))?.let { sel += "${MediaStore.MediaColumns.DATE_MODIFIED} <= ?"; vals += (it / 1000).toString() }
         val cols = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE,
             MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATA)
         val items = mutableListOf<JsonObject>()
@@ -74,6 +79,16 @@ internal class DeviceData(private val context: Context, private val shell: Shell
             }
         }
         return okResult { put("count", items.size); put("files", JsonArray(items)) }
+    }
+
+    /** copy_media_to_workspace:id(或 media 结果里的 content:// uri)对应的 uri 和显示名;找不到为 null。 */
+    fun mediaSource(id: String): Pair<android.net.Uri, String>? {
+        val uri = if (id.startsWith("content://")) android.net.Uri.parse(id)
+            else ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), id.toLongOrNull() ?: return null)
+        val name = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        } ?: return null
+        return uri to name
     }
 
     // ---- 设备状态 ----
@@ -107,7 +122,7 @@ internal class DeviceData(private val context: Context, private val shell: Shell
             put("ringer", when (audio.ringerMode) { AudioManager.RINGER_MODE_SILENT -> "silent"; AudioManager.RINGER_MODE_VIBRATE -> "vibrate"; else -> "normal" })
         })
         put("screen", buildJsonObject {
-            put("on", context.getSystemService(PowerManager::class.java).isInteractive)
+            put("on", MainScreen(context).on)
             put("brightness", Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, -1))
             put("auto_brightness", Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == 1)
         })
@@ -151,7 +166,7 @@ internal class DeviceData(private val context: Context, private val shell: Shell
 
     fun usage(args: JsonObject): JsonObject {
         val usm = context.getSystemService(UsageStatsManager::class.java)
-        val to = parseTime(args.s("to")) ?: System.currentTimeMillis()
+        val to = parseTimeEnd(args.s("to")) ?: System.currentTimeMillis()
         val from = parseTime(args.s("from")) ?: java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val stats = usm.queryAndAggregateUsageStats(from, to)
         if (stats.isEmpty()) throw SecurityException("Usage access is not granted to Mika.")
@@ -164,12 +179,28 @@ internal class DeviceData(private val context: Context, private val shell: Shell
         return okResult { put("from", iso(from)); put("to", iso(to)); put("apps", JsonArray(items)) }
     }
 
+    /** 按安装包和用户数据总量倒序列出应用;dataBytes 已包含 cacheBytes。 */
+    suspend fun storage(args: JsonObject): JsonObject {
+        val manager = context.getSystemService(StorageStatsManager::class.java)
+            ?: return failResult("storage_stats_unavailable", "Android StorageStatsManager is unavailable.")
+        val installed = installedApps()
+        return storageReport(installed, args.limit(), { it.packageName }) { info ->
+            val stats = manager.queryStatsForPackage(info.storageUuid, info.packageName, UserHandle.getUserHandleForUid(info.uid))
+            val appName = runCatching { pm.getApplicationLabel(info).toString() }.getOrNull()?.takeIf(String::isNotBlank) ?: info.packageName
+            StorageRow(info.packageName, appName, stats.appBytes, stats.dataBytes, stats.cacheBytes)
+        }
+    }
+
+    /** 已装应用;只看得到 Mika 自己时抛 SecurityException(见 [requireOtherApps])。 */
+    private fun installedApps(): List<ApplicationInfo> = requireOtherApps(pm.getInstalledApplications(0), context.packageName) { it.packageName }
+
     private fun label(pkg: String) = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
 
     fun apps(args: JsonObject): JsonObject {
         args.s("key")?.let { pkg ->
             val info = runCatching { pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS) }.getOrNull()
-                ?: return failResult("not_found", "No installed package $pkg.")
+                // 查不到可能是看不见别的应用,不是没装:看不见时抛 SecurityException 走补授权
+                ?: run { installedApps(); return failResult("not_found", "No installed package $pkg.") }
             val ai = info.applicationInfo
             return okResult {
                 put("package", pkg); put("app", label(pkg)); put("version", info.versionName)
@@ -182,7 +213,7 @@ internal class DeviceData(private val context: Context, private val shell: Shell
             }
         }
         val q = args.s("query")?.lowercase()
-        val all = pm.getInstalledApplications(0)
+        val all = installedApps()
         val items = all.asSequence().map { it to (pm.getApplicationLabel(it).toString()) }
             .filter { (ai, name) -> (q == null || name.lowercase().contains(q) || ai.packageName.contains(q)) && (args.s("type") == "all" || ai.flags and ApplicationInfo.FLAG_SYSTEM == 0 || pm.getLaunchIntentForPackage(ai.packageName) != null) }
             .sortedBy { it.second }.take(args.limit(200)).map { (ai, name) -> buildJsonObject {
@@ -315,13 +346,15 @@ internal class DeviceData(private val context: Context, private val shell: Shell
     // ---- 屏幕 ----
 
     suspend fun screen(args: JsonObject): JsonObject {
-        val power = context.getSystemService(PowerManager::class.java)
+        val mainScreen = MainScreen(context)
         return when (val op = args.s("op") ?: return failResult("missing_op", "op is on, off, lock or brightness.")) {
             "on", "off", "lock" -> {
-                val before = power.isInteractive
-                shell.run("input keyevent ${if (op == "on") "KEYCODE_WAKEUP" else "KEYCODE_SLEEP"}") ?: return failResult("shell_unavailable", "This needs the built-in helper.")
-                waitFor { power.isInteractive == (op == "on") }
-                readback(JsonPrimitive(before), JsonPrimitive(power.isInteractive), JsonPrimitive(op == "on")) { put("unit", "screen on") }
+                val before = mainScreen.on
+                // 亮屏先走助手的唤醒(按屏号只点亮主屏,见 DisplayWake),不行再发唤醒键
+                val woke = op == "on" && withContext(Dispatchers.IO) { runCatching { shell.helper()?.wakeDevice() == true }.getOrDefault(false) }
+                if (!woke) shell.run("input keyevent ${if (op == "on") "KEYCODE_WAKEUP" else "KEYCODE_SLEEP"}") ?: return failResult("shell_unavailable", "This needs the built-in helper.")
+                waitFor { mainScreen.on == (op == "on") }
+                readback(JsonPrimitive(before), JsonPrimitive(mainScreen.on), JsonPrimitive(op == "on")) { put("unit", "screen on") }
             }
             "brightness" -> {
                 val v = args.s("value")?.toIntOrNull()?.coerceIn(0, 255) ?: return failResult("missing_value", "value is 0-255.")
@@ -364,4 +397,64 @@ internal class DeviceData(private val context: Context, private val shell: Shell
         val TOGGLES = listOf("wifi", "bluetooth", "mobile_data", "airplane", "location", "nfc", "dnd", "auto_rotate")
         const val LOCATION_WAIT_MS = 15_000L
     }
+}
+
+/** 一个应用的存储占用;[dataBytes] 已包含 [cacheBytes]。 */
+internal data class StorageRow(val pkg: String, val app: String, val appBytes: Long, val dataBytes: Long, val cacheBytes: Long) {
+    val totalBytes get() = appBytes + dataBytes
+}
+
+/**
+ * 逐个查已安装应用的存储占用,按总量倒序取前 [limit] 项。
+ * 没有「使用情况访问」时查别的应用抛 [SecurityException](查 Mika 自己同 uid 不需要权限,会成功):遇到第一个就直接抛出,
+ * 交给 [AndroidPhoneData] 补授权再试,仍不行由工具报 permission_missing,不返回只有 Mika 一项的列表。
+ * 别的失败记下来照常往下;几百个包各一次系统调用,每个之前看一眼任务是否已取消。
+ */
+internal suspend fun <T> storageReport(installed: List<T>, limit: Int, name: (T) -> String, query: (T) -> StorageRow): JsonObject {
+    val rows = ArrayList<StorageRow>(installed.size)
+    val failures = mutableListOf<JsonObject>()
+    for (info in installed) {
+        currentCoroutineContext().ensureActive()
+        try {
+            rows += retryStorageQuery { query(info) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: Exception) {
+            failures += buildJsonObject {
+                put("package", name(info))
+                put("error", e.javaClass.simpleName)
+            }
+        }
+    }
+    val ranked = rows.sortedByDescending { it.totalBytes }.take(limit)
+    return okResult {
+        put("scanned_packages", installed.size)
+        put("readable_packages", rows.size)
+        put("failed_packages", failures.size)
+        put("returned", ranked.size)
+        put("apps", JsonArray(ranked.map { r ->
+            buildJsonObject {
+                put("package", r.pkg)
+                put("app", r.app)
+                put("app_bytes", r.appBytes)
+                put("data_bytes", r.dataBytes)
+                put("cache_bytes", r.cacheBytes)
+                put("total_bytes", r.totalBytes)
+            }
+        }))
+        if (failures.isNotEmpty()) put("failures", JsonArray(failures.take(3)))
+    }
+}
+
+/** 系统存储统计初始化期间,第一次查询包可能暂时失败,最多重试一次;没权限([SecurityException])重试也没用,直接抛出。 */
+internal fun <T> retryStorageQuery(query: () -> T): T = try {
+    query()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: SecurityException) {
+    throw e
+} catch (_: Exception) {
+    query()
 }

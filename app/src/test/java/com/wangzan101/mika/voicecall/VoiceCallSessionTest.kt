@@ -715,7 +715,28 @@ class VoiceCallSessionTest {
         h.rt.emit(requestCall("c3", "再叫个车"))
         runCurrent()
         assertEquals(2, requests.size)
+        assertTrue(h.rt.toolResults.isEmpty())
+        advanceTimeBy(VoiceCallSession.HELD_CALL_MS + 1)
+        assertEquals(2, requests.size)
         assertEquals("c3", h.rt.toolResults.single().first)
+    }
+
+    @Test fun `a call that beats the current transcript waits for it`() = runTest {
+        val requests = mutableListOf<Pair<String, String>>()
+        lateinit var h: Harness
+        h = harness(backgroundScope, clockNanos = { currentTime * 1_000_000L }, nowMillis = { currentTime }, connect = { h.rt }, onDeskCall = { id, _, args -> requests += id to args.words() })
+        runCurrent()
+        reachActive(h, this)
+        h.rt.emit(VolcRealtimeEvent.UserSpeaking)
+        h.rt.emit(requestCall("c1", "打开微信"))
+        h.rt.emit(VolcRealtimeEvent.PriorUserTranscriptionFailed)
+        runCurrent()
+        assertTrue(requests.isEmpty())
+        assertTrue(h.rt.toolResults.isEmpty())
+        h.rt.emit(VolcRealtimeEvent.UserTranscript("帮我打开微信", isFinal = true))
+        runCurrent()
+        assertEquals(listOf("c1" to "帮我打开微信"), requests)
+        assertTrue(h.rt.toolResults.isEmpty())
     }
 
     @Test fun `function call without a transcript is rejected with retry guidance`() = runTest {

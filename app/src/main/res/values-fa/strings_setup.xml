@@ -16,8 +16,8 @@
     <string name="hide">پنهان کردن</string>
     <string name="show">نمایش</string>
     <string name="model_setup_title">تنظیم مدل</string>
-    <string name="model_setup_lead">میکا با سرویس مدل شما فکر می‌کند. ابتدا یک ارائه‌دهنده متصل کنید، سپس برای هر نقش یک مدل انتخاب کنید.</string>
-    <string name="model_setup_onboarding_note">فقط مدل اصلی لازم است؛ دو مدل دیگر را می‌توانید بعداً تنظیم کنید.</string>
+    <string name="model_setup_lead">میکا با سرویس مدل شما فکر می‌کند. ابتدا یک ارائه‌دهنده متصل کنید؛ پس از اتصال، مدل اصلی خودکار انتخاب می‌شود.</string>
+    <string name="model_setup_onboarding_note">فقط مدل اصلی لازم است؛ مدل بینایی را می‌توانید بعداً تنظیم کنید.</string>
     <string name="model_kind">نوع API</string>
     <string name="model_base_url">نشانی پایه</string>
     <string name="model_provider_name">نام</string>
@@ -31,7 +31,6 @@
     <string name="model_key_website">دریافت کلید API</string>
     <string name="model_test_save">آزمون و ذخیره</string>
     <string name="model_testing">در حال آزمون…</string>
-    <string name="model_test_catalog_note">Mika فهرست مدل‌های ارائه‌دهنده را دریافت و ذخیره می‌کند. اگر هنوز مدل اصلی ندارید، از مدل پیشنهادی می‌خواهد یک بار یک ابزار آزمایشی را فراخوانی کند و فقط در صورت موفقیت آن را مدل اصلی می‌کند.</string>
     <string name="next">بعدی</string>
     <string name="model_failed">اتصال ناموفق بود: %1$s</string>
     <string name="model_list_fail_auth">کلید API نامعتبر است یا دسترسی ندارد</string>
@@ -55,7 +54,7 @@
     <string name="model_url_unencrypted">این نشانی رمزگذاری نشده است؛ دیگران در شبکه ممکن است کلید API و گفتگوهای شما را ببینند.</string>
     <string name="model_probe_failed">درخواست فراخوانی ابزار آزمایشی از %1$s ناموفق بود: %2$s</string>
     <string name="model_probe_timeout">%1$s ظرف %2$d ثانیه به فراخوانی ابزار آزمایشی پاسخ نداد</string>
-    <string name="model_self_hosted_note">نشانی 127.0.0.1 به همین گوشی اشاره دارد. اگر سرور روی رایانهٔ شما اجرا می‌شود، آن را با نشانی شبکهٔ محلی رایانه جایگزین کنید و سرور را طوری تنظیم کنید که اتصال‌های شبکه را نیز بپذیرد.</string>
+    <string name="model_self_hosted_note">اگر سرور روی رایانهٔ شماست، نشانی شبکهٔ محلی رایانه را بگذارید و بگذارید سرور اتصال‌های شبکه را بپذیرد.</string>
     <string name="preset_custom">سفارشی</string>
     <string name="model_manual_name">نام مدل</string>
     <string name="model_no_catalog_note">ارائه‌دهنده هیچ مدلی برنگرداند. شناسهٔ مدل را وارد کنید، «ذخیره بدون آزمون» را بزنید و نقش آن را در جزئیات ارائه‌دهنده مشخص کنید.</string>
@@ -64,7 +63,7 @@
     <string name="model_manual_catalog_note">شناسهٔ مدل را از مستندات ارائه‌دهنده وارد کنید. پس از ذخیره، نقش آن را در جزئیات ارائه‌دهنده مشخص کنید.</string>
     <string name="model_save_untested">ذخیره بدون آزمون</string>
     <string name="model_save_untested_title">بدون آزمون ذخیره شود؟</string>
-    <string name="model_save_untested_body">میکا این ارائه‌دهنده را با نشانی و کلید واردشده، بدون دریافت فهرست مدل‌ها یا اجرای درخواست آزمایشی ذخیره می‌کند. میکا به مدلی نیاز دارد که بتواند ابزارها را فراخوانی کند؛ مدل آزمایش‌نشده ممکن است متصل نشود یا ابزارها را فراخوانی نکند. می‌توانید بعداً آن را از صفحهٔ ارائه‌دهنده آزمایش کنید.</string>
+    <string name="model_save_untested_body">آزموده نشده: ممکن است این ارائه‌دهنده وصل نشود یا ابزار را صدا نزند. پس از ذخیره می‌توانید در صفحهٔ آن «آزمون دوباره» بزنید.</string>
     <string name="model_save_untested_confirm">با این حال ذخیره کن</string>
     <string name="model_saved_untested">%1$s بدون آزمون ذخیره شد. می‌توانید فهرست مدل‌ها را در صفحهٔ ارائه‌دهنده تازه‌سازی کنید.</string>
     <string name="cap_typed">دستی واردشده</string>
@@ -103,6 +102,8 @@
     <string name="model_key_required">الزامی</string>
     <string name="model_key_number">کلید %1$d</string>
     <string name="model_key_active">فعال</string>
+    <string name="model_key_rejected">رد شده</string>
+    <string name="model_key_reactivate">فعال‌سازی دوباره</string>
     <string name="model_key_add">افزودن کلید API</string>
     <string name="model_key_add_first_hint">کلید خود را جای‌گذاری کنید تا وصل شوید</string>
     <string name="model_key_add_another_hint">کلید دیگری به استخر تعویض اضافه کنید</string>

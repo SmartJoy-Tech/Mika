@@ -2,6 +2,7 @@ package com.wangzan101.mika.core.general
 
 import com.wangzan101.mika.core.agent.NoticeTurn
 import com.wangzan101.mika.core.agent.Turn
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.screen.observation.ObsKind
 import com.wangzan101.mika.core.screen.observation.Observation
 import com.wangzan101.mika.core.screen.observation.Trust
@@ -180,7 +181,7 @@ internal object HistoryRead : AgentTool {
 
     private fun time(ms: Long, zone: ZoneId) = TIME.format(Instant.ofEpochMilli(ms).atZone(zone))
 
-    private fun clip(s: String, max: Int) = if (s.length <= max) s else s.take(max - 1) + "…"
+    private fun clip(s: String, max: Int) = if (s.length <= max) s else s.takeWhole(max - 1) + "…"
 
     /**
      * 一轮的结果。通知提醒那一轮([NoticeTurn])列的是别的 App、别人写的字:套上不可信标记再给,并标上 [NOTICE]——

@@ -1,10 +1,13 @@
 package com.wangzan101.mika.core.learn.knowledge
 
+import com.wangzan101.mika.core.learn.skills.ImportedSkillNote
 import com.wangzan101.mika.core.learn.skills.PLUGIN_KIND
+import com.wangzan101.mika.core.learn.skills.SkillMeta
 import com.wangzan101.mika.core.learn.skills.PersonalSkills
 import com.wangzan101.mika.core.learn.skills.PluginSkills
 import com.wangzan101.mika.core.learn.skills.SkillStatus
 import com.wangzan101.mika.core.learn.teach.TeachSkill
+import com.wangzan101.mika.core.model.takeWhole
 
 /** 内置的 App 知识(kind `app`)、站点知识(`site`)、技能(`skill`),用户的个人技能(`personal`),或插件技能(`plugin`);[files] 是可读的文件(主文件在前,其余是附件)。 */
 data class GuideInfo(
@@ -18,6 +21,10 @@ data class GuideInfo(
     /** 关联的 App / 站点名。 */
     val apps: List<String> = emptyList(),
     val sites: List<String> = emptyList(),
+    /** 进不进开局索引:原文标了只能手动调用的导入技能不进(还能 skill_search 找到、点名读)。 */
+    val indexed: Boolean = true,
+    /** 从别处导入的(开局索引超预算时排在最后)。 */
+    val imported: Boolean = false,
 )
 
 /** 一份技能写明要用的 App(包名)和网站(域名);都空表示没写。 */
@@ -140,24 +147,38 @@ class GuideCatalog private constructor(
         }
         val main = info.files.first()
         val path = (file?.trim()?.takeIf { it.isNotEmpty() } ?: main).removePrefix("./")
-        if (info.kind == PERSONAL_KIND) return viewPersonal(info, path)
+        if (info.kind == PERSONAL_KIND) return viewPersonal(info, path, note)
         if (info.kind == PLUGIN_KIND) return viewPlugin(info, path, note)
         if (path !in info.files)
             return GuideView.Failed("file_not_found", "No file '$path' in ${info.kind}:${info.name}. Available: ${info.files.joinToString()}.")
         val text = (if (path == main) fullText(info) else read(info, path))
             ?: return GuideView.Failed("file_not_found", "File '$path' could not be read.")
         val cut = text.length > VIEW_LIMIT
-        return GuideView.Found(info, path, note + "\n" + (if (cut) text.take(VIEW_LIMIT) + "\n…(truncated; use file_path to view the other files)" else text), cut, text.length)
+        return GuideView.Found(info, path, note + "\n" + (if (cut) text.takeWhole(VIEW_LIMIT) + "\n…(truncated; use file_path to view the other files)" else text), cut, text.length)
     }
 
     // 坏掉的个人技能明确报错,不回退到同名内置技能
-    private fun viewPersonal(info: GuideInfo, path: String): GuideView {
-        if (path != SKILL_FILE) return GuideView.Failed("file_not_found", "Personal skill ${info.name} has only $SKILL_FILE.")
+    private fun viewPersonal(info: GuideInfo, path: String, note: String): GuideView {
+        if (path !in info.files) return GuideView.Failed("file_not_found",
+            if (info.files.size == 1) "Personal skill ${info.name} has only $SKILL_FILE." else "No file '$path' in personal:${info.name}. Available: ${info.files.joinToString()}.")
+        if (path != SKILL_FILE) {
+            val bytes = personal?.readFile(info.name, path) ?: return GuideView.Failed("file_not_found", "File '$path' could not be read.")
+            val text = bytes.takeIf { b -> b.none { it == 0.toByte() } }?.let { runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(it)).toString() }.getOrNull() }
+                ?: return GuideView.Found(info, path, "(Binary file, ${bytes.size} bytes, at ${ImportedSkillNote.sandboxDir(info.name)}/$path; open it with a script or run_command.)", false, 0)
+            val cut = text.length > VIEW_LIMIT
+            return GuideView.Found(info, path, if (cut) text.takeWhole(VIEW_LIMIT) + "\n…(truncated; read the rest with read_file at ${ImportedSkillNote.sandboxDir(info.name)}/$path)" else text, cut, text.length)
+        }
         val body = personalEntries().find { it.info.name == info.name }?.body
             ?: return GuideView.Failed("personal_skill_invalid",
-                "The user's personal skill '${info.name}' is damaged and cannot be read; do not rely on it. The user can fix or delete it in Memory & skills.")
-        val cut = body.length > VIEW_LIMIT
-        return GuideView.Found(info, SKILL_FILE, if (cut) body.take(VIEW_LIMIT) + "\n…(truncated)" else body, cut, body.length)
+                "The user's personal skill '${info.name}' is damaged and cannot be read; do not rely on it. The user can fix or delete it in Settings › Skills.")
+        val text = if (info.imported && personal?.get(info.name)?.standardImport == true) {
+            val s = personal.get(info.name)!!
+            val meta = SkillMeta.of(s.markdown)
+            ImportedSkillNote.note(info.name, meta, s.origin, sandbox = note == SANDBOX_TOOLS_NOTE) + "\n" +
+                ImportedSkillNote.resolvePaths(body, info.name, meta.name)
+        } else body
+        val cut = text.length > VIEW_LIMIT
+        return GuideView.Found(info, SKILL_FILE, if (cut) text.takeWhole(VIEW_LIMIT) + "\n…(truncated)" else text, cut, text.length)
     }
 
     // 插件技能是第三方内容:标明来源,正文按不可信内容对待
@@ -170,7 +191,7 @@ class GuideCatalog private constructor(
         val pluginId = info.name.substringBefore('/')
         val text = "(third-party plugin skill: $pluginId)\n$note\n$body"
         val cut = text.length > VIEW_LIMIT
-        return GuideView.Found(info, path, if (cut) text.take(VIEW_LIMIT) + "\n…(truncated)" else text, cut, text.length)
+        return GuideView.Found(info, path, if (cut) text.takeWhole(VIEW_LIMIT) + "\n…(truncated)" else text, cut, text.length)
     }
 
     /** 主文件(APP.md / SITE.md / SKILL.md)的正文,去掉头部。坏掉的个人技能为 null。 */
@@ -184,8 +205,11 @@ class GuideCatalog private constructor(
         resource("${KnowledgeIndex.dirOf(info.kind)}/${info.name}/$file")?.let { FrontMatter.parse(it.toString(Charsets.UTF_8)).second }
 
     /** 在沙箱里的目录(`/opt/mika/skills` 之下),也是 run_bundled_script 的 source 参数,如 `skills/documents`、`skills/research`。插件技能不走这个入口。 */
-    fun scriptSource(info: GuideInfo): String =
-        if (info.kind == PLUGIN_KIND) "" else "${KnowledgeIndex.dirOf(info.kind).substringAfterLast('/')}/${info.name}"
+    fun scriptSource(info: GuideInfo): String = when {
+        info.kind == PLUGIN_KIND -> ""
+        info.kind == PERSONAL_KIND -> if (info.imported && personal?.get(info.name)?.standardImport == true) ImportedSkillNote.scriptSource(info.name) else ""
+        else -> "${KnowledgeIndex.dirOf(info.kind).substringAfterLast('/')}/${info.name}"
+    }
 
     /**
      * 要同步进沙箱的脚本:每个带 `scripts/manifest.json` 的条目,清单本身加上清单里列出的文件。
@@ -278,22 +302,38 @@ class GuideCatalog private constructor(
 
     private fun personalEntries(): List<PersonalEntry> =
         personal?.list().orEmpty().filter { it.status == SkillStatus.active || it.status == SkillStatus.trial }.map { s ->
+            val trialNote = if (s.status == SkillStatus.trial) "[Unverified personal skill draft: use it only as a trial; the result must be checked.]\n" else ""
+            val trialTag = if (s.status == SkillStatus.trial) "[unverified: check the result when trying it] " else ""
+            if (s.standardImport) {
+                // 别家标准格式:原文不改,名字以存放的为准,缺的描述按同一套规则补(见 SkillMeta)
+                val meta = SkillMeta.of(s.markdown)
+                val text = rewrite(meta.body)
+                return@map PersonalEntry(
+                    GuideInfo(
+                        kind = PERSONAL_KIND, name = s.name,
+                        display = s.origin?.display ?: meta.display ?: meta.name?.takeIf { it != s.name } ?: s.name,
+                        description = trialTag + meta.summary, aliases = meta.aliases, terms = emptyList(),
+                        files = listOf(SKILL_FILE) + personal?.files(s.name).orEmpty(),
+                        indexed = s.origin?.manualOnly != true && !meta.manualOnly, imported = true,
+                    ),
+                    text.takeIf { it.isNotBlank() || meta.description.isNotBlank() }?.let { trialNote + it },
+                )
+            }
             // 改名前写下的工具名换成现在的,模型读到的都是能用的名字
             val (meta, body) = FrontMatter.parse(s.markdown).let { (m, b) -> m to rewrite(b) }
             fun one(k: String) = meta[k] as? String
             fun many(k: String) = (meta[k] as? List<*>)?.filterIsInstance<String>() ?: listOfNotNull(one(k)?.takeIf { it.isNotEmpty() })
             val valid = one("name") == s.name && body.isNotBlank()
             val demonstrated = TeachSkill.isDemonstrated(s)
-            val trialNote = if (s.status == SkillStatus.trial) "[Unverified personal skill draft: use it only as a trial; the result must be checked.]\n" else ""
             val demoNote = if (demonstrated) TeachSkill.USE_NOTE + "\n" else ""
             PersonalEntry(
                 GuideInfo(
                     kind = PERSONAL_KIND, name = s.name, display = one("display")?.takeIf { it.isNotEmpty() } ?: s.name,
-                    description = (if (s.status == SkillStatus.trial) "[unverified: check the result when trying it] " else "") +
-                        (if (demonstrated) TeachSkill.INDEX_NOTE else "") + (one("description") ?: ""),
+                    description = trialTag + (if (demonstrated) TeachSkill.INDEX_NOTE else "") + (one("description") ?: ""),
                     aliases = many("aliases"),
                     terms = many("apps") + many("domains"), files = listOf(SKILL_FILE),
                     apps = many("apps"), sites = many("sites") + many("domains"),
+                    imported = s.imported,
                 ),
                 body.takeIf { valid }?.let { demoNote + trialNote + it },
             )

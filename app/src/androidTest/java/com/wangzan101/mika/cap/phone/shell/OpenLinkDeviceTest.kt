@@ -48,7 +48,7 @@ class OpenLinkDeviceTest {
         assertEquals(ShellService.START_UNRESOLVED, shell.startView(id, null, "mika-no-such-scheme://page/1", null))
         assertEquals(ShellService.START_UNRESOLVED, shell.startView(id, null, "https://example.com/", "com.wangzan101.mika.no.such.app"))
         // 外壳侧再查一次:绕过分发器直接调也打不开
-        assertEquals(ShellService.START_INVALID_LINK, shell.startView(id, null, "tel:10086", null))
+        for (link in ShellProbe.REFUSED_LINKS) assertEquals(link, ShellService.START_INVALID_LINK, shell.startView(id, null, link, null))
         val r = runBlocking { agent.screen.openLink(null, "mika-no-such-scheme://page/1", null) }
         assertEquals(ActionResult.Failed("link_unresolved"), r)
     }

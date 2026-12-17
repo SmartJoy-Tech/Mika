@@ -397,6 +397,34 @@ class VoiceAdapterRegistryTest {
         }
     }
 
+    @Test fun `gemini TTS and STT on a voice-owned account do not double the version path of the binding endpoint`() = runBlocking {
+        val server = MockWebServer().apply { start() }
+        try {
+            val endpoint = server.url("/v1beta").toString()
+            val wav = ByteArray(44).also {
+                "RIFF".toByteArray().copyInto(it, 0)
+                "WAVE".toByteArray().copyInto(it, 8)
+            }
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+                """{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"${Base64.getEncoder().encodeToString(wav)}"}}]}}]}""",
+            ))
+            val speak = resolved(VoiceModel("s", "gemini-voice", "Gemini", tts = TtsBinding(TtsProtocol.GeminiTts, endpoint)), ownedAccount)
+            GeminiTtsAdapter(http = OkHttpClient()).create(context, speak, TtsCapabilities(formats = setOf("wav")))
+                .synthesize(TtsRequest("hello", voice = "Kore", format = "wav"))
+            val spoken = server.takeRequest()
+            assertEquals("/v1beta/models/gemini-voice:generateContent", spoken.path)
+            assertEquals("owned-key", spoken.getHeader("x-goog-api-key"))
+
+            server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"parts":[{"text":"hello"}]}}]}"""))
+            val listen = resolved(sttModel(SttProtocol.GeminiInline, SttBinding(SttProtocol.GeminiInline, endpoint = endpoint)), ownedAccount)
+            val spec = ProviderSttAdapter(SttProtocol.GeminiInline).spec(listen) as SpeechEngineSpec.Provider
+            Transcriber(OkHttpClient()).transcribe(spec.provider, "owned-key", spec.model, spec.method, wav, null)
+            assertEquals("/v1beta/models/stt-model:generateContent", server.takeRequest().path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     private fun geminiTtsRequestBody(binding: TtsBinding, voice: String?): String = runBlocking {
         val server = MockWebServer().apply { start() }
         try {

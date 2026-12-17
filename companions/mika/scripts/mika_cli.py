@@ -24,9 +24,10 @@ import urllib.parse
 import urllib.request
 import uuid
 
-VERSION = "0.1.0"
+VERSION = "0.1.0"  # pyproject.toml reads its version from here
 API = "/api/v1"
-# TinyFox customization: retain upstream's explicit --package override.
+API_VERSION = 1
+# TinyFox 定制：默认连接 TinyFox 包名，保留上游 --package 覆盖能力。
 DEFAULT_PACKAGE = "io.github.smartjoytech.tinyfox"
 # Stable entry point kept in the APK for the CLI; internal classes behind it may move.
 SCREEN_INSPECT = "com.wangzan101.mika.shell.ScreenInspectMain"
@@ -39,9 +40,13 @@ MAX_RESPONSE = 4 * 1024 * 1024
 FILE_CHUNK = 128 * 1024
 MAX_ATTACH_BYTES = 200 * 1024 * 1024
 MAX_ATTACH_FILES = 9
+# 下载单个结果文件时 CLI 自己的上限。手机能导出更大的文件(任务共享额度 500 MiB),
+# 所以超过这里不是手机给的尺寸不合法,是 CLI 不肯读——报错要说清是哪一边的上限。
+DOWNLOAD_LIMIT = 100 * 1024 * 1024
+# Only the statuses that end a task or need a person are known here; any other status,
+# including ones a newer phone adds, means the task is still in progress.
 HANDOFF = {"waiting_for_answer", "waiting_on_phone"}
 TERMINAL = {"done", "failed", "cancelled"}
-STATUSES = TERMINAL | HANDOFF | {"starting", "queued", "running", "paused"}
 RETRY_HINT = "Unlock the phone, open Mika once, then retry connect."
 
 
@@ -153,10 +158,14 @@ class Client:
                 raise CliError("incompatible_api", "This Mika APK does not provide task API v1. Install a build with CLI support; no MCP fallback is used.") from None
             raise
         capabilities = info.get("capabilities")
-        if (type(info.get("api_version")) is not int or info["api_version"] != 1
+        if (not speaks_api(info)
                 or not isinstance(capabilities, list) or "tasks" not in capabilities):
             raise CliError("incompatible_api", "The phone does not advertise a compatible Mika task API v1.")
         return info
+
+
+def speaks_api(info):
+    return type(info.get("api_version")) is int and info["api_version"] == API_VERSION
 
 
 def adb_unavailable():
@@ -324,7 +333,7 @@ def connection(args, secrets):
     boot = adb.run("shell", "settings", "get", "global", "boot_count")
     if not boot.isdigit() or info.get("boot") != boot:
         raise CliError("stale_connection", "The phone has rebooted; run mika connect to obtain current connection information.")
-    if type(info.get("api_version")) is not int or info["api_version"] != 1:
+    if not speaks_api(info):
         raise CliError("incompatible_api", "This Mika APK does not advertise task API v1; install a build with CLI support.")
     port = info.get("port")
     if type(port) is not int or not 1 <= port <= 65535:
@@ -355,7 +364,7 @@ def text_input(text, filename, label):
 
 def task_snapshot(result, client, *, mutation=False, task_id=None):
     if (not isinstance(result.get("task_id"), str) or not result["task_id"]
-            or not isinstance(result.get("status"), str) or result["status"] not in STATUSES):
+            or not isinstance(result.get("status"), str) or not result["status"]):
         if mutation:
             client.unknown(task_id)
         raise CliError("protocol", "Mika returned an invalid task snapshot.")
@@ -366,8 +375,11 @@ def task_snapshot(result, client, *, mutation=False, task_id=None):
     return result
 
 
-def recent_tasks(client, limit):
-    result = client.request("GET", "/tasks?limit=" + str(limit))
+def recent_tasks(client, limit, before=None):
+    query = {"limit": str(limit)}
+    if before is not None:
+        query["before"] = before
+    result = client.request("GET", "/tasks?" + urllib.parse.urlencode(query))
     if not isinstance(result.get("tasks"), list):
         raise CliError("protocol", "Mika returned an invalid task list.")
     for task in result["tasks"]:
@@ -427,8 +439,12 @@ def result_file(client, task_id, file_id):
     result = task_snapshot(client.request("GET", "/tasks/" + task_id), client, task_id=task_id)
     for item in result.get("files", []):
         if isinstance(item, dict) and item.get("id") == file_id:
-            if type(item.get("size")) is not int or not 0 <= item["size"] <= 100 * 1024 * 1024:
+            size = item.get("size")
+            if type(size) is not int or size < 0:
                 raise CliError("protocol", "Invalid result file size.")
+            if size > DOWNLOAD_LIMIT:
+                raise CliError("file_too_large", "The result file is %d MiB; the CLI downloads at most %d MiB."
+                               % (math.ceil(size / 1024 / 1024), DOWNLOAD_LIMIT >> 20))
             return item
     raise CliError("file_not_found", "This file is not available for the selected task.", 1, http_status=404)
 
@@ -597,6 +613,86 @@ def inspect_screen(args):
     return {**result, "device": adb.device, "package": package}
 
 
+# Phone tools beyond tasks: same phone-side handlers as the MCP tools named in the comments.
+PHONE_TOOLS = {
+    ("device", "state"): ("GET", "/device", "device_state", False),           # mika_device_state
+    ("device", "wake"): ("POST", "/device/wake", "device_control", True),     # mika_wake_device
+    ("device", "unlock"): ("POST", "/device/unlock", "device_control", True), # mika_unlock_device
+    ("call", "state"): ("GET", "/calls", "calls", False),                     # mika_call_state
+    ("call", "dial"): ("POST", "/calls/dial", "calls", True),                 # mika_call_dial
+    ("call", "answer"): ("POST", "/calls/answer", "calls", True),             # mika_call_answer
+    ("call", "hangup"): ("POST", "/calls/hangup", "calls", True),             # mika_call_hangup
+    ("call", "takeover"): ("POST", "/calls/takeover", "calls", True),         # mika_call_takeover
+    ("miniapp", "list"): ("GET", "/miniapps", "miniapps", False),             # mika_miniapp_list
+    ("miniapp", "authoring"): ("GET", "/miniapps/authoring", "miniapps", False),  # mika_miniapp_authoring
+    ("miniapp", "open"): ("POST", "/miniapps/open", "miniapps", False),       # mika_miniapp_open
+    ("miniapp", "query"): ("POST", "/miniapps/query", "miniapps", False),     # mika_miniapp_query
+    ("miniapp", "run"): ("POST", "/miniapps/run", "miniapps", True),          # mika_miniapp_run
+    ("miniapp", "save"): ("POST", "/miniapps/save", "miniapps", True),        # mika_miniapp_save
+    ("miniapp", "import"): ("POST", "/miniapps/import", "miniapp_import", True),  # mika_miniapp_import
+}
+
+
+def json_arg(text, filename, label):
+    """Parse a JSON object given inline or as a UTF-8 file (- for stdin)."""
+    if filename is not None:
+        text = text_input(None, filename, label)
+    if text is None:
+        return None
+    try:
+        value = json.loads(text)
+    except ValueError:
+        raise CliError("arguments", label + " must be valid JSON.") from None
+    if not isinstance(value, dict):
+        raise CliError("arguments", label + " must be a JSON object.")
+    return value
+
+
+def phone_tool_body(args):
+    """Arguments for a phone tool, named exactly as the MCP tool's arguments."""
+    command, action = args.command, args.action
+    if (command, action) == ("call", "dial"):
+        body = {"number": args.number}
+        if args.sim_id is not None:
+            body["sim_id"] = args.sim_id
+        task = json_arg(args.task, args.task_file, "task")
+        if task is not None:
+            body["task"] = task
+        return body
+    if command == "call" and action in {"answer", "hangup"}:
+        return {"call_id": args.call_id}
+    if (command, action) == ("miniapp", "open"):
+        return {"id": args.id, **({"file": args.file} if args.file is not None else {})}
+    if (command, action) in {("miniapp", "query"), ("miniapp", "run")}:
+        body = {"id": args.id}
+        if args.action_name is not None:
+            body["action"] = args.action_name
+        if getattr(args, "sql", None) is not None:
+            body["sql"] = args.sql
+        params = json_arg(args.params, None, "params")
+        if params is not None:
+            body["params"] = params
+        return body
+    if (command, action) == ("miniapp", "save"):
+        return json_arg(None, args.request_file, "save request")
+    if (command, action) == ("miniapp", "import"):
+        try:
+            data = Path(args.package).read_bytes()
+        except OSError:
+            raise CliError("input", "Could not read the .mikaapp package.") from None
+        return {"package": base64.b64encode(data).decode("ascii")}
+    return {}
+
+
+def phone_tool(client, info, args, body):
+    method, path, capability, mutation = PHONE_TOOLS[(args.command, args.action)]
+    if capability not in info.get("capabilities", []):
+        incompatible(info, capability, "Update Mika on the phone, or allow this in Connect a computer on the phone.")
+    if method == "GET":
+        return client.request("GET", path)
+    return client.request("POST", path, body, mutation=mutation)
+
+
 def execute(args, secrets):
     # Validate inputs before opening a connection or invoking the bootstrap script.
     if args.command == "notification-doctor":
@@ -632,6 +728,7 @@ def execute(args, secrets):
         if hasattr(args, "task_id") and not re.fullmatch(r"[A-Za-z0-9_-]+", args.task_id):
             name = "id" if args.action == "export" else "task_id"
             raise CliError("arguments", name + " must be an ID returned by Mika.")
+    tool_body = phone_tool_body(args) if (args.command, getattr(args, "action", None)) in PHONE_TOOLS else None
     if args.command == "screen":
         return inspect_screen(args)
     if args.command == "devices":
@@ -648,7 +745,9 @@ def execute(args, secrets):
             return {"connected": True, **transport, "api_version": info["api_version"], "server_version": info.get("server_version")}
         if args.command == "doctor":
             device = client.request("GET", "/device") if "device_state" in info.get("capabilities", []) else {"status": "unsupported"}
-            return {"connection": "ok", **transport, "api_version": 1, "device_state": device, "model_configuration": "unverified"}
+            return {"connection": "ok", **transport, "api_version": API_VERSION, "device_state": device, "model_configuration": "unverified"}
+        if tool_body is not None:
+            return phone_tool(client, info, args, tool_body)
         action = args.action
         if action == "steer" and "task_steer" not in info.get("capabilities", []):
             incompatible(info, "task_steer", "Update Mika on the phone to steer a running task.")
@@ -661,9 +760,10 @@ def execute(args, secrets):
         if action == "export":
             if "run_export" not in info.get("capabilities", []):
                 incompatible(info, "run_export", "Update Mika on the phone to export runs.")
-            return export_record(client, args.task_id, args.events)
+            return export_record(client, args.task_id, args.events,
+                                 chunked="run_export_chunks" in info.get("capabilities", []))
         if action == "list":
-            return recent_tasks(client, args.limit)
+            return recent_tasks(client, args.limit, args.before)
         if action in {"status", "wait"}:
             result = task_snapshot(client.request("GET", path), client, task_id=args.task_id)
             if action == "status":
@@ -682,12 +782,51 @@ def execute(args, secrets):
         return result
 
 
-def export_record(client, task_id, events):
+EXPORT_LIMIT = 32 * 1024 * 1024
+
+
+def export_chunks(client, task_id, events):
+    """Read the export in chunks so every connection (LAN, USB, relay) stays under its per-reply limit."""
+    suffix = "&events=jsonl" if events else ""
+    for _ in range(3):
+        parts, offset, digest = [], 0, None
+        while True:
+            chunk = client.request("GET", "/tasks/" + task_id + "/export?offset=" + str(offset) + suffix)
+            try:
+                data = base64.b64decode(chunk["data"], validate=True)
+                size, following, sha = chunk["size"], chunk["next_offset"], chunk["sha256"]
+            except (KeyError, TypeError, binascii.Error):
+                raise CliError("protocol", "Mika returned an invalid run export.") from None
+            if not isinstance(size, int) or size > EXPORT_LIMIT:
+                raise CliError("export_too_large", "The run record is larger than the CLI can read.")
+            if digest is None:
+                digest = sha
+            if sha != digest or chunk.get("offset") != offset:
+                break  # The run grew between chunks; read it again from the start.
+            parts.append(data)
+            if following is None:
+                raw = b"".join(parts)
+                if hashlib.sha256(raw).hexdigest() != digest:
+                    raise CliError("protocol", "Mika returned an invalid run export.")
+                try:
+                    return raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    raise CliError("protocol", "Mika returned an invalid run export.") from None
+            if not isinstance(following, int) or following != offset + len(data) or not data:
+                raise CliError("protocol", "Mika returned an invalid run export.")
+            offset = following
+    raise CliError("export_changed", "The run kept changing while it was exported. Wait for the task to finish and export again.")
+
+
+def export_record(client, task_id, events, chunked=False):
     # A run record can be much larger than a task snapshot. Still bounded so a stuck read cannot grow forever.
-    limit = 32 * 1024 * 1024
+    limit = EXPORT_LIMIT
     if events:
-        text = client.request("GET", "/tasks/" + task_id + "/export?events=jsonl",
-                              accept="application/x-ndjson, application/json", expect="application/x-ndjson", max_bytes=limit)
+        if chunked:
+            text = export_chunks(client, task_id, True)
+        else:
+            text = client.request("GET", "/tasks/" + task_id + "/export?events=jsonl",
+                                  accept="application/x-ndjson, application/json", expect="application/x-ndjson", max_bytes=limit)
         # Only LF separates records. Other line separators can occur inside JSON strings.
         lines = [line for line in text.split("\n") if line.strip(" \t\r")]
         if not lines:
@@ -701,7 +840,13 @@ def export_record(client, task_id, events):
         if "events" in header or any(not isinstance(event, dict) or not isinstance(event.get("type"), str) for event in parsed):
             raise CliError("protocol", "Mika returned an invalid run export.")
         return RawExport(text if text.endswith("\n") else text + "\n")
-    result = client.request("GET", "/tasks/" + task_id + "/export", max_bytes=limit)
+    if chunked:
+        try:
+            result = json.loads(export_chunks(client, task_id, False))
+        except ValueError:
+            raise CliError("protocol", "Mika returned an invalid run export.") from None
+    else:
+        result = client.request("GET", "/tasks/" + task_id + "/export", max_bytes=limit)
     check_export(result, events=True)
     return result
 
@@ -807,9 +952,57 @@ def parser():
             answer.add_argument("--text-file", help="UTF-8 file, or - for stdin")
     listing = actions.add_parser("list", parents=[connection_options])
     listing.add_argument("--limit", type=bounded_int(1, 50), default=10)
+    listing.add_argument("--before", help="The next_before value from the previous page, to list older tasks.")
     export = actions.add_parser("export", parents=[connection_options], help="Export a redacted run by task ID or run ID")
     export.add_argument("task_id", help="Task ID or run ID")
     export.add_argument("--events", action="store_true", help="Write the header followed by JSONL events")
+
+    device = sub.add_parser("device", help="Phone screen: state, wake, unlock (same as the MCP device tools)",
+                            parents=[connection_options])
+    device_actions = device.add_subparsers(dest="action", required=True)
+    device_actions.add_parser("state", parents=[connection_options], help="Screen/lock state and remote-unlock permission")
+    device_actions.add_parser("wake", parents=[connection_options], help="Wake the screen; does not unlock")
+    device_actions.add_parser("unlock", parents=[connection_options],
+                              help="Wake and unlock with the credential saved on the phone")
+
+    call = sub.add_parser("call", help="Cellular calls with the phone's AI calling (same as the MCP call tools)",
+                          parents=[connection_options])
+    call_actions = call.add_subparsers(dest="action", required=True)
+    call_actions.add_parser("state", parents=[connection_options], help="Call status, call_id, SIMs and AI readiness")
+    dial = call_actions.add_parser("dial", parents=[connection_options], help="Place one call the user asked for")
+    dial.add_argument("number")
+    dial.add_argument("--sim-id", help="SIM id from call state")
+    dial_task = dial.add_mutually_exclusive_group()
+    dial_task.add_argument("--task", help="Call objective as a JSON object")
+    dial_task.add_argument("--task-file", help="UTF-8 JSON file, or - for stdin")
+    for name, text in [("answer", "Answer the ringing call with the AI assistant"), ("hangup", "Hang up the call")]:
+        cmd = call_actions.add_parser(name, parents=[connection_options], help=text)
+        cmd.add_argument("call_id", help="call_id from call state")
+    call_actions.add_parser("takeover", parents=[connection_options], help="Stop AI audio; hand the call to the handset")
+
+    miniapp = sub.add_parser("miniapp", help="Mini apps on the phone (same as the MCP mini app tools)",
+                             parents=[connection_options])
+    miniapp_actions = miniapp.add_subparsers(dest="action", required=True)
+    miniapp_actions.add_parser("list", parents=[connection_options], help="Mini apps with their tables and use times")
+    miniapp_actions.add_parser("authoring", parents=[connection_options], help="How to write a mini app, with examples")
+    m_open = miniapp_actions.add_parser("open", parents=[connection_options], help="Card of a mini app, or one file in full")
+    m_open.add_argument("id")
+    m_open.add_argument("--file", help="Path of one file, e.g. ui/index.html")
+    query = miniapp_actions.add_parser("query", parents=[connection_options], help="Run a query action or one read-only SELECT")
+    query.add_argument("id")
+    query_kind = query.add_mutually_exclusive_group(required=True)
+    query_kind.add_argument("--action", dest="action_name", help="Declared query action")
+    query_kind.add_argument("--sql", help="One read-only SELECT")
+    query.add_argument("--params", help="JSON object of parameters")
+    m_run = miniapp_actions.add_parser("run", parents=[connection_options], help="Run one declared action")
+    m_run.add_argument("id")
+    m_run.add_argument("action_name", metavar="action")
+    m_run.add_argument("--params", help="JSON object of parameters")
+    save = miniapp_actions.add_parser("save", parents=[connection_options],
+                                      help="Create or change a mini app from a mika_miniapp_save request")
+    save.add_argument("request_file", help="UTF-8 JSON file with the save request, or - for stdin")
+    m_import = miniapp_actions.add_parser("import", parents=[connection_options], help="Install a .mikaapp package")
+    m_import.add_argument("package", help=".mikaapp file")
     return p
 
 
@@ -863,6 +1056,8 @@ def main(argv=None):
         result = execute(args, secrets)
         if not isinstance(result, RawExport) and isinstance(result.get("status"), str) and result["status"] in {"failed", "cancelled"}:
             code = 1
+        if not isinstance(result, RawExport) and result.get("ok") is False:
+            code = 1  # A phone tool refused or failed; the result says why.
     except CliError as exc:
         result = {"error": {"code": exc.code, "message": str(exc), **exc.details}}
         code = exc.exit_code

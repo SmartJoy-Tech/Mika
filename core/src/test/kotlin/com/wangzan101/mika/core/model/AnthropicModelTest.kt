@@ -49,7 +49,7 @@ class AnthropicModelTest {
         assertEquals("sk-ant", req.getHeader("x-api-key"))
         assertEquals("2023-06-01", req.getHeader("anthropic-version"))
         val j = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
-        assertEquals("4096", j.str("max_tokens"))
+        assertEquals("32000", j.str("max_tokens"))
         assertEquals("claude-x", j.str("model"))
     }
 
@@ -69,8 +69,6 @@ class AnthropicModelTest {
         assertEquals(listOf(Part.Thinking("", SignedThinking.redacted(endpoint, "xyz"))), model().complete("s", user, emptyList()).parts)
         server.enqueue(ok("""{"content":[{"type":"text","text":"x"}],"stop_reason":"max_tokens"}"""))
         assertEquals(StopReason.MaxTokens, model().complete("s", user, emptyList()).stopReason)
-        server.enqueue(ok("""{"content":[{"type":"text","text":"x"}],"stop_reason":"refusal"}"""))
-        assertEquals(StopReason.Other, model().complete("s", user, emptyList()).stopReason)
     }
 
     @Test fun sendsAdaptiveThinkingWithEffortOnlyWhenChosen() = runTest {
@@ -80,20 +78,32 @@ class AnthropicModelTest {
         assertEquals("adaptive", j["thinking"]!!.jsonObject.str("type"))
         assertEquals("summarized", j["thinking"]!!.jsonObject.str("display"))
         assertEquals("high", j["output_config"]!!.jsonObject.str("effort"))
-        // 开思考时思考也占输出上限,默认上限放大
-        assertEquals("16000", j.str("max_tokens"))
+        // 输出上限不分开不开思考,都是同一个默认值(足够容纳思考 + 长工具调用)
+        assertEquals("32000", j.str("max_tokens"))
 
         server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
         model().complete("s", user, emptyList())
         val plain = sentBody()
         assertFalse(plain.containsKey("thinking"))
-        assertEquals("4096", plain.str("max_tokens"))
+        assertEquals("32000", plain.str("max_tokens"))
 
         server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
         model(reasoningEffort = "none").complete("s", user, emptyList())
         val off = sentBody()
         assertEquals("disabled", off["thinking"]!!.jsonObject.str("type"))
         assertFalse(off.containsKey("output_config"))
+    }
+
+    /** 输出上限取目录给的值(按窗口收紧);流里坏帧标成流内错误,走重试/换模型。 */
+    @Test fun maxTokensFollowsCatalogAndBadStreamFrameIsStreamFault() = runTest {
+        server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
+        AnthropicModel(server.url("/").toString(), "k", "claude-x", Capabilities(true, false, 200000, false, maxOutputTokens = 8192), OkHttpClient())
+            .complete("s", user, emptyList())
+        assertEquals("8192", sentBody().str("max_tokens"))
+
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("event: message_start\ndata: {not json\n\n"))
+        val e = runCatching { model().completeStreaming("s", user, emptyList()) {} }.exceptionOrNull()
+        assertTrue("$e", e is ModelError.BadResponse && ModelErrors.streamFault(e))
     }
 
     // 列表写明了思考方式的:不接受自适应思考的模型不发档位,不接受关掉思考的不发 disabled(什么都不发,按服务端默认)
@@ -103,7 +113,7 @@ class AnthropicModelTest {
         val budgetOnly = sentBody()
         assertFalse(budgetOnly.containsKey("thinking"))
         assertFalse(budgetOnly.containsKey("output_config"))
-        assertEquals("4096", budgetOnly.str("max_tokens"))
+        assertEquals("32000", budgetOnly.str("max_tokens"))
 
         model(reasoningEffort = "none", thinkingTypes = listOf("adaptive")).complete("s", user, emptyList())
         assertFalse(sentBody().containsKey("thinking"))
@@ -267,6 +277,39 @@ class AnthropicModelTest {
         assertEquals(listOf(Part.Thinking("想", SignedThinking.signed(endpoint, "sig"))), r.parts)
     }
 
+    /** Gateways that keep the stream alive with empty `data:` lines must not break an Anthropic reply. */
+    @Test fun emptyDataEventsAreSkippedInStream() = runTest {
+        val sse = """
+            event: message_start
+            data: {"type":"message_start","message":{"usage":{"input_tokens":1}}}
+
+            data:
+
+            event: content_block_start
+            data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"好"}}
+
+            event: ping
+            data:
+
+            event: content_block_stop
+            data: {"type":"content_block_stop","index":0}
+
+            event: message_delta
+            data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}
+
+            event: message_stop
+            data: {"type":"message_stop"}
+
+        """.trimIndent() + "\n\n"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(sse))
+        val r = model().completeStreaming("s", user, emptyList()) {}
+        assertEquals(listOf(Part.Text("好")), r.parts)
+        assertEquals(StopReason.EndTurn, r.stopReason)
+    }
+
     @Test fun streamingRateLimitAndOverloadErrorsAreClassified() = runTest {
         suspend fun streamError(type: String): ModelError {
             server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
@@ -280,9 +323,16 @@ class AnthropicModelTest {
         }
 
         assertTrue(streamError("rate_limit_error") is ModelError.RateLimited)
+        assertTrue(streamError("rate_limit_exceeded") is ModelError.RateLimited)
         val overloaded = streamError("overloaded_error") as ModelError.Server
         assertEquals(529, overloaded.status)
         assertTrue(overloaded.message.orEmpty().contains("busy"))
+        // Anthropic 偶发的上游故障:按 5xx 走重试和备援,不算成回复读不懂。
+        val apiError = streamError("api_error") as ModelError.Server
+        assertEquals(500, apiError.status)
+        assertEquals("busy", apiError.detail)
+        assertTrue(apiError.message.orEmpty().contains("busy"))
+        assertTrue(ModelErrors.transient(apiError))
     }
 
     @Test fun marksCacheOnSystemAndTools() = runTest {
@@ -477,6 +527,6 @@ class AnthropicModelTest {
 
     private companion object {
         const val GOLDEN_ANTHROPIC =
-            """{"model":"claude-x","max_tokens":4096,"system":[{"type":"text","text":"SYS","cache_control":{"type":"ephemeral"}}],"tools":[{"name":"a","description":"d","input_schema":{"type":"object"}},{"name":"b","description":"d","input_schema":{"type":"object"},"cache_control":{"type":"ephemeral"}}],"messages":[{"role":"user","content":[{"type":"text","text":"goal"}]},{"role":"assistant","content":[{"type":"text","text":"ok"},{"type":"tool_use","id":"t1","name":"a","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"r1","is_error":false},{"type":"text","text":"state 1","cache_control":{"type":"ephemeral"}}]},{"role":"assistant","content":[{"type":"text","text":"done"}]}]}"""
+            """{"model":"claude-x","max_tokens":32000,"system":[{"type":"text","text":"SYS","cache_control":{"type":"ephemeral"}}],"tools":[{"name":"a","description":"d","input_schema":{"type":"object"}},{"name":"b","description":"d","input_schema":{"type":"object"},"cache_control":{"type":"ephemeral"}}],"messages":[{"role":"user","content":[{"type":"text","text":"goal"}]},{"role":"assistant","content":[{"type":"text","text":"ok"},{"type":"tool_use","id":"t1","name":"a","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"r1","is_error":false},{"type":"text","text":"state 1","cache_control":{"type":"ephemeral"}}]},{"role":"assistant","content":[{"type":"text","text":"done"}]}]}"""
     }
 }

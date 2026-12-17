@@ -175,6 +175,19 @@ class ConversationSearchTest {
         assertNull(hits(store, "牛奶").hits.single().snippet)
     }
 
+    /** 标题是起好的或改过的、和第一句话不同时,第一句话照样当片段显示。 */
+    @Test fun snippetShowsTheFirstMessageWhenTheTitleDiffersFromIt() {
+        val store = ConversationStore(tmp.newFolder())
+        store.append("a", Turn("帮我规划京都旅行路线", "好的", "succeeded"))
+        store.setTitle("a", "京都旅行")
+        assertEquals("帮我规划京都旅行路线", hits(store, "京都").hits.single().snippet)
+
+        // 没起标题时侧栏标题是第一句话的第一行,仍然不重复
+        store.append("b", Turn("买牛奶\n顺便买鸡蛋", "好的", "succeeded"))
+        val shown = store.list().map { it.copy(title = ChatCopy.plainTitle(it.title)) }
+        assertNull(hits(store, "牛奶", shown).hits.single().snippet)
+    }
+
     @Test fun snippetDoesNotSplitEmoji() {
         val store = ConversationStore(tmp.newFolder())
         store.append("a", Turn("问", "😀".repeat(60) + "目标词", "succeeded"))

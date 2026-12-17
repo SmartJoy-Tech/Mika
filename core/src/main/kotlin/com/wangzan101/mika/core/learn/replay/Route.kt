@@ -45,8 +45,13 @@ data class Route(
     val successes: Int = 0,
     val consecutiveMisses: Int = 0,
     val missStep: Int? = null,
+    /** 同一步连续因为环境原因没能执行或判断([ReplayOutcome.Diverged.blocked])的次数和那一步;太多也停用(长期卡住的路线不再每次白跑)。 */
+    val consecutiveBlocked: Int = 0,
+    val blockedStep: Int? = null,
     val disabled: Boolean = false,
     val lastUsedMs: Long,
+    /** 给人看的名字:导入时取分享里的标题(另存副本时带编号);自己学会的没有,界面显示模板原字。不进指纹。 */
+    val title: String? = null,
 )
 
 /** 路线的大小上限:步数和落盘字节数。 */

@@ -17,13 +17,12 @@
     <string name="chat_example_replace_action">Taslağı değiştir</string>
     <string name="recommendations_title">Kayıtlı görevler</string>
     <string name="recommendations_drag">Sıralamak için sürükleyin</string>
-    <string name="recommendations_drag_hint">Sırayı değiştirmek için tutamacı sürükleyin.</string>
+    <string name="recommendations_drag_hint">Sıralamak için sağdaki tutamacı sürükleyin; silmek için soldaki eksiye dokunun.</string>
     <string name="recommendations_move_up">Yukarı taşı</string>
     <string name="recommendations_move_down">Aşağı taşı</string>
     <string name="recommendations_add">Görev ekle</string>
     <string name="recommendations_edit">Görevi düzenle</string>
     <string name="recommendations_empty">Kayıtlı görev yok</string>
-    <string name="recommendations_empty_sub">Eklenen görevler yeni bir sohbette görünür</string>
     <string name="recommendations_title_label">Başlık</string>
     <string name="recommendations_prompt_label">İstem</string>
     <string name="recommendations_delete">Sil</string>
@@ -37,7 +36,7 @@
     <string name="recommendations_unreadable">Kayıtlı görevler okunamadı, bu yüzden henüz değiştirilemiyor.</string>
     <string name="recommendations_reset">Temizle ve baştan başla</string>
     <string name="recommendations_reset_body">Okunamayan dosya boş bir listeyle değiştirilecek.</string>
-    <string name="recommendations_footer">Yeni bir sohbette, istemini girişe koymak için bir göreve dokunun. Otomatik gönderilmez.</string>
+    <string name="recommendations_footer">Bir göreve dokunun; yeni bir sohbet açılır ve görev giriş alanına yazılır, hazır olunca gönderirsiniz. Değiştirmek, silmek veya sıralamak için Düzenle\'ye dokunun.</string>
     <string name="share_draft_replace_body">Bu paylaşılan içerik mevcut taslağınızın yerini alacak.</string>
     <string name="chat_working_on">%1$s içinde çalışıyor</string>
     <string name="chat_working">Çalışıyor</string>
@@ -46,11 +45,6 @@
     <string name="chat_waiting_for_you">Sizi bekliyor</string>
     <string name="chat_paused">Duraklatıldı</string>
     <string name="chat_queued">Sıraya alındı</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="one">%1$d önceki adım</item>
-        <item quantity="other">%1$d önceki adım</item>
-    </plurals>
-    <string name="chat_background_note">Arka planda çalışıyor — telefonunuzu kullanmaya devam edin. Büyütmek için küçük görünüme dokunun.</string>
     <string name="chat_placeholder_busy">Ayrıntı ekleyin veya değiştirin…</string>
     <string name="chat_placeholder_answer">Mika\'nın sorusunu yanıtlayın</string>
     <string name="chat_placeholder_more">Bir şey daha söyleyin…</string>
@@ -58,21 +52,13 @@
     <string name="chat_missing">Eksik: %1$s</string>
     <string name="chat_go_settings">Ayarları aç</string>
     <string name="chat_menu">Menü</string>
-    <string name="drawer_personal">Kişisel Asistan</string>
+    <string name="personal_history_title">Kişisel Asistan</string>
     <string name="chat_new">Yeni sohbet</string>
-    <string name="chat_expand_steps">Adımları göster</string>
     <string name="chat_view_process">Nasıl gittiğini gör</string>
     <string name="chat_unlock_body">Telefonunuz kilitli. Kilidi açtığınızda Mika devam eder.</string>
-    <string name="chat_input_body">%1$s\nBir seçeneğe dokunun veya aşağıya yazın. %2$s</string>
     <string name="chat_refuse">Reddet</string>
     <string name="chat_allow_once">Bu kez izin ver</string>
     <string name="chat_continue">Devam et</string>
-    <string name="chat_not_done">Bitmedi</string>
-    <string name="chat_stopped">Durduruldu.</string>
-    <string name="chat_resume_checkpoint">Kontrol noktasından devam et</string>
-    <string name="chat_restart_task">Baştan başla</string>
-    <string name="chat_resume_request">Kontrol noktasından devam et: %1$s</string>
-    <string name="chat_restart_request">Baştan yeniden başla: %1$s</string>
     <string name="chat_open">Aç</string>
     <string name="chat_stop">Durdur</string>
     <string name="chat_send">Gönder</string>
@@ -83,8 +69,14 @@
     <string name="drawer_phone_not_ready">Telefon kontrolü hazır değil</string>
     <string name="all_ready">Her şey hazır</string>
     <string name="drawer_plans">Zamanlanmış görevler</string>
-    <string name="memory_and_skills">Bellek ve beceriler</string>
     <string name="drawer_browser">Tarayıcı</string>
+    <string name="drawer_all_features">Daha fazla</string>
+    <string name="drawer_nav_pinned_hint">Kenar çubuğunda göster</string>
+    <string name="drawer_nav_more_hint">Daha fazla içinde</string>
+    <string name="drawer_nav_move_up">Yukarı taşı</string>
+    <string name="drawer_nav_move_down">Aşağı taşı</string>
+    <string name="drawer_nav_pin">Kenar çubuğunda göster</string>
+    <string name="drawer_nav_unpin">Kenar çubuğundan kaldır</string>
     <string name="drawer_recent">Son</string>
     <string name="drawer_delete_title">Bu sohbet silinsin mi?</string>
     <string name="drawer_delete_body">\“%1$s\” ve içindeki dosyalar silinecek.</string>
@@ -92,6 +84,10 @@
     <plurals name="drawer_delete_schedules">
         <item quantity="one">Bu sohbetteki %1$d zamanlanmış görev korunacak.</item>
         <item quantity="other">Bu sohbetteki %1$d zamanlanmış görev korunacak.</item>
+    </plurals>
+    <plurals name="drawer_delete_children">
+        <item quantity="one">Bu sohbetin görevler için açtığı %1$d sohbet silinmez ve kenar çubuğunda görünür.</item>
+        <item quantity="other">Bu sohbetin görevler için açtığı %1$d sohbet silinmez ve kenar çubuğunda görünür.</item>
     </plurals>
     <string name="drawer_select">Seç</string>
     <string name="drawer_selected_count">%1$d seçildi</string>
@@ -109,6 +105,10 @@
     <plurals name="drawer_delete_many_schedules">
         <item quantity="one">İçlerindeki %1$d zamanlanmış görev korunacak.</item>
         <item quantity="other">İçlerindeki %1$d zamanlanmış görev korunacak.</item>
+    </plurals>
+    <plurals name="drawer_delete_many_children">
+        <item quantity="one">Bu sohbetlerin görevler için açtığı %1$d sohbet silinmez ve kenar çubuğunda görünür.</item>
+        <item quantity="other">Bu sohbetlerin görevler için açtığı %1$d sohbet silinmez ve kenar çubuğunda görünür.</item>
     </plurals>
     <plurals name="drawer_delete_progress">
         <item quantity="one">%1$d sohbet siliniyor…</item>
@@ -171,10 +171,6 @@
     <string name="step_declined_not_requested">Yazılmadı: bu mesaj Mika\'dan hatırlamasını istemedi</string>
     <string name="step_number">Adım %1$d</string>
     <string name="source_label">Kaynak</string>
-    <plurals name="screenshots">
-        <item quantity="one">%1$d ekran görüntüsü</item>
-        <item quantity="other">%1$d ekran görüntüsü</item>
-    </plurals>
     <string name="attach_add">Ek ekle</string>
     <string name="attach_blocked_running">Bir görev çalışırken ek eklenemez — önce eklemek için sıra moduna geçin</string>
     <string name="attach_camera">Kamera</string>
@@ -191,6 +187,7 @@
     <string name="attach_grant_hint">Sistem fotoğraf seçiciyi kullanmak için yukarıdaki \“Fotoğraflar\”a da dokunabilirsiniz</string>
     <string name="attach_full">Bir seferde en fazla %1$d ek</string>
     <string name="attach_no_camera">Kullanılabilir kamera uygulaması yok</string>
+    <string name="attach_camera_denied">Kamera erişimi reddedildi, bu yüzden fotoğraf çekilemedi</string>
     <string name="attach_gone">Bu ek artık yok</string>
     <string name="attach_importing">Ekler ekleniyor…</string>
     <string name="attach_remove">%1$s kaldır</string>
@@ -255,7 +252,6 @@
     <string name="chat_usage_view_details">Token kullanımını görüntüle</string>
     <string name="chat_task_cost_estimate">Tahmini %1$s</string>
     <string name="chat_task_cost_partial">%1$s (kısmi)</string>
-    <string name="chat_task_cost_unavailable">Maliyet kullanılamıyor</string>
     <string name="follow_up_steer">Yönlendir</string>
     <string name="follow_up_queue">Sıraya al</string>
     <string name="follow_up_queue_hint">Mevcut görev bittikten sonra başlar</string>
@@ -283,9 +279,9 @@
     <string name="chat_example_schedule_title">Günlük bir hatırlatıcı kur</string>
     <string name="chat_example_pdf">Gönderdiğiniz PDF\'i kısa bir özete dönüştürün.</string>
     <string name="chat_example_schedule">Her sabah 8\'de hava durumunu kontrol etmemi hatırlat.</string>
-    <string name="chat_empty_value">Bir cümle söyle, telefonda gerisini ben hallederim</string>
     <string name="saved_task_save">Görev olarak kaydet</string>
-    <string name="task_field_add">Doldurulacak alan ekle</string>
+    <string name="task_field_add">Her seferinde doldurulacak boşluk</string>
+    <string name="task_field_hint">Örneğin "şehir": bu görevi her kullandığınızda önce ne yazılacağı sorulur.</string>
     <string name="task_field_name">Alan adı</string>
     <string name="task_field_name_invalid">Süslü parantez veya satır sonu olmadan 1–40 karakter kullanın.</string>
     <string name="task_field_insert">Ekle</string>
@@ -299,9 +295,6 @@
     <string name="plus_skills_empty">Henüz kişisel beceri yok. Mika\'nın tamamlanan görevlerden öğrendiği beceriler burada görünür.</string>
     <string name="plus_clipboard_empty">Panodan yapıştırılacak metin yok</string>
     <string name="plus_skill_directive">“%1$s” becerisini kullan: </string>
-    <string name="plus_reuse">Kayıtlılar</string>
-    <string name="plus_reuse_hint">İfadeler · listeler · akışlar</string>
-    <string name="plus_reuse_phrases">Kayıtlı ifadeler</string>
     <string name="drawer_calls">AI aramaları</string>
     <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
     <string name="chat_idea_maps">En yakın kafeye yol tarifi ver</string>
@@ -314,12 +307,27 @@
     <string name="chat_idea_screenshot">En son ekran görüntümü bul</string>
     <string name="chat_idea_meeting">Yarın saat 15.00\'e bir toplantı ekle</string>
     <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">Açık kaynak Mika projesini destekle</string>
-    <string name="chat_example_follow_blurb">Geliştiriciyi takip et, sohbete katıl</string>
-    <string name="chat_example_group_summary_blurb">Bugünün okunmamışlarını tek satırda özetle</string>
     <string name="chat_example_share_title">Mika\'yı bir arkadaşınla paylaş</string>
-    <string name="chat_example_share_blurb">İşine yarayacak birine öner</string>
     <string name="chat_example_share">Mika proje bağlantısını https://github.com/wangzan101/mika bir arkadaşınla paylaş ve telefonu onun yerine kullanabildiğini söyle.</string>
     <string name="chat_video">Video</string>
     <string name="chat_video_play">Oynat</string>
+    <string name="chat_editing_message">Mesaj düzenleniyor</string>
+    <string name="chat_edit_cancel">Düzenlemeyi iptal et</string>
+    <string name="chat_edit_save_title">Düzenlenen mesajı kaydet</string>
+    <string name="chat_edit_resend_warning_later">Yeniden göndermek bu yanıtı ve sonraki tüm mesajları konuşmadan kaldırır.</string>
+    <string name="chat_edit_resend_warning_reply">Yeniden göndermek mevcut yanıtı değiştirir.</string>
+    <string name="chat_edit_save_and_resend">Kaydet ve yeniden gönder</string>
+    <string name="chat_edit_save_only">Yalnızca kaydet</string>
+    <string name="chat_edited_badge">Düzenlendi</string>
+    <string name="chat_edited_resend">Yeniden gönder</string>
+    <string name="chat_resend_edited_title">Düzenlenen mesajı yeniden gönder</string>
+    <string name="chat_hide_edits">Düzenlemeleri gizle</string>
+    <string name="recommendations_edit_list">Düzenle</string>
+    <string name="drawer_nav_drag_hint">Sıralamak için basılı tut</string>
+    <string name="drawer_update">Güncelle</string>
+    <string name="plus_no_attach">Bu telefon fotoğraf ve dosya gönderemez: Mika\'nın dosyalar için kullandığı çalışma zamanı yalnızca 64 bit ARM telefonları destekler.</string>
+    <string name="chat_source_mcp">Bilgisayardan</string>
+    <string name="chat_source_via">%1$s üzerinden</string>
+    <string name="chat_source_channel">Kanaldan</string>
+    <string name="chat_source_trigger">Zamanlanmış görev</string>
 </resources>

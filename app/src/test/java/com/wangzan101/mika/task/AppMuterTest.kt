@@ -26,21 +26,28 @@ class AppMuterTest {
             modes[packageName] = mode
             return true
         }
+        val silenced = mutableListOf<String>()
+        var canSilence = true
+        override fun silence(packageName: String): Boolean {
+            silenced += packageName
+            return canSilence
+        }
     }
 
     private val audio = FakeAudio()
     private val store = MemoryMarker()
     private val record = AudioMute(audio, store)
-    private var enabled = true
     private val onMain = mutableSetOf<String>()
     private val failed = mutableListOf<String>()
     private val muter = AppMuter(
         record,
-        enabled = { enabled },
         mutable = { it != "mika.self" && it != "system.ui" },
         onMainScreen = { pkg, user -> AppAudioKey.of(pkg, user) in onMain },
         failed = { failed += it },
+        audible = { _, _ -> heard },
     )
+    /** 系统此刻报告在出声的键;null 为分不清。 */
+    private var heard: Set<String>? = emptySet()
 
     @Test fun mutesBeforeLaunchAndDoesNotMuteAgainOnceOpened() {
         muter.beforeOpen("video.app", null)
@@ -116,14 +123,6 @@ class AppMuterTest {
         muter.opened("maps.app", null)
         assertTrue(audio.mutes.isEmpty())
         assertEquals(listOf("maps.app"), failed)
-    }
-
-    @Test fun switchedOffMeansNothingIsMuted() {
-        enabled = false
-        muter.beforeOpen("video.app", null)
-        muter.opened("video.app", null)
-        assertTrue(audio.mutes.isEmpty())
-        assertTrue(failed.isEmpty())
     }
 
     @Test fun midTaskFailureIsNoted() {
@@ -252,11 +251,123 @@ class AppMuterTest {
         assertNull(store.saved)
     }
 
+    // #1049:已静的 App 不论怎么到了用户主屏上(自己打开、挪过去、任务暂停中),都还它声音;回到 Mika 屏上再静
+    @Test fun mutedAppsShownOnMainGetSoundBackAndAreMutedAgainWhenBack() {
+        audio.modes["qq.app"] = "allow"
+        audio.modes["video.app@10"] = "allow"
+        muter.opened("qq.app", null)
+        muter.opened("video.app", 10)
+        onMain += "qq.app"
+        onMain += "video.app@10"
+        muter.releaseShownOnMain()
+        assertEquals("allow", audio.modes["qq.app"])
+        assertEquals("allow", audio.modes["video.app@10"])
+        assertNull(store.saved)
+        onMain.clear()
+        muter.opened("qq.app", null)
+        assertEquals("ignore", audio.modes["qq.app"])
+    }
+
+    // 用户在小窗明确再静上的,主屏上看得见也不还原
+    @Test fun explicitMuteAgainStaysMutedOnMain() {
+        audio.modes["qq.app"] = "allow"
+        muter.opened("qq.app", null)
+        assertTrue(muter.unmute("qq.app", null))
+        assertTrue(muter.muteAgain("qq.app", null))
+        onMain += "qq.app"
+        muter.releaseShownOnMain()
+        assertEquals("ignore", audio.modes["qq.app"])
+    }
+
     @Test fun audioKeyRoundTrips() {
         assertEquals("a.app", AppAudioKey.of("a.app", null))
         assertEquals("a.app@999", AppAudioKey.of("a.app", 999))
         assertEquals("a.app" to null, AppAudioKey.parse("a.app"))
         assertEquals("a.app" to 999, AppAudioKey.parse("a.app@999"))
         assertNull(AppAudioKey.parse("a app; rm"))
+    }
+
+    // #1211:静音命令成功不等于没声。静上了却连着两次核对都在出声:先走第二条路,还在出声才提示,小窗按真实情况显示
+    @Test fun mutedButStillAudibleTriesSecondPathThenWarns() {
+        muter.opened("shop.app", null)
+        assertEquals(setOf("shop.app"), muter.silenced.value)
+        heard = setOf("shop.app")
+        // 第一次听到不算数(系统可能还没记上静音原因)
+        muter.check(1)
+        assertEquals(setOf("shop.app"), muter.silenced.value)
+        assertTrue(audio.silenced.isEmpty())
+        // 连着第二次:PLAY_AUDIO 没拦住,套静音曲线,小窗改成有声,先不提示
+        muter.check(1)
+        assertEquals(listOf("shop.app"), audio.silenced)
+        assertTrue(muter.silenced.value.isEmpty())
+        assertTrue(failed.isEmpty())
+        // 套上后还在出声:照实提示一次
+        muter.check(1)
+        muter.check(1)
+        assertEquals(listOf("shop.app"), failed)
+        assertTrue(muter.silenced.value.isEmpty())
+        // 不出声了:回到静着
+        heard = emptySet()
+        muter.check(1)
+        assertEquals(setOf("shop.app"), muter.silenced.value)
+    }
+
+    @Test fun secondPathThatWorksIsNotReported() {
+        muter.opened("shop.app", null)
+        heard = setOf("shop.app")
+        muter.check(1)
+        muter.check(1)
+        heard = emptySet()
+        muter.check(1)
+        assertTrue(failed.isEmpty())
+        assertEquals(setOf("shop.app"), muter.silenced.value)
+        // 之后新开的播放器出声:马上也套上,一次听到不提示
+        heard = setOf("shop.app")
+        muter.check(1)
+        assertEquals(listOf("shop.app", "shop.app"), audio.silenced)
+        assertTrue(failed.isEmpty())
+    }
+
+    @Test fun secondPathUnavailableWarnsRightAway() {
+        audio.canSilence = false
+        muter.opened("shop.app", 10)
+        heard = setOf("shop.app@10")
+        muter.check(1)
+        muter.check(1)
+        assertEquals(listOf("shop.app"), failed)
+        assertFalse("shop.app@10" in muter.silenced.value)
+    }
+
+    @Test fun unknownPlaybackChangesNothing() {
+        muter.opened("shop.app", null)
+        heard = null
+        repeat(3) { muter.check(1) }
+        assertEquals(setOf("shop.app"), muter.silenced.value)
+        assertTrue(audio.silenced.isEmpty())
+        assertTrue(failed.isEmpty())
+    }
+
+    @Test fun audibleAppOnScreenThatWasNeverMutedGetsMuted() {
+        heard = setOf("player.app")
+        muter.check(1)
+        assertEquals(listOf("player.app"), audio.mutes)
+        // 系统界面一类不碰
+        heard = setOf("system.ui")
+        muter.check(1)
+        assertEquals(listOf("player.app"), audio.mutes)
+    }
+
+    @Test fun pipShowsSoundUnlessReallyMuted() {
+        // 没静成、用户恢复过、交给用户的都不算静着
+        audio.failing += "a.app"
+        muter.opened("a.app", null)
+        muter.opened("b.app", null)
+        muter.opened("c.app", null)
+        assertTrue(muter.unmute("b.app", null))
+        assertEquals(setOf("c.app"), muter.silenced.value)
+        assertTrue(muter.release("c.app", null))
+        assertTrue(muter.silenced.value.isEmpty())
+        assertTrue(muter.muteAgain("c.app", null))
+        assertEquals(setOf("c.app"), muter.silenced.value)
     }
 }

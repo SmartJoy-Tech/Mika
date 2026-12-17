@@ -62,11 +62,11 @@
     <string name="voicecall_log_end_idle">Arama bitti · %1$s · uzun süre sessiz</string>
     <string name="voicecall_log_silent">Sesli arama · %1$s · konuşulmadı</string>
     <string name="voicecall_log_live">Görüşmede</string>
-    <string name="voicecall_records">Arama geçmişi</string>
+    <string name="voicecall_records">Sesli sohbet geçmişi</string>
     <string name="voicecall_records_hint">Sohbette görmek için birine dokunun</string>
-    <string name="voicecall_records_empty">Bu sohbette henüz arama yok</string>
+    <string name="voicecall_records_empty">Bu sohbette henüz sesli sohbet yok</string>
     <string name="voicecall_records_silent">Konuşulmadı</string>
-    <string name="voicecall_settings">Arama ayarları</string>
+    <string name="voicecall_settings">Sesli sohbet ayarları</string>
     <string name="voicecall_bar">Görüşmede · aramaya dön</string>
     <string name="voicecall_last_call">Son arama · %1$s</string>
 </resources>

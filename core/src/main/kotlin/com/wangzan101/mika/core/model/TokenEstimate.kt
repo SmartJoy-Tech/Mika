@@ -46,6 +46,12 @@ object TokenEstimate {
     /** 同一口径估算一段文字,用于不在消息里的固定开销(基础提示词、工具定义)。 */
     fun of(text: String): Int = ceil(chars(text)).toInt()
 
+    /**
+     * 与 [of] 同一口径、但未取整的成本:按行累加后再 [ceil],和整段 [of] 的结果一致。
+     * 用于一段文字常常只变一行时(例如历史开头截掉后折成的摘要),不必每次把整段重新估一遍。
+     */
+    internal fun cost(text: String): Double = chars(text)
+
     /** 截到不超过 [maxTokens] 个 token 的最长前缀,末尾接 [hint];只在上下文预算处用。 */
     fun clip(text: String, maxTokens: Int, hint: String = "…"): String {
         if (maxTokens <= 0 || text.isEmpty()) return ""

@@ -14,7 +14,6 @@ import com.wangzan101.mika.core.cap.sandbox.SANDBOX
 import com.wangzan101.mika.core.cap.sandbox.SANDBOX_BUDGET_MS
 import com.wangzan101.mika.core.cap.sandbox.SandboxGroup
 import com.wangzan101.mika.core.cap.sandbox.SandboxPort
-import com.wangzan101.mika.core.cap.sandbox.FolderFileImporter
 import com.wangzan101.mika.core.cap.devicefiles.DEVICE_FILES
 import com.wangzan101.mika.core.cap.devicefiles.DeviceFilesCapability
 import com.wangzan101.mika.core.cap.devicefiles.DeviceFilesGroup
@@ -48,7 +47,6 @@ import com.wangzan101.mika.core.screen.vision.VisionService
 import com.wangzan101.mika.core.workspace.WorkspacePathCheck
 import com.wangzan101.mika.core.run.RunId
 import com.wangzan101.mika.core.run.RunSpec
-import com.wangzan101.mika.core.run.Attendance
 import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.trigger.Scheduled
 import com.wangzan101.mika.core.trigger.TriggerDefinition
@@ -56,8 +54,6 @@ import com.wangzan101.mika.core.trigger.ScheduleAdmin
 import com.wangzan101.mika.core.run.ChildRunHost
 import com.wangzan101.mika.core.screen.user.UserScreenSource
 import java.io.File
-
-private val helperFileTools = DeviceFilesGroup.withSearchAndCopy(searchAndCopyTools(DEVICE_FILES))
 
 /**
  * 一个任务的工具:装上手机、网页、沙箱三种能力和核心工具。这是唯一同时认识几种能力的地方。
@@ -117,7 +113,7 @@ fun toolDispatcher(
     onSandboxPreparing: () -> Unit = {},
     /** 开始跑技能脚本时;不给就按 [onSandboxCommand] 报。 */
     onSandboxScript: ((String) -> Unit)? = null,
-    /** 这个任务里沙箱命令累计最多跑多久(设置 › 干活时的档位);默认 [SANDBOX_BUDGET_MS]。 */
+    /** 这个任务里沙箱命令累计最多跑多久;默认 [SANDBOX_BUDGET_MS]。 */
     sandboxBudgetMs: Long = SANDBOX_BUDGET_MS,
     /** 发给主模型的图统一编码用;为空时原样发。 */
     imageOps: ImageOps? = vision?.ops,
@@ -171,33 +167,41 @@ fun toolDispatcher(
     root: RootPort? = null,
     /** 用户配置并启用的通用网页搜索;为空时保持原有浏览器搜索路径。 */
     webSearch: com.wangzan101.mika.core.search.WebSearch? = null,
+    /** 不开浏览器读网页(直接取,网页搜索选了 Ollama 时先经 Ollama);为空时不提供 web_fetch,只能用浏览器读页面。 */
+    webFetch: com.wangzan101.mika.core.search.WebFetch? = null,
     /** 读 Mika 自己的状态;只对手机上、有用户的 UI 主任务给。 */
     self: com.wangzan101.mika.core.self.SelfPort? = null,
-    /** 操作 Mika 自己的界面/文件/通知/剪贴板;用户打开「允许 Mika 操作自己的界面」时才给。 */
+    /** 操作 Mika 自己的界面/文件/通知/剪贴板;和 [self] 一样只对手机上、有用户的 UI 主任务给。 */
     selfOperate: com.wangzan101.mika.core.self.SelfPort? = null,
     phoneCalls: com.wangzan101.mika.core.calls.PhoneCallPort? = null,
     /** 直接读写手机数据(短信、通话记录、联系人、日历、健康、设置……);为空时不登记。 */
     phoneData: com.wangzan101.mika.core.cap.phonedata.PhoneDataPort? = null,
-    smsLogin: com.wangzan101.mika.core.cap.phone.sms.SmsLoginPort? = null,
+    /** 把相册里找到的文件复制进工作区;为空时不提供 copy_media_to_workspace。 */
+    mediaImporter: com.wangzan101.mika.core.cap.phonedata.MediaImporter? = null,
     /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
     taskMemory: com.wangzan101.mika.core.learn.memory.TaskMemoryStore? = null,
     /** 这两天的通知原文和存着的各天、各周、各月的归纳(主动能力攒下的、够格带进任务的);给了才提供 notices_read。 */
     notices: com.wangzan101.mika.core.proactive.NoticeSource? = null,
-    /** 用户在 UI 发起任务时可访问的设备文件。 */
+    /** 机主任务可访问的手机文件夹。 */
     deviceFiles: com.wangzan101.mika.core.cap.devicefiles.DeviceFilesPort? = null,
-    /** 把任务结果投递到机主绑定微信的出口;为空(任务没明确要发微信)时不提供 wechat_send_owner。没绑定时出口照样在,发送照实回报不可用。 */
-    wechatOwner: com.wangzan101.mika.core.cap.wechat.WechatOwnerPort? = null,
+    /** 把任务结果投递到机主绑定渠道的出口;为空(任务没明确要发到渠道)时不提供 channel_send_owner。没绑定时出口照样在,发送照实回报不可用。 */
+    channelOwner: com.wangzan101.mika.core.cap.channel.ChannelOwnerPort? = null,
     /** 启用的插件工具(名字已拼成 plugin_<id>_<name>);给了 [pluginScriptRunner] 才放进任务。 */
     pluginTools: List<PluginToolSpec> = emptyList(),
     /** 在 App 进程内跑插件脚本的入口;为空时插件工具不登记。 */
     pluginScriptRunner: ScriptRunner? = null,
     /** 插件脚本参数临时文件放哪;App 用 cacheDir,JVM 测试用 java.io.tmpdir。 */
     pluginArgsDir: File = File(System.getProperty("java.io.tmpdir"), "mika-plugin-args"),
-    /** Streams a document from a system-granted folder to this task's workspace. */
-    folderFileImporter: FolderFileImporter? = null,
+    /** 小应用;为空(条件检查的 Run、取不到端口)时不装 miniapp 能力。 */
+    miniapps: com.wangzan101.mika.core.miniapp.MiniAppPort? = null,
+    /** 下载别人分享的技能;给了才提供 skill_import。 */
+    skillFetch: com.wangzan101.mika.core.learn.skills.SkillFetch? = null,
 ): ToolDispatcher {
-    val attendedUi = runSpec.provenance.origin == RunOrigin.Ui && runSpec.provenance.attendance != Attendance.Unattended
-    val helper = deviceFiles?.takeIf { attendedUi && (runSpec.capabilities == null || DEVICE_FILES in runSpec.capabilities) }
+    // 设备文件、授权文件夹:机主自己的任务(手机上、私聊渠道、定时)都能用
+    val phoneFiles = deviceFiles?.takeIf {
+        runSpec.provenance.ownerTask && runSpec.provenance.origin != com.wangzan101.mika.core.run.RunOrigin.Child &&
+            !runSpec.readOnly && (runSpec.capabilities == null || DEVICE_FILES in runSpec.capabilities)
+    }
     val screenshotStore = sandbox?.takeIf {
         it.status() !is com.wangzan101.mika.core.cap.sandbox.SandboxStatus.Unsupported &&
             !runSpec.readOnly && runSpec.provenance.origin != com.wangzan101.mika.core.run.RunOrigin.Child &&
@@ -205,11 +209,11 @@ fun toolDispatcher(
     }?.let { com.wangzan101.mika.core.cap.sandbox.WorkspaceScreenshots(it, workspace) }
     val config = ToolConfig(visionEnabled, skills, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
         imageOps, scheduleTrigger, scheduleAdmin, runSpec, childHost, userScreens, personalSkills, selfConfig, runRecords, webSearch, self, selfOperate,
-        screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory, notices = notices)
+        screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory, notices = notices, skillFetch = skillFetch, webFetch = webFetch)
     val providers: List<CapabilityProvider> = listOf(
         object : CapabilityProvider {
             override val id = PHONE
-            override fun open(spec: RunSpec) = PhoneCapability(screen, deepLinks, appPacing(), appTempo, appCapped, appIdleScroll(), smsLogin)
+            override fun open(spec: RunSpec) = PhoneCapability(screen, deepLinks, appPacing(), appTempo, appCapped, appIdleScroll())
         },
         object : CapabilityProvider {
             override val id = WEB
@@ -219,17 +223,14 @@ fun toolDispatcher(
             override val id = SANDBOX
             override fun open(spec: RunSpec) = SandboxCapability(sandbox, workspace, visionEnabled,
                 onSandboxCommand, onSandboxProgress, onSandboxPreparing, onSandboxScript,
-                folderAccess = attendedUi && !spec.readOnly,
-                folderFileImporter = folderFileImporter,
-                // When both sources are available, the helper group already registers the shared tools.
-                folderTools = if (helper == null) searchAndCopyTools(SANDBOX) else emptyList(),
+                folderAccess = phoneFiles != null,
                 budgetMs = sandboxBudgetMs)
         },
-        // 端口为空时整个能力不进装配(任务没明确要发微信)
+        // 端口为空时整个能力不进装配(任务没明确要发到渠道)
         object : CapabilityProvider {
-            override val id = com.wangzan101.mika.core.cap.wechat.WechatOwnerCapability.WECHAT_OWNER
+            override val id = com.wangzan101.mika.core.cap.channel.ChannelOwnerCapability.CHANNEL_OWNER
             override fun open(spec: RunSpec) =
-                wechatOwner?.let { com.wangzan101.mika.core.cap.wechat.WechatOwnerCapability(it) }
+                channelOwner?.let { com.wangzan101.mika.core.cap.channel.ChannelOwnerCapability(it) }
         },
     ) + listOfNotNull(video?.let { port ->
         object : CapabilityProvider {
@@ -266,12 +267,18 @@ fun toolDispatcher(
     }, phoneData?.let { port ->
         object : CapabilityProvider {
             override val id = com.wangzan101.mika.core.cap.phonedata.PHONE_DATA
-            override fun open(spec: RunSpec) = com.wangzan101.mika.core.cap.phonedata.PhoneDataCapability(port)
+            override fun open(spec: RunSpec) = com.wangzan101.mika.core.cap.phonedata.PhoneDataCapability(port, mediaImporter,
+                if (mediaImporter != null) listOf(CopyMediaToWorkspace) else emptyList())
         }
-    }, helper?.let { port ->
+    }, phoneFiles?.let { port ->
         object : CapabilityProvider {
             override val id = DEVICE_FILES
-            override fun open(spec: RunSpec) = DeviceFilesCapability(port, workspace, helperFileTools)
+            override fun open(spec: RunSpec) = DeviceFilesCapability(port, workspace)
+        }
+    }, miniapps?.let { port ->
+        object : CapabilityProvider {
+            override val id = com.wangzan101.mika.core.miniapp.MINIAPP
+            override fun open(spec: RunSpec) = com.wangzan101.mika.core.miniapp.MiniAppCapability(port, spec) { name -> name in spec.goal }
         }
     }, pluginScriptRunner?.takeIf { pluginTools.isNotEmpty() }?.let { runner ->
         object : CapabilityProvider {
@@ -307,6 +314,9 @@ private val MOVED: Map<String, List<String>> = mapOf(
     "request_input" to listOf("ask_user"),
     "user_takeover" to listOf("hand_to_user"),
     "recall_screenshot" to listOf("view_past_screens"),
+    "wechat_send_owner" to listOf("channel_send_owner"),
+    "list_folder_files" to listOf("list_device_files"),
+    "list_device_directory_hints" to listOf("list_device_files"),
 ) + SCREEN_VERBS_MOVED.flatMap { (old, now) -> listOf(PHONE, WEB).map { "${it}_$old" to listOf("${it}_$now") } }
 
 /** 去掉了、没有替代工具的(以前的名字 → 现在怎么做):以前用工具交结果,现在不带调用的回复就是回答。 */
@@ -324,10 +334,14 @@ fun recordedTools(): ToolIndex = legacyNames().let { legacy -> ToolIndex(allTool
 
 /** Mika 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =
-    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.wangzan101.mika.core.cap.audio.AudioGroup.tools + com.wangzan101.mika.core.cap.transcribe.TranscribeGroup.tools + com.wangzan101.mika.core.cap.image.ImageGroup.tools + com.wangzan101.mika.core.cap.video.VideoGroup.tools + RootGroup.tools + com.wangzan101.mika.core.calls.callAgentTools + com.wangzan101.mika.core.cap.phonedata.PhoneDataGroup.tools + helperFileTools + com.wangzan101.mika.core.cap.wechat.wechatOwnerAgentTools
+    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.wangzan101.mika.core.cap.audio.AudioGroup.tools + com.wangzan101.mika.core.cap.transcribe.TranscribeGroup.tools + com.wangzan101.mika.core.cap.image.ImageGroup.tools + com.wangzan101.mika.core.cap.video.VideoGroup.tools + com.wangzan101.mika.core.miniapp.MiniAppGroup.tools + RootGroup.tools + com.wangzan101.mika.core.calls.callAgentTools + com.wangzan101.mika.core.cap.phonedata.PhoneDataGroup.tools + CopyMediaToWorkspace + DeviceFilesGroup.tools + com.wangzan101.mika.core.cap.channel.channelOwnerAgentTools
 
 /** Mika 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())
 
 /** Mika 所有可能提供的工具名(技能文档里提到的工具名据此校验)。 */
 fun knownToolNames(): Set<String> = knownTools().names + DO_STEPS_TOOL
+
+/** 网页一页一页看的停留:操作节奏全局「快」时不另停(只等页面加载完);慢一些的档位照旧补足停留。网站没有按应用覆盖。 */
+fun com.wangzan101.mika.core.cap.phone.AppPacePlan.pagePacing(random: kotlin.random.Random = kotlin.random.Random.Default): PagePacing =
+    if (global == com.wangzan101.mika.core.cap.phone.OperatingPace.FAST) PagePacing.Off else PagePacing.human(random)

@@ -38,6 +38,11 @@ USER_AGENT = "mika-voice-models-publish"
 CHUNK = 1 << 20
 
 PACK_FIELDS = ["id", "version", "backend", "family", "displayName", "languages", "recommendedFor"]
+# Every key the commands read, so a hand-edited packs.json that leaves one out is named
+# up front instead of surfacing later as a bare KeyError.
+PACK_KEYS = PACK_FIELDS + ["hfRepo", "commit", "files", "license"]
+FILE_KEYS = ["name", "role", "size", "sha256"]
+LICENSE_KEYS = ["name", "file", "attribution"]
 
 
 class HashMismatch(Exception):
@@ -64,8 +69,32 @@ def file_url(pack, entry):
     return entry.get("url") or upstream_of(pack) + entry["name"]
 
 
+def require(where, item, keys):
+    """Raise ValueError naming the first key a hand-edited packs.json left out."""
+    for key in keys:
+        if key not in item:
+            raise ValueError(f"{where}: missing {key!r}")
+
+
+def validate_packs(packs):
+    """Check the keys every command reads, once, by name."""
+    for index, pack in enumerate(packs):
+        if not isinstance(pack, dict):
+            raise ValueError(f"pack {index}: not an object")
+        where = f"pack {pack['id']!r}" if "id" in pack else f"pack {index}"
+        require(where, pack, PACK_KEYS)
+        require(f"{where} license", pack["license"], LICENSE_KEYS)
+        for position, entry in enumerate(pack["files"]):
+            require(f"{where} file {position}", entry, FILE_KEYS)
+
+
 def load_packs(path=PACKS_FILE):
-    return json.loads(Path(path).read_text(encoding="utf-8"))["packs"]
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or not isinstance(document.get("packs"), list):
+        raise ValueError(f"{path}: no 'packs' list")
+    packs = document["packs"]
+    validate_packs(packs)
+    return packs
 
 
 def default_opener(url):
@@ -173,6 +202,8 @@ def render_catalog(packs):
                 if not entry["url"].startswith("https://"):
                     raise ValueError(f"{pack['id']}/{entry['name']}: url must be https")
                 item["url"] = entry["url"]
+            if "vocabBias" in entry:
+                item["vocabBias"] = entry["vocabBias"]
             files.append(item)
         names = [f["name"] for f in files]
         if len(names) != len(set(names)):
@@ -312,9 +343,9 @@ def main(argv=None):
     p_upload.add_argument("--clobber", action="store_true", help="replace assets that already exist")
 
     args = parser.parse_args(argv)
-    packs = load_packs(args.packs)
     log = lambda line: print(line, flush=True)
     try:
+        packs = load_packs(args.packs)
         if args.command == "fetch":
             if not args.no_upstream_check:
                 check_upstream(packs, log=log)
@@ -327,7 +358,10 @@ def main(argv=None):
             log(f"wrote {args.out}")
         elif args.command == "upload":
             upload(packs, args.cache, args.tag, clobber=args.clobber, log=log)
-    except (HashMismatch, RefuseUpload, ValueError, FileNotFoundError, RuntimeError) as error:
+    # OSError covers what the network and the filesystem raise here — URLError, TimeoutError,
+    # and the FileNotFoundError of an unfetched cache — so a refused download or a bad path
+    # reads as one error line like every other failure, instead of as a traceback.
+    except (HashMismatch, RefuseUpload, ValueError, OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0

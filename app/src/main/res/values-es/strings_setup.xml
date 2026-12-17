@@ -16,8 +16,8 @@
     <string name="hide">Ocultar</string>
     <string name="show">Mostrar</string>
     <string name="model_setup_title">Configurar un modelo</string>
-    <string name="model_setup_lead">Mika piensa con tu propio servicio de modelos. Conecta primero un proveedor y luego elige un modelo para cada tarea.</string>
-    <string name="model_setup_onboarding_note">Solo el modelo principal es obligatorio; los otros dos pueden esperar.</string>
+    <string name="model_setup_lead">Mika piensa con tu propio servicio de modelos. Conecta primero un proveedor; al conectarlo, el modelo principal se elige solo.</string>
+    <string name="model_setup_onboarding_note">Solo el modelo principal es obligatorio; el modelo de visión puede esperar.</string>
     <string name="model_kind">Tipo de API</string>
     <string name="model_base_url">URL base</string>
     <string name="model_provider_name">Nombre</string>
@@ -31,7 +31,6 @@
     <string name="model_key_website">Obtener una clave de API</string>
     <string name="model_test_save">Probar y guardar</string>
     <string name="model_testing">Probando…</string>
-    <string name="model_test_catalog_note">Mika obtiene y guarda la lista de modelos del proveedor. Si aún no hay modelo principal, pide al modelo recomendado que llame una vez a una herramienta de prueba y solo lo usa como principal si funciona.</string>
     <string name="next">Siguiente</string>
     <string name="model_failed">Falló la conexión: %1$s</string>
     <string name="model_list_fail_auth">La clave de API no es válida o no tiene permiso</string>
@@ -55,7 +54,7 @@
     <string name="model_url_unencrypted">Esta dirección no está cifrada; otras personas de la red podrían ver tu clave de API y tus chats.</string>
     <string name="model_probe_failed">Falló pedirle a %1$s que llamara a una herramienta de prueba: %2$s</string>
     <string name="model_probe_timeout">%1$s no respondió a una llamada de herramienta de prueba en %2$d segundos</string>
-    <string name="model_self_hosted_note">127.0.0.1 es este teléfono. Si el servidor se ejecuta en tu ordenador, sustitúyelo por la dirección del ordenador en la red local y haz que el servidor acepte conexiones de la red, no solo de sí mismo.</string>
+    <string name="model_self_hosted_note">Si el servidor está en tu ordenador, usa la dirección de red local del ordenador y deja que acepte conexiones de la red.</string>
     <string name="preset_custom">Personalizado</string>
     <string name="model_manual_name">Nombre del modelo</string>
     <string name="model_no_catalog_note">El proveedor no devolvió ningún modelo. Introduce un identificador, elige «No probar, guardar de todos modos» y asigna una función en los detalles del proveedor.</string>
@@ -64,7 +63,7 @@
     <string name="model_manual_catalog_note">Introduce el identificador del modelo que figura en la documentación del proveedor. Después de guardar, elige su función en los detalles del proveedor.</string>
     <string name="model_save_untested">No probar, guardar de todos modos</string>
     <string name="model_save_untested_title">¿Guardar sin probar?</string>
-    <string name="model_save_untested_body">Mika guardará este proveedor con la dirección y la clave que introdujiste, sin listar modelos ni hacer una llamada de prueba. Mika necesita un modelo que pueda llamar a herramientas para hacer las cosas, y uno sin probar puede no conectar o no llamar a herramientas. Puedes probarlo más tarde desde la página del proveedor.</string>
+    <string name="model_save_untested_body">Sin probar: este proveedor puede no conectar o no llamar herramientas. Tras guardar, puedes usar Probar de nuevo en su página.</string>
     <string name="model_save_untested_confirm">Guardar de todos modos</string>
     <string name="model_saved_untested">%1$s se guardó sin probar. Puedes actualizar la lista de modelos desde la página del proveedor.</string>
     <string name="cap_typed">Escrito a mano</string>
@@ -103,6 +102,8 @@
     <string name="model_key_required">Obligatorio</string>
     <string name="model_key_number">Clave %1$d</string>
     <string name="model_key_active">Activa</string>
+    <string name="model_key_rejected">Rechazada</string>
+    <string name="model_key_reactivate">Reactivar</string>
     <string name="model_key_add">Añadir clave de API</string>
     <string name="model_key_add_first_hint">Pega tu clave para conectar</string>
     <string name="model_key_add_another_hint">Añade otra clave a la rotación</string>

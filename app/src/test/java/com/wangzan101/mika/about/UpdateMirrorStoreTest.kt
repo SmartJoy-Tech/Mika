@@ -24,7 +24,7 @@ class UpdateMirrorStoreTest {
     @Test fun missingFileIsSeededWithPresetsOnce() {
         val store = loaded(store())
         assertEquals(UpdateMirrors.PRESETS.map { it.prefix }, store.mirrors.value.map { it.prefix })
-        assertFalse(store.enabled.value)
+        assertTrue(store.enabled.value) // 镜像下载默认打开
         assertTrue(file().isFile)
 
         // 用户改过之后再次启动,不会被预设覆盖。
@@ -101,6 +101,25 @@ class UpdateMirrorStoreTest {
         assertTrue(store.snapshot().enabled)
         assertEquals(store.mirrors.value, store.snapshot().mirrors)
         assertTrue(loaded(UpdateMirrorStore(file())).enabled.value)
+    }
+
+    @Test fun oldFilesAreSwitchedOnOnceThenUserChoiceSticks() {
+        // 默认打开之前存下的文件:开关是关的、没有标记
+        file().writeText("""{"enabled":false,"mirrors":[{"id":"1","name":"One","prefix":"https://one.example.test/"}]}""")
+        val store = loaded(store())
+        assertTrue(store.enabled.value)
+        assertEquals(listOf("1"), store.mirrors.value.map { it.id })
+        assertTrue(loaded(UpdateMirrorStore(file())).enabled.value)
+
+        // 之后用户自己关掉,再启动也不会被重新打开
+        assertNull(store.setEnabled(false))
+        assertFalse(loaded(UpdateMirrorStore(file())).enabled.value)
+    }
+
+    @Test fun userTurningItOffOnAFreshInstallSticks() {
+        val store = loaded(store())
+        assertNull(store.setEnabled(false))
+        assertFalse(loaded(UpdateMirrorStore(file())).enabled.value)
     }
 
     @Test fun readsExistingFilesWithInvalidEntriesAndPersistsEmptyList() {

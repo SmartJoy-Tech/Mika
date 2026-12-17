@@ -40,6 +40,8 @@ class SandboxState internal constructor(
     )
 
     private val recordFile get() = File(dirs.root, "state.json")
+    /** 换上新运行环境后待重装的包(空白分隔),沙箱内的命令碰不到。 */
+    internal val pendingPackageRestore get() = File(dirs.root, "apk-restore")
     private var installing: SandboxStatus.Installing? = null
     private val _status = MutableStateFlow(read())
     val status: StateFlow<SandboxStatus> = _status.asStateFlow()

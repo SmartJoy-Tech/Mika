@@ -94,9 +94,9 @@ class ConfirmationDeviceTest {
     fun notificationHasApproveDecline() {
         startAndRequest()
         val n = pollUntil(5_000) { attention()?.takeIf { it.actions?.size == 2 } } ?: error("no confirmation notification")
-        assertEquals("要你同意:下单", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("要你同意：下单", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         val text = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
-        assertTrue(text, text.startsWith("在 ") && "对象:测试项" in text && "内容:买测试项 第二行" in text && "金额:¥25" in text)
+        assertTrue(text, text.startsWith("在 ") && "对象：测试项" in text && "内容：买测试项 第二行" in text && "金额：¥25" in text)
         assertEquals(listOf("同意", "不同意"), n.actions.map { it.title.toString() })
         // 和接管同一个频道。建频道时是高优先级;用户或系统之后可能调低(App 改不回来),这里只要求不低于默认,并记下实际级别
         assertEquals(TaskService.CHANNEL_ATTENTION, n.channelId)

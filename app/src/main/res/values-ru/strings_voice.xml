@@ -65,4 +65,5 @@
     <string name="capsule_voice_not_ready">Голосовой ввод не готов · нажмите</string>
     <string name="capsule_voice_service_need_mic">Распознавание речи пока не может записывать · нажмите</string>
     <string name="capsule_voice_open">Открыть Mika</string>
+    <string name="voice_tts_shut_down">Поставщик отключил %1$s. Озвучивание теперь использует системный голос; при желании выберите другую модель ниже.</string>
 </resources>

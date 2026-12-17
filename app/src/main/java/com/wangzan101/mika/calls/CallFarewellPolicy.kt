@@ -11,6 +11,7 @@ internal object CallFarewellPolicy {
     private const val ZH_THANKS = "[谢謝]{2}(?:你|您)?(?:啊|了)?|多[谢謝]|辛苦了"
     private const val ZH_COURTESY = "好(?:的|吧|啊)?|行(?:吧|啊)?|嗯{1,3}|那(?:好吧?)?|$ZH_THANKS"
     private const val ZH_CLOSING_CONTEXT = "(?:那)?就(?:先)?[这這][样樣]吧|(?:我[这這][边邊]|我)?[没沒](?:有)?[别別]的事了|不打[扰擾]了|(?:改天|回[头頭])再聊"
+    private const val ZH_SEE_WHEN = "(?:[周週]|星期|[礼禮]拜)[一二三四五六日天]|明天|后天|後天|今晚|晚上|下午|上午|中午|[周週]末|到[时時]候?|回[头頭]|改天|下次|待[会會][儿兒]?|一[会會][儿兒]?"
     private const val ZH_GOODBYE = "(?:再[见見]|拜拜)(?:啊|啦|了)?"
     private const val ZH_SELF_HANGUP = "(?:我(?:[们們]|[这這][边邊])?)(?:就)?(?:先)?[挂掛](?:[断斷])?(?:[电電][话話])?了(?:啊|啦|吧)?"
     private const val ZH_REQUEST_HANGUP = "(?:(?:麻[烦煩]|[请請])(?:你|您)?(?:[帮幫]我)?(?:先)?(?:[挂掛][断斷](?:[电電][话話])?(?:吧|了|一下)?|[挂掛](?:一下)?[电電][话話](?:吧|了)?)|" +
@@ -25,7 +26,8 @@ internal object CallFarewellPolicy {
             "obrigad[oa]|muito\\s+obrigad[oa]|grazie(?:\\s+mille)?|спасибо|большое\\s+спасибо|" +
             "ありがとう(?:ございま(?:す|した))?|감사합니다|고맙습니다|고마워요|" +
             "धन्यवाद|शुक्रिया|shukriya|dhanyavaad|terima\\s+kasih|teşekkür(?:ler|\\s+ederim)|" +
-            "cảm\\s+ơn|ขอบคุณ(?:ครับ|ค่ะ)?|dank\\s+je|bedankt|dziękuję|شكرا(?:\\s+جزيلا)?"
+            "cảm\\s+ơn|ขอบคุณ(?:ครับ|ค่ะ)?|dank\\s+je|bedankt|dziękuję|شكرا(?:\\s+جزيلا)?|" +
+            "(?:كۆپ\\s+)?رەھمەت(?:\\s+سىزگە)?|(?:köp\\s+)?rehmet(?:\\s+sizge)?"
 
     private const val MULTI_COURTESY =
         "ok(?:ay)?|alright|all\\s+right|sure|got\\s+it|sounds\\s+good|perfect|great|wonderful|" +
@@ -33,6 +35,7 @@ internal object CallFarewellPolicy {
             "vale|de\\s+acuerdo|está\\s+bien|d'accord|très\\s+bien|alles\\s+klar|gut|in\\s+ordnung|" +
             "tudo\\s+bem|certo|va\\s+bene|perfetto|хорошо|ладно|понятно|" +
             "はい|わかりました|了解(?:です)?|네|알겠습니다|좋아요|ठीक\\s+है|अच्छा|जी|" +
+            "بولىدۇ|ماقۇل|بوپتۇ|bolidu|maqul|boptu|" +
             "baik|tamam|vâng|được\\s+rồi|ครับ|ค่ะ|โอเค|goed|dobrze|حسنا|تمام|" +
             "$MULTI_THANKS"
 
@@ -61,6 +64,7 @@ internal object CallFarewellPolicy {
             "अलविदा|बाय(?:\\s+बाय)?|फिर\\s+मिलेंगे|ख़ुदा\\s+हाफ़िज़|अल्लाह\\s+हाफ़िज़|alvida|khuda\\s+hafiz|allah\\s+hafiz|phir\\s+milenge|" +
             "مع\\s+السلامة|وداعا|إلى\\s+اللقاء|باي|خداحافظ|بدرود|" +
             "sampai\\s+jumpa|dadah|selamat\\s+tinggal|" +
+            "خەير\\s*خوش|كۆرۈشكىچە|كېيىن\\s+كۆرۈشەيلى|ئامان\\s+بولۇڭ|xeyr\\s*xosh|körüshkiche|këyin\\s+körüsheyli|aman\\s+bolung|" +
             "hoşça\\s+kal(?:ın)?|görüşürüz|güle\\s+güle|" +
             "tạm\\s+biệt|chào\\s+tạm\\s+biệt|hẹn\\s+gặp\\s+lại|" +
             "ลาก่อน|บ๊ายบาย|tot\\s+ziens|doei|do\\s+widzenia"
@@ -80,6 +84,7 @@ internal object CallFarewellPolicy {
             "(?:전화\\s*)?끊(?:을게요|어도\\s*돼요|어)|" +
             "(?:फ़ोन|कॉल)\\s*(?:रखो|रख\\s+दो|काटो|काट\\s+दो)|(?:phone|call)\\s+(?:rakho|kaat\\s+do)|" +
             "أغلق\\s+المكالمة|يمكنك\\s+إنهاء\\s+المكالمة|" +
+            "تېلېفوننى\\s+(?:قويۇۋېتەي|قويۇۋەتسىڭىز\\s+بولىدۇ|قويۇۋېتىڭ)|tëlëfonni\\s+(?:qoyuwëtey|qoyuwetsingiz\\s+bolidu|qoyuwëting)|" +
             "tutup\\s+telepon|telefonu\\s+kapat|cúp\\s+máy|วางสายได้เลย|(?:je\\s+kunt|u\\s+kunt)\\s+ophangen|ik\\s+hang\\s+op|rozłącz\\s+się"
 
     private val spaces = Regex("[ \\t\\r\\n　]+")
@@ -89,14 +94,18 @@ internal object CallFarewellPolicy {
     private val zhBefore = Regex("(?:$ZH_COURTESY)|(?:$ZH_CLOSING_CONTEXT)")
     private val zhAfter = Regex(ZH_THANKS)
     private val zhQuoteOrQuestion = "?？\"'“”‘’「」『』《》〈〉＂＇"
+    // 「就说到这里」是收尾(见 zhSettledEnding),不算教对方怎么说
     private val zhReportedSpeech = Regex(
-        "例如|比如|举例|示例|假如|假设|假设说|引用|原话|(?:的|这)句(?:话)?|" +
-            "(?:可以|可|建议|不妨|就|应该|请|要|试着|用来)(?:先|直接|跟\\S{1,8}|对\\S{1,8}|这么|这样)?(?:说|回答|回复|念)|" +
-            "(?:他说|她说|对方说|他当时说|她当时说|转述|复述)[：:]?",
+        "例如|比如|[举舉]例|示例|假如|假[设設]|假[设設][说說]|引用|原[话話]|(?:的|[这這])句(?:[话話])?|" +
+            "(?:可以|可|建[议議]|不妨|就|[应應][该該]|[请請]|要|[试試][着著]|用[来來])(?:先|直接|跟\\S{1,8}|[对對]\\S{1,8}|[这這][么麼]|[这這][样樣])?(?:[说說](?!到[这這][里裡])|回答|回[复覆復]|念)|" +
+            "(?:他[说說]|她[说說]|[对對]方[说說]|他[当當][时時][说說]|她[当當][时時][说說]|[转轉]述|[复複覆]述)[：:]?",
     )
     private val zhSettledEnding = Regex(
         "(?:那|好|行)?(?:我[们們])?(?:就(?:先)?[这這][样樣]|先[这這][样樣]|(?:就|先)(?:到[这這][里裡]|聊到[这這][里裡]|[说說]到[这這][里裡]))(?:吧|了)?|" +
-            "(?:那)?(?:我)?(?:就)?(?:先)?不打[扰擾](?:您|你)?了|祝您(?:[顺順]利|生活愉快)",
+            "(?:那)?(?:我)?(?:就)?(?:先)?不打[扰擾](?:您|你)?了|祝您(?:[顺順]利|生活愉快)|" +
+            // 约好时间后的「那周五见」「到时候见」,以及句末单独一句「再见」,也是收尾
+            "(?:那|好|好的|好呀|行)?(?:咱[们們]|我[们們])?(?:就)?(?:$ZH_SEE_WHEN)[见見](?:啦|了|哈|呀)?|" +
+            "(?:那|好|好的|好呀|行)?(?:$ZH_GOODBYE){1,2}",
     )
 
     // --- 其他语言:按小写、保留单词间空格匹配 ---
@@ -118,7 +127,8 @@ internal object CallFarewellPolicy {
             "\\bno,?\\s*(?:wait|hold|don't|stop)\\b|" +
             "no\\s+cuelgues|espera|un\\s+momento|ne\\s+raccroche\\s+pas|attends|attendez|" +
             "nicht\\s+auflegen|warte|warten|не\\s+клади|подожди|подождите|" +
-            "待って|切らないで|잠깐|끊지\\s*마|मत\\s+काटो|रुको|रुकिए|لا\\s+تغلق|انتظر",
+            "待って|切らないで|잠깐|끊지\\s*마|मत\\s+काटो|रुको|रुकिए|لا\\s+تغلق|انتظر|" +
+            "قويۇۋەتمە|توختاپ\\s+تۇر|ساقلاپ\\s+تۇر|qoyuwetme|toxtap\\s+tur|saqlap\\s+tur",
         RegexOption.IGNORE_CASE,
     )
 
@@ -172,8 +182,9 @@ internal object CallFarewellPolicy {
     private fun hasDisqualifyingQuoteOrQuestion(text: String): Boolean =
         text.any { it in alwaysQuoteOrQuestion } || boundaryQuote.containsMatchIn(text)
 
+    // 「¡」只标出感叹句的开头,先去掉;不当分句符,前面还有话的「se dice ¡adiós!」就不会只剩道别
     private fun multiClauses(text: String): List<String> =
-        text.split(multiSplitClause).map { it.replace(spaces, " ").trim().lowercase() }.filter(String::isNotEmpty)
+        text.replace("¡", "").split(multiSplitClause).map { it.replace(spaces, " ").trim().lowercase() }.filter(String::isNotEmpty)
 
     private fun multiAssistantClosing(text: String): Boolean {
         if (multiCallerFarewell(text)) return true

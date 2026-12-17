@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="calls_voice_service">Dịch vụ giọng nói thời gian thực</string>
-    <string name="calls_voice_profiles_intro">Lưu nhiều cấu hình giọng nói thời gian thực. Cuộc gọi đến và đi dùng cấu hình mặc định; một cuộc gọi đi có thể dùng cấu hình khác. Kiểm tra kết nối và xác minh âm thanh cuộc gọi trên thiết bị là hai việc riêng.</string>
-    <string name="calls_voice_profile_subtitle">%1$s · %2$s</string>
-    <string name="calls_voice_audio_verified">Đã xác minh âm thanh điện thoại</string>
-    <string name="calls_voice_audio_unverified">Chưa xác minh âm thanh điện thoại</string>
+    <string name="calls_voice_profiles_intro">Lưu nhiều cấu hình giọng nói thời gian thực. Cuộc gọi đến và đi dùng cấu hình mặc định; một cuộc gọi đi có thể dùng cấu hình khác.</string>
     <string name="calls_voice_selected">Cấu hình mặc định</string>
     <string name="calls_voice_status_untested">Cần kiểm tra kết nối</string>
     <string name="calls_voice_status_tested">Đã kiểm tra kết nối</string>
@@ -15,7 +12,6 @@
     <string name="calls_voice_testing">Đang kiểm tra…</string>
     <string name="calls_voice_add">Thêm cấu hình giọng nói thời gian thực</string>
     <string name="calls_voice_edit">Sửa cấu hình giọng nói thời gian thực</string>
-    <string name="calls_voice_test_note">Kiểm tra kết nối thành công không xác minh âm thanh cuộc gọi hai chiều qua nhà mạng. Hãy thực hiện một cuộc gọi thử thật trước khi bật trả lời tự động.</string>
     <string name="calls_voice_name">Tên cấu hình</string>
     <string name="calls_voice_endpoint">Endpoint (wss)</string>
     <string name="calls_voice_model">Mô hình đối thoại thời gian thực</string>

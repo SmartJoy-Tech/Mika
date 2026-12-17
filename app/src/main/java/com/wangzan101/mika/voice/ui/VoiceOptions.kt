@@ -88,15 +88,13 @@ internal fun VoiceModel.traits(capability: VoiceCapability): List<VoiceTrait> = 
     }
     VoiceCapability.TTS -> when (tts?.protocol) {
         TtsProtocol.AndroidSystem -> listOf(VoiceTrait.Free)
-        TtsProtocol.OpenAiSpeech -> listOf(VoiceTrait.StreamingRead)
+        TtsProtocol.OpenAiSpeech, TtsProtocol.OpenAiRealtimeSpeech -> listOf(VoiceTrait.StreamingRead)
         TtsProtocol.GeminiTts -> listOf(VoiceTrait.WholeRead)
         null -> emptyList()
         else -> listOf(VoiceTrait.WholeRead)
     }
     VoiceCapability.REALTIME -> when (realtime?.protocol) {
-        // 应用内语音通话目前只接双向实时协议,其余的只能用于 AI 接打电话
-        RealtimeProtocol.VolcDuplex -> listOf(VoiceTrait.Interruptible)
-        RealtimeProtocol.OpenAiRealtime -> listOf(VoiceTrait.Interruptible, VoiceTrait.PhoneOnly)
+        RealtimeProtocol.VolcDuplex, RealtimeProtocol.OpenAiRealtime -> listOf(VoiceTrait.Interruptible)
         null -> emptyList()
     }
 }

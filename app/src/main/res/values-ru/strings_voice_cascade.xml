@@ -64,7 +64,7 @@
     <string name="call_mode_idle_dialog_title">Завершать через</string>
     <string name="call_mode_idle_dialog_hint">От 1 до 120 минут</string>
     <string name="call_think_backups_badge">+%1$d резерв.</string>
-    <string name="call_think_lead">Выберите чат-модель для обдумывания и ответов в голосовых и ИИ-звонках, а также для сводок звонков.</string>
+    <string name="call_think_lead">Выберите чат-модель, которая обдумывает и отвечает в голосовых и ИИ-звонках.</string>
     <string name="call_think_source_label">Источник модели</string>
     <string name="call_think_source_own">Своя модель</string>
     <string name="call_think_source_main">Основная модель</string>
@@ -91,6 +91,6 @@
     <string name="call_think_move_up">Выше</string>
     <string name="call_think_move_down">Ниже</string>
     <string name="call_think_search_models">Поиск провайдера или модели</string>
-    <string name="call_think_no_providers">Провайдеры не настроены. Добавьте в Настройки › Модели.</string>
+    <string name="call_think_no_providers">Провайдеры не настроены. Добавьте в Настройки › Модель.</string>
     <string name="call_think_no_matching_models">Подходящие модели не найдены</string>
 </resources>

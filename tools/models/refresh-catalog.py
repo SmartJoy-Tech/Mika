@@ -3,7 +3,7 @@
 
 Only the providers Mika ships presets for are kept, keyed by the preset's base URL,
 and only the fields Mika fills when a provider's own model list leaves them out:
-context window, image input, tool calls, reasoning.
+context window (c), max output tokens (o), image input (v), tool calls (t), reasoning (r).
 
     python3 tools/models/refresh-catalog.py            # downloads https://models.dev/api.json
     python3 tools/models/refresh-catalog.py api.json   # uses a saved copy
@@ -17,6 +17,7 @@ from pathlib import Path
 PRESETS = {
     "https://api.deepseek.com": ["deepseek"],
     "https://dashscope.aliyuncs.com/compatible-mode/v1": ["alibaba-cn", "alibaba"],
+    "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1": ["alibaba-token-plan-cn", "alibaba-cn"],
     "https://api.moonshot.cn/v1": ["moonshotai-cn", "moonshotai"],
     "https://open.bigmodel.cn/api/paas/v4": ["zhipuai"],
     "https://open.bigmodel.cn/api/coding/paas/v4": ["zhipuai-coding-plan", "zhipuai"],
@@ -41,9 +42,11 @@ OUT = Path(__file__).resolve().parents[2] / "core/src/main/resources/models/cata
 
 def facts(m):
     f = {}
-    ctx = (m.get("limit") or {}).get("context")
-    if isinstance(ctx, int) and ctx > 0:
-        f["c"] = ctx
+    limit = m.get("limit") or {}
+    for key, short in (("context", "c"), ("output", "o")):
+        n = limit.get(key)
+        if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            f[short] = n
     inputs = (m.get("modalities") or {}).get("input")
     if isinstance(inputs, list):
         f["v"] = "image" in inputs
@@ -53,12 +56,8 @@ def facts(m):
     return f
 
 
-def main():
-    if len(sys.argv) > 1:
-        data = json.loads(Path(sys.argv[1]).read_text())
-    else:
-        req = urllib.request.Request("https://models.dev/api.json", headers={"User-Agent": "catalog-refresh"})
-        data = json.load(urllib.request.urlopen(req, timeout=60))
+def build(data):
+    """models.dev api.json -> {preset base URL: {model id (lowercase): facts}}; earlier provider ids win."""
     out = {}
     for url, ids in PRESETS.items():
         models = {}
@@ -69,6 +68,16 @@ def main():
                     models[mid.lower()] = f
         if models:
             out[url] = dict(sorted(models.items()))
+    return out
+
+
+def main():
+    if len(sys.argv) > 1:
+        data = json.loads(Path(sys.argv[1]).read_text())
+    else:
+        req = urllib.request.Request("https://models.dev/api.json", headers={"User-Agent": "catalog-refresh"})
+        data = json.load(urllib.request.urlopen(req, timeout=60))
+    out = build(data)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     body = {"source": "https://models.dev (MIT)", "providers": out}
     OUT.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n")

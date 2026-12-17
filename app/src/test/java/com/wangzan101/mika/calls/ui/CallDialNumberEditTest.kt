@@ -44,7 +44,7 @@ class CallDialNumberEditTest {
         draft.simOverride = "sim-2"
         val before = draft.snapshotFields()
         val cleared = draft.clearText()!!
-        assertEquals(listOf("", "", "", "", "", "sim-2"), draft.snapshotFields())
+        assertEquals(listOf("", "", "", "", "", "sim-2", ""), draft.snapshotFields())
         assertFalse(draft.hasContent)
         assertEquals("ClearedCallTaskText(redacted)", cleared.toString())
         assertTrue(draft.undoClear(cleared))
@@ -67,7 +67,7 @@ class CallDialNumberEditTest {
         draft.goal = "goal"
         draft.clearText()
         // Nothing about the cleared text is part of what the saver writes.
-        assertEquals(List(6) { "" }, draft.snapshotFields())
+        assertEquals(List(7) { "" }, draft.snapshotFields())
     }
 
     @Test fun whitespaceCountsAsContentSoItCanBeClearedAndUndoNeverOverwritesIt() {

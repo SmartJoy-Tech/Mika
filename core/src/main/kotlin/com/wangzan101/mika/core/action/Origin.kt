@@ -18,14 +18,14 @@ data class OriginPolicy(
     val judgeWithoutGate: Boolean,
     /** 找不到点在哪个元素上:true 不执行;false 放行但留痕。 */
     val refuseUnresolved: Boolean,
-    /** 守卫一有提示就不执行(回放照路线做,任何异样都交还模型)。 */
-    val stopOnGuardWarning: Boolean,
     /** 调用方读屏之前刚等过锁屏关卡(回放要按等完之后的一屏核对),执行前不再等一次。 */
     val gatedByCaller: Boolean,
     /** 读只在所属的那次调用里计数,最多提醒、不叫停任务(页面脚本里的轮询读)。 */
     val isolatedReads: Boolean,
-    /** 不为 null 时:动作一旦开始就做完并记下(不可取消),最多等这么久。 */
-    val actionCapMs: Long?,
+    /** 一个动作最多等这么久,到点按 action_timeout 交回(动作没做完,让调用方先读屏再接着做)。 */
+    val actionCapMs: Long,
+    /** 动作一旦开始就做完并记下(不可取消):页面脚本超时、任务取消都不能把它掐在半中间。 */
+    val finishOnceStarted: Boolean = false,
     val frames: Frames,
     /** 记路线要的目标元素与前后锚点(开着回放时)。 */
     val routeTargets: Boolean,
@@ -68,37 +68,39 @@ sealed interface Origin {
     companion object {
         /** 一个页面脚本动作的上限:打开网址最多等 20 秒加载,再留余量等页面安静。 */
         const val SCRIPT_ACTION_CAP_MS = 40_000L
+        /**
+         * 其余来源一个动作的总时限:只兜住卡死、自己又没有时限的动作。要比自带时限最长的工具(沙箱命令 timeoutSec 最多 600 秒、
+         * 等别的任务放开 App 最多 180 秒)更长,不替它们提前掐断;追问、接管、确认等用户的时间不在动作里,不受它限。
+         */
+        const val ACTION_CAP_MS = 11 * 60_000L
 
         // 只有模型单步能经用户同意放行付款;其余来源碰到付款就停下交还
         private val MODEL = OriginPolicy(
-            "model", usesGrant = true, judgeWithoutGate = false, refuseUnresolved = false, stopOnGuardWarning = false,
-            gatedByCaller = false, isolatedReads = false, actionCapMs = null, frames = Frames.Caller, routeTargets = true,
+            "model", usesGrant = true, judgeWithoutGate = false, refuseUnresolved = false,
+            gatedByCaller = false, isolatedReads = false, actionCapMs = ACTION_CAP_MS, frames = Frames.Caller, routeTargets = true,
             recordsRefusal = true, refusals = RefusalStyle.Model,
         )
         private val BATCH = OriginPolicy(
-            "batch", usesGrant = false, judgeWithoutGate = true, refuseUnresolved = true, stopOnGuardWarning = false,
-            gatedByCaller = false, isolatedReads = false, actionCapMs = null, frames = Frames.WhenChanged, routeTargets = true,
+            "batch", usesGrant = false, judgeWithoutGate = true, refuseUnresolved = true,
+            gatedByCaller = false, isolatedReads = false, actionCapMs = ACTION_CAP_MS, frames = Frames.WhenChanged, routeTargets = true,
             recordsRefusal = false, refusals = RefusalStyle.Code,
         )
         // 脚本是网页上的一段程序,不能作为路线的一步回放
         private val SCRIPT = OriginPolicy(
-            "script", usesGrant = false, judgeWithoutGate = true, refuseUnresolved = true, stopOnGuardWarning = false,
-            gatedByCaller = false, isolatedReads = true, actionCapMs = SCRIPT_ACTION_CAP_MS, frames = Frames.WhenChanged, routeTargets = false,
+            "script", usesGrant = false, judgeWithoutGate = true, refuseUnresolved = true,
+            gatedByCaller = false, isolatedReads = true, actionCapMs = SCRIPT_ACTION_CAP_MS, finishOnceStarted = true, frames = Frames.WhenChanged, routeTargets = false,
             recordsRefusal = false, refusals = RefusalStyle.Script,
         )
         // 回放与模型单步一致:没配确认关卡时不判
         private val REPLAY = OriginPolicy(
-            "replay", usesGrant = false, judgeWithoutGate = false, refuseUnresolved = true, stopOnGuardWarning = true,
-            gatedByCaller = true, isolatedReads = false, actionCapMs = null, frames = Frames.None, routeTargets = true,
+            "replay", usesGrant = false, judgeWithoutGate = false, refuseUnresolved = true,
+            gatedByCaller = true, isolatedReads = false, actionCapMs = ACTION_CAP_MS, frames = Frames.None, routeTargets = true,
             recordsRefusal = false, refusals = RefusalStyle.Code,
         )
         private val MCP_TOOL = OriginPolicy(
-            "mcp_tool", usesGrant = false, judgeWithoutGate = true, refuseUnresolved = true, stopOnGuardWarning = true,
-            gatedByCaller = false, isolatedReads = false, actionCapMs = null, frames = Frames.None, routeTargets = false,
+            "mcp_tool", usesGrant = false, judgeWithoutGate = true, refuseUnresolved = true,
+            gatedByCaller = false, isolatedReads = false, actionCapMs = ACTION_CAP_MS, frames = Frames.None, routeTargets = false,
             recordsRefusal = true, refusals = RefusalStyle.Code,
         )
     }
 }
-
-/** 动作的发起者。保留 Origin 作为旧调用方的名称；RunOrigin 只表示这次运行从哪来。 */
-typealias Invoker = Origin

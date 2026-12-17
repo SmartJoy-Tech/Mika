@@ -55,15 +55,10 @@ internal class LearnRunner(
     internal val budgetLimit: () -> Long,
     internal val language: () -> String,
     /**
-     * 这个 App 现在能不能归纳:勾选了、不是「不从它归纳」。只用来决定收不收、发不发;
+     * 这个 App 现在能不能归纳:勾选了、没在「应用访问」里禁用。只用来决定收不收、发不发;
      * 不拿它去删存着的东西(名单读不出来时每个 App 都「不够格」,那不是用户取消的)——删由 [forgetApps] 点名来做。
      */
     internal val eligible: (String) -> Boolean,
-    /**
-     * 「应用访问」读不出来:不知道哪些 App 不让碰,整个停着——不收、不发、不往任务里带;攒下的一样都不删,
-     * 读得出来了接着做。(不并进 [on] 和 [eligible]:那两个为假时会删原文、清待归纳的事件。)
-     */
-    internal val suspended: () -> Boolean = { false },
     /** 和判定共用的请求位(一次只发一个后台请求);不给就是自己一个。 */
     internal val slot: RequestSlot = RequestSlot(),
     /** 「敏感类推断」开着没有(默认关)。 */
@@ -71,7 +66,7 @@ internal class LearnRunner(
     internal val store: TopicPoolStore,
     internal val contactStore: ContactPoolStore = NoContacts,
     internal val purges: LearnPurges = MemoryPurges(),
-    /** 「当日消息归纳」开着没有(默认关):开着才把通知原文记进日志、存盘。 */
+    /** 「当日消息归纳」(页面上叫「任务里可以问通知」)开着没有(默认开):开着才把通知原文记进日志、存盘。 */
     internal val digest: () -> Boolean = { false },
     internal val journalStore: NoticeJournalStore = NoJournal,
     internal val digestStore: DigestStore = NoDigest,
@@ -194,7 +189,7 @@ internal class LearnRunner(
                 notesApp = null
                 dayInFlight = null
                 spanInFlight = null
-                // 不再看守(完全退出):日志里没存的存上
+                // 不再看守(关闭 Mika):日志里没存的存上
                 if (on() && digest()) saveJournal()
                 buffer.abort()
                 publish(if (on()) LearnStatus.Paused else LearnStatus.Off)
@@ -211,7 +206,7 @@ internal class LearnRunner(
      * 同意过、只是服务商或模型变了在等重新确认的,照收:确认之后接着归纳。
      */
     fun capture(record: NoticeRecord, newMessages: List<NoticeMessage> = emptyList()) {
-        if (!on() || suspended() || consent() == null || !eligible(record.packageName)) return
+        if (!on() || consent() == null || !eligible(record.packageName)) return
         // 通知日志只收归纳收的那些,而且「当日消息归纳」得开着
         if (digest()) record(record)
         if (buffer.capture(record, newMessages)) bump(record.packageName) { it.copy(captured = it.captured + 1) }
@@ -272,7 +267,7 @@ internal class LearnRunner(
     }
 
     /**
-     * 这几个 App 不再归纳了(用户取消勾选、调成「低」,或在「应用访问」里禁用):它们存着的通知原文、分段归纳的句子,
+     * 这几个 App 不再归纳了(用户取消勾选,或在「应用访问」里禁用):它们存着的通知原文、分段归纳的句子,
      * 和各级归纳里依据过它们的句子去掉;话题和联系人不动(要删用「清空来自它的」)。总开关关着时也照做。
      * 点名删,不按「现在不够格的都删」:读哪些 App 的名单读不出来时,没有一个 App 够格,那样会把攒下的全删光。
      * 归纳那份这时读不出来的,记下来,读得出来时补做。要在串行协程上调。
@@ -381,8 +376,6 @@ internal class LearnRunner(
         /** 带进任务的那一段里最多放几个话题、几个联系人(按强弱取;整段另有 token 上限)。 */
         /** 一次最多连着直接记下几份「没有可归纳的」周(月)归纳(防着写错了转不出来)。 */
         internal const val AUTO_SPANS_MAX = 64
-        const val OBSERVED_TOPICS = 40
-        const val OBSERVED_PEOPLE = 20
 
         /** 通知日志攒够这么多段没存的就存一次。 */
         const val JOURNAL_FLUSH_EVERY = 20

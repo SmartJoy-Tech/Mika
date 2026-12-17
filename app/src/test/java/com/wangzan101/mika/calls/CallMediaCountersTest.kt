@@ -106,6 +106,7 @@ class CallMediaCountersTest {
         counters.inputAccepted(pcm(450, -450), 160_000_000L)
         counters.eventReceived(VolcRealtimeEvent.InputAudioCommitted)
         counters.eventReceived(VolcRealtimeEvent.UserTranscriptionFailed)
+        counters.eventReceived(VolcRealtimeEvent.PriorUserTranscriptionFailed)
         counters.eventReceived(VolcRealtimeEvent.UserTranscriptionEmpty)
         counters.outputShellAccepted(0, captureSilencedMs = 2_000L)
 
@@ -113,7 +114,7 @@ class CallMediaCountersTest {
         assertEquals(2L, report.inputFramesAfterLastReply)
         assertEquals(1L, report.inputSignalFramesAfterLastReply)
         assertEquals(2_000L, report.captureSilencedMaxMs)
-        assertEquals(1L, report.recognitionFailures)
+        assertEquals(2L, report.recognitionFailures)
         assertEquals(1L, report.emptyRecognitions)
         assertEquals(1L, report.providerInputCommits)
         assertEquals(0L, report.completeTranscripts)

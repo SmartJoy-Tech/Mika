@@ -34,7 +34,7 @@ class DigestPoolTest {
         p.add("com.chat", listOf(entry(t0 + day - 9 * 3_600_000L - 1), entry(t0 + day)), listOf(NoteSignal(listOf(0, 1), "跨了午夜")), utc)
         assertEquals(20_001L, p.all().single().day)
         p.add("com.sms", listOf(entry(t0, title = "13812345678", pkg = "com.sms")), listOf(NoteSignal(listOf(0), "有人发来短信")), utc)
-        assertNull(p.all().last().title)
+        assertEquals("13812345678", p.all().last().title)
     }
 
     @Test fun purgeExpireAndRoundTrip() {

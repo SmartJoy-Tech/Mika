@@ -22,6 +22,7 @@
     <string name="tool_phone_run">連續操作手機</string>
     <string name="tool_list_device_files">檢視裝置檔案</string>
     <string name="tool_copy_device_file">複製裝置檔案</string>
+    <string name="tool_copy_media">複製相簿檔案</string>
     <string name="tool_process_files">處理檔案</string>
     <string name="tool_run_script">執行內建腳本</string>
     <string name="tool_read_file">讀檔案</string>
@@ -33,7 +34,7 @@
     <string name="tool_job_status">查看背景指令</string>
     <string name="tool_job_output">讀取背景指令輸出</string>
     <string name="tool_job_stop">停止背景指令</string>
-    <string name="tool_export_file">匯出檔案</string>
+    <string name="tool_hand_over_file">交檔案</string>
     <string name="tool_open_page">開啟網頁</string>
     <string name="tool_switch_tab">切換網頁標籤</string>
     <string name="tool_switch_version">切換網頁版本</string>
@@ -54,6 +55,7 @@
     <string name="tool_list_settings">檢視設定</string>
     <string name="tool_set_setting">修改設定</string>
     <string name="tool_save_skill">儲存技能</string>
+    <string name="tool_import_skill">匯入技能</string>
     <string name="tool_memory_search">查找記憶</string>
     <string name="tool_memory_save">寫入記憶</string>
     <string name="tool_memory_edit">修改記憶</string>
@@ -85,10 +87,27 @@
     <string name="tool_mika_login_site">請你登入網站</string>
     <string name="tool_mika_confirm_login">核對登入</string>
     <string name="tool_mika_favorites">常用網站</string>
-    <string name="tool_wechat_owner">發送到我的微信</string>
+    <string name="tool_channel_owner">發送到我的渠道</string>
     <string name="tool_phone_data_read">讀取手機資料</string>
     <string name="tool_phone_data_write">修改手機資料</string>
     <string name="tool_sms_send">傳送簡訊</string>
     <string name="tool_take_user_app">接手你螢幕上的 App</string>
     <string name="tool_present_to_user">把 App 放回你的螢幕</string>
+    <string name="tool_open_link">開啟連結</string>
+    <string name="tool_spawn_agent">派子任務查資料</string>
+    <string name="tool_schedule_task">管理定時任務</string>
+    <string name="tool_profile_edit">修改「關於你」</string>
+    <string name="tool_do_each">逐項處理</string>
+    <string name="tool_history_read">回看這個對話之前的內容</string>
+    <string name="tool_notices_read">讀取通知</string>
+    <string name="tool_view_user_screen">檢視你傳來的螢幕</string>
+    <string name="tool_view_past_screens">回看之前的螢幕</string>
+    <string name="tool_describe_screen">看圖辨識螢幕</string>
+    <string name="tool_find_visually">看圖查詢控制項</string>
+    <string name="tool_web_script">執行網頁腳本</string>
+    <string name="tool_web_interact">滑鼠鍵盤操作</string>
+    <string name="tool_task_memory_search">查找以前的任務</string>
+    <string name="tool_task_memory_timeline">檢視以前任務的步驟</string>
+    <string name="tool_task_memory_step">檢視以前任務的一步</string>
+    <string name="tool_update_directory_description">更新目錄說明</string>
 </resources>

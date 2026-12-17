@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_title">Chamadas com IA</string>
+    <string name="calls_title">Chamadas IA</string>
     <string name="calls_action_failed">Não foi possível realizar a ação. Verifique se o serviço está pronto e tente novamente.</string>
     <string name="calls_ai_active">A IA está atendendo à chamada</string>
     <string name="calls_answer_pending">Atendimento automático pendente</string>
@@ -12,12 +12,11 @@
     <string name="calls_sim">SIM para chamadas de saída</string>
     <string name="calls_default">Padrão</string>
     <string name="calls_key_missing">Não configurado</string>
-    <string name="calls_profile">Saudação e objetivo da chamada</string>
     <string name="calls_auto_answer">Atender chamadas recebidas automaticamente</string>
     <string name="calls_all_incoming">Incluir todos os números de origem</string>
     <string name="calls_all_note">Inclui números fora da lista e chamadas de números ocultos</string>
     <string name="calls_allowlist">Números autorizados para atendimento automático</string>
-    <string name="calls_privacy_note">O áudio só é enviado à plataforma de voz selecionada enquanto a IA atende à chamada. Nenhuma gravação é salva. As transcrições ficam criptografadas neste telefone; você pode assumir a chamada a qualquer momento.</string>
+    <string name="calls_privacy_note">O áudio da chamada só vai para o serviço de voz enquanto a IA atende. Nada é gravado por padrão.</string>
     <string name="calls_history_empty">Ainda não há chamadas com IA no histórico</string>
     <string name="calls_collapse">Recolher</string>
     <string name="calls_transcript">Mostrar transcrição</string>
@@ -33,12 +32,9 @@
     <string name="calls_save">Salvar</string>
     <string name="calls_cancel">Cancelar</string>
     <string name="calls_greeting">Saudação</string>
-    <string name="calls_instructions">Objetivo e instruções</string>
-    <string name="calls_duration">Tempo máximo da IA (0 = sem limite, 15–600 segundos)</string>
+    <string name="calls_greeting_empty">Sem saudação; espera a outra pessoa falar</string>
     <string name="calls_speaker">ID de voz da plataforma de voz selecionada</string>
     <string name="calls_audio_route">Rota de áudio da chamada</string>
-    <string name="calls_audio_verified">Confirmei que ambos os lados conseguem ouvir o áudio nas chamadas com IA neste telefone</string>
-    <string name="calls_verify_note">Faça ou atenda primeiro uma chamada de teste manualmente e confirme o áudio nos dois sentidos. Depois, ative o atendimento automático.</string>
     <string name="calls_tool_state">Estado da chamada</string>
     <string name="calls_tool_dial">Fazer chamada</string>
     <string name="calls_tool_hangup">Encerrar chamada</string>
@@ -63,7 +59,6 @@
     <string name="calls_no_transcript">Nenhuma transcrição foi salva para esta chamada.</string>
     <string name="calls_only_list">Apenas números da lista</string>
     <string name="calls_original_transcript">Transcrição da chamada</string>
-    <string name="calls_rules">Regras de atendimento</string>
     <string name="calls_setup_shell">Conecte primeiro o assistente integrado do Mika.</string>
     <string name="calls_sim_preferred">SIM preferido: %1$s</string>
     <string name="calls_sim_unavailable">SIM preferido indisponível. Escolha outro.</string>
@@ -91,6 +86,9 @@
     <string name="calls_history_search">Buscar número, resultado ou transcrição</string>
     <string name="calls_history_write_failed">Não foi possível salvar o histórico neste telefone. Alterações recentes podem não ser mantidas.</string>
     <string name="calls_instructions_entry">Instruções para a IA</string>
+    <string name="calls_notes_moved_situation">Todas as chamadas</string>
+    <string name="calls_notes_moved_title">Notas da chamada</string>
+    <string name="calls_instructions_count">%1$d ativas</string>
     <string name="calls_live_transcript">Transcrição ao vivo</string>
     <string name="calls_live_waiting">Aguardando a conversa…</string>
     <string name="calls_cancel_ai_answer">Cancelar atendimento com IA</string>
@@ -136,8 +134,9 @@
     <string name="calls_default_greeting">Olá, sou a Mika, assistente telefônica de IA. Gostaria que eu desse algum recado?</string>
     <string name="calls_task_greeting">Olá, sou a Mika, assistente telefônica de IA. Agora é um bom momento para conversar?</string>
     <string name="calls_closing_line">Nosso tempo está quase acabando, vamos encerrar por aqui. Tchau.</string>
-    <string name="calls_audio_probe_ready">O caminho de áudio está pronto, mas o áudio bidirecional ainda precisa de uma chamada de teste</string>
+    <string name="calls_audio_probe_ready">O caminho de áudio está pronto</string>
     <string name="calls_audio_probe_unavailable">O assistente integrado não conseguiu detectar o áudio da chamada</string>
+    <string name="calls_audio_needs_shell">O áudio de chamadas precisa rodar como shell, mas o assistente está rodando como root. Inicie o Shizuku pela depuração sem fio em vez de root, ou no Mika mude Transporte de shell para Depuração sem fio.</string>
     <string name="calls_history_summary_updated">Resumo atualizado</string>
     <string name="calls_voice_briefing_left_foreground">Saiu do primeiro plano, chamada não realizada</string>
     <string name="calls_voice_briefing_greeting">Diga para que é esta ligação, estou ouvindo.</string>
@@ -152,4 +151,15 @@
     <string name="calls_result_handed_off_to_dialer">Transferida para o discador</string>
     <string name="calls_result_answer_canceled">Atendimento por IA cancelado</string>
     <string name="calls_label_value">%1$s: %2$s</string>
+    <string name="calls_prepare_done">O modo acompanhante de chamadas está configurado</string>
+    <string name="calls_turned_off_dialer_works">As chamadas com IA estão desativadas; o discador do sistema funciona normalmente</string>
+    <string name="calls_audio_conflict_hint">Se nas chamadas só um dos lados é ouvido, outro recurso do telefone pode estar usando o áudio da chamada, como a gravação automática de chamadas ou um assistente de chamadas com IA. Desative-o e tente de novo.</string>
+    <string name="calls_audio_conflict_hint_xiaomi">Em telefones Xiaomi, Redmi e POCO: nas configurações do app Telefone, desative a gravação automática de chamadas e o assistente de chamadas com IA (chamadas Xiao Ai).</string>
+    <string name="calls_voice_openai_key">Chave de API da OpenAI</string>
+    <string name="calls_audio_check_title">Os dois lados se ouviram?</string>
+    <string name="calls_audio_check_text">Nessa ligação com IA, a Mika e a outra pessoa se ouviram? O registro da ligação mostra o que foi ouvido.</string>
+    <string name="calls_audio_check_ok">Sim</string>
+    <string name="calls_audio_check_bad">Não</string>
+    <string name="calls_audio_check_off">O atendimento automático foi desativado. Tente outra opção em “%1$s” e ative de novo.</string>
+    <string name="calls_audio_check_note">Depois da primeira ligação com IA, a Mika pergunta uma vez se os dois lados se ouviram. Se não, o atendimento automático é desativado.</string>
 </resources>

@@ -11,7 +11,7 @@ class ModelErrorReasonTest {
         val failure = StopRules.modelFailed(ModelError.RateLimited(null))
         assertEquals(FailKind.Model, failure.kind)
         assertEquals(FailureCode.ModelRateLimited, failure.code)
-        assertEquals(null, StopRules.modelFailed(ModelError.Network()).code)
+        assertEquals(FailureCode.Network, StopRules.modelFailed(ModelError.Network()).code)
     }
 
     /** 找不到模型:知道模型名时说清是哪个、去哪改、模型名大概长什么样;不知道时退回一般的说法。 */
@@ -109,4 +109,19 @@ class ModelErrorReasonTest {
         assertFalse(cut.contains("接口类型"))
         assertTrue(StopRules.modelFailed(ModelError.BadResponse("流式响应不是合法 JSON")).reason.contains("请检查 Base URL 和接口类型是否匹配"))
     }
+
+    /** 界面装了翻译后,core 产出的失败说明按失败码取界面文案;码和参数原样带着。 */
+    @Test fun installedTranslationRendersEveryStopRule() {
+        try {
+            FailureTexts.localized = { "L:$it" }
+            assertEquals("L:${FailureCode.StepLimit(5)}", StopRules.stepLimit(5).reason)
+            assertEquals(FailureCode.NoAnswer, StopRules.noAnswer().code)
+            assertTrue(StopRules.modelFailed(ModelError.Server(502)).reason.startsWith("L:Server"))
+            assertTrue(StopRules.modelFailed(IllegalStateException("x")).code is FailureCode.ModelException)
+        } finally {
+            FailureTexts.localized = null
+        }
+    }
 }
+
+private fun userReason(e: ModelError): String = FailureTexts.text(FailureCode.of(e))

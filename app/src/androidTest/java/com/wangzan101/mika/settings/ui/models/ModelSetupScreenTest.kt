@@ -1,5 +1,6 @@
 package com.wangzan101.mika.settings.ui.models
 
+import com.wangzan101.mika.core.agent.ContextLimits
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.OpenAiServiceTier
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.settings.AesGcmKeyCipher
+import com.wangzan101.mika.settings.BaseUrlUpdate
 import com.wangzan101.mika.settings.ModelContextSettings
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
@@ -74,6 +76,9 @@ class ModelSetupScreenTest {
         saveUntested = { calls += "save untested" },
         openProvider = { calls += "provider $it" }, pickRole = { calls += "role $it" }, next = { calls += "next" },
         openUsage = { calls += "usage" }, openDecision = { calls += "decision" }, openSignIn = { calls += "signin $it" },
+        openAdvanced = { calls += "advanced" }, openWebSearch = { calls += "web search" },
+        openDirectory = { calls += "directory $it" },
+        directory = VendorDirectoryActions(pick = { calls += "vendor ${it.id}" }, signIn = { calls += "accounts" }, local = {}, custom = {}),
     )
 
     private val form = AddForm.of(ProviderPresets.all.first()).copy(apiKey = "sk")
@@ -98,28 +103,21 @@ class ModelSetupScreenTest {
         assertEquals(listOf("start"), calls)
     }
 
-    @Test fun firstVisitShowsFormAndNextIsDisabled() {
+    /**
+     * 第一次上手、还没有服务商:目录直接摊在页面上,点一家进它的填 Key 页;选不了的主模型卡不放;
+     * 「下一步」要等选好主模型,「稍后再说」一直能点,同样往后走。
+     */
+    @Test fun firstVisitShowsDirectoryAndNextIsDisabled() {
         show(ModelSetupUi(form))
         compose.onNodeWithTag("setup-next").assertIsNotEnabled()
-        // 上面多了「用账号登录」一组,按钮可能在屏幕外:先滚到再点
-        compose.onNodeWithTag("setup-test").performScrollTo().assertIsEnabled().performClick()
-        compose.onNodeWithTag("preset-Kimi").performScrollTo().performClick()
-        assertEquals(listOf("test", "preset Kimi"), calls)
-    }
-
-    /** 「不测试,直接保存」先问一次:说清后果,取消了就什么都不做,确认了才存。 */
-    @Test fun saveWithoutTestAsksBeforeSaving() {
-        show(ModelSetupUi(form))
-        compose.onNodeWithTag("setup-save-untested").performScrollTo().performClick()
-        compose.onNodeWithText(ModelSetupCopy.SAVE_UNTESTED_TITLE).assertIsDisplayed()
-        compose.onNodeWithText(ModelSetupCopy.SAVE_UNTESTED_BODY).assertIsDisplayed()
-        // 取消:什么都没存
-        compose.onNodeWithText("取消").performClick()
-        assertTrue(calls.isEmpty())
-        // 确认:存
-        compose.onNodeWithTag("setup-save-untested").performScrollTo().performClick()
-        compose.onNodeWithText(ModelSetupCopy.SAVE_UNTESTED_CONFIRM).performClick()
-        assertEquals(listOf("save untested"), calls)
+        compose.onNodeWithTag("role-main").assertDoesNotExist()
+        compose.onNodeWithTag("setup-later").assertIsEnabled().performClick()
+        assertEquals(listOf("next"), calls)
+        calls.clear()
+        compose.onNodeWithTag("setup-test").assertDoesNotExist()
+        compose.onNodeWithTag("vendor-kimi").performScrollTo().performClick()
+        compose.onNodeWithTag("vendor-signin").performScrollTo().performClick()
+        assertEquals(listOf("vendor kimi", "accounts"), calls)
     }
 
     @Test fun connectedProvidersAreListedAndNextEnables() {
@@ -136,21 +134,34 @@ class ModelSetupScreenTest {
         compose.onNodeWithTag("provider-通义千问").performScrollTo().performClick()
         compose.onNodeWithTag("role-vision").performScrollTo().performClick()
         compose.onNodeWithTag("setup-next").assertIsEnabled().performClick()
-        assertEquals(listOf("open form", "provider p2", "role Vision", "next"), calls)
+        assertEquals(listOf("directory Chat", "provider p2", "role Vision", "next"), calls)
     }
 
-    @Test fun settingsPageShowsAllThreeRolesWithoutBottomButton() {
+    /** 模型页只列主模型和看图模型,网页搜索和「高级设置」各一行;轻量模型在高级设置里。 */
+    @Test fun settingsPageShowsMainAndVisionWithoutBottomButton() {
         show(connected(RoleChoices(main = "c1", vision = RoleChoice.Off, light = RoleChoice.SameAsMain)), onboarding = false)
         compose.onNodeWithText(ModelsCopy.TITLE).assertIsDisplayed()
         compose.onNodeWithText(ModelsCopy.LEAD).assertDoesNotExist()
         // 改动当场生效,左上角返回就行
         compose.onNodeWithTag("setup-next").assertDoesNotExist()
-        ModelRole.entries.forEach { compose.onNodeWithText(ModelsCopy.roleLabel(it)).assertIsDisplayed() }
+        PAGE_ROLES.forEach { compose.onNodeWithText(ModelsCopy.roleLabel(it)).assertIsDisplayed() }
         compose.onNodeWithText(ModelsCopy.OFF).assertIsDisplayed()
         compose.onNodeWithText(ModelsCopy.OFF_NOTE).assertIsDisplayed()
+        compose.onNodeWithTag("role-light").assertDoesNotExist()
+        compose.onNodeWithTag("models-decision").assertDoesNotExist()
+        compose.onNodeWithTag("models-web-search").performScrollTo().performClick()
+        compose.onNodeWithTag("models-advanced").performScrollTo().performClick()
+        assertEquals(listOf("web search", "advanced"), calls)
+    }
+
+    /** 高级设置页:轻量模型、决策模型的入口都在。 */
+    @Test fun advancedPageHoldsLightModelAndDecision() {
+        val ui = connected(RoleChoices(main = "c1", vision = RoleChoice.Off, light = RoleChoice.SameAsMain))
+        compose.setContent { MikaTheme { androidx.compose.foundation.layout.Column { AdvancedModelsContent(ui, actions) } } }
         compose.onNodeWithText(ModelsCopy.SAME_AS_MAIN).assertIsDisplayed()
         compose.onNodeWithTag("role-light").performClick()
-        assertEquals(listOf("role Light"), calls)
+        compose.onNodeWithTag("models-decision").performClick()
+        assertEquals(listOf("role Light", "decision"), calls)
     }
 
     @Test fun settingsShowsSelectedTtsModelInTheSameRoleCardStyle() {
@@ -164,8 +175,9 @@ class ModelSetupScreenTest {
                 )
             }
         }
+        // 模型名和服务商在同一行副标题里(「tts-a · DeepSeek」)
         compose.onNodeWithTag("role-voice").performScrollTo()
-            .assertTextContains("tts-a").assertTextContains("DeepSeek").performClick()
+            .assertTextContains("tts-a", substring = true).assertTextContains("DeepSeek", substring = true).performClick()
         assertEquals(listOf("voice"), calls)
     }
 
@@ -215,8 +227,9 @@ class ModelSetupScreenTest {
         compose.onNodeWithTag("voice-hub-stt").performScrollTo().performClick()
         compose.onNodeWithTag("voice-hub-tts").performScrollTo().performClick()
         compose.onNodeWithTag("voice-hub-call-mode").performScrollTo().performClick()
-        compose.onNodeWithTag("voice-hub-services").performScrollTo().performClick()
-        assertEquals(listOf("stt", "tts", "callMode", "services"), calls)
+        // 语音账号在「服务商」里管,模型页不再单列「语音服务」
+        compose.onNodeWithTag("voice-hub-services").assertDoesNotExist()
+        assertEquals(listOf("stt", "tts", "callMode"), calls)
     }
 
     @Test fun voiceSettingsShowsSavedChoiceWithoutModelList() {
@@ -252,15 +265,9 @@ class ModelSetupScreenTest {
         compose.onNodeWithText(UsageCopy.TITLE).assertDoesNotExist()
     }
 
-    @Test fun decisionModelHasAnIndependentSettingsEntry() {
-        show(connected(), onboarding = false)
-        compose.onNodeWithText("决策模型 · Jev").performScrollTo().performClick()
-        assertEquals(listOf("decision"), calls)
-    }
-
     @Test fun decisionModelIsNotAnOnboardingRequirement() {
         show(connected(), onboarding = true)
-        compose.onNodeWithText("决策模型 · Jev").assertDoesNotExist()
+        compose.onNodeWithTag("models-decision").assertDoesNotExist()
         compose.onNodeWithTag("setup-next").assertIsEnabled()
     }
 
@@ -269,12 +276,16 @@ class ModelSetupScreenTest {
         modelFactory = { _, _, _, _ -> error("Navigation must not run inference") },
     )
 
+    /** 选择页的「添加服务商」打开目录(筛好「聊天」),点一家进填 Key 页;一路返回落回这个选择页。 */
     private fun openFormAndGoBack(pickerTitle: String) {
         compose.awaitOne(ModelsCopy.ADD_PROVIDER).performScrollTo().performClick()
+        compose.onNodeWithTag("vendor-kimi").performScrollTo().performClick()
         compose.onNodeWithTag("setup-test").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("vendor-kimi").assertExists()
+        compose.onNodeWithContentDescription("返回").performClick()
         compose.awaitOne(pickerTitle).assertIsDisplayed()
-        compose.onNodeWithTag("setup-test").assertDoesNotExist()
+        compose.onNodeWithTag("vendor-kimi").assertDoesNotExist()
     }
 
     @Test fun addProviderReturnsToEachRole() {
@@ -284,9 +295,13 @@ class ModelSetupScreenTest {
         assertTrue(store.use(ModelRole.Main, p.id, id, caps))
         compose.setContent { MikaTheme { ModelSetupScreen(store, onboarding = false, onBack = {}, onDone = {}) } }
         for (role in ModelRole.entries) {
+            // 轻量模型在「高级设置」里选
+            val viaAdvanced = role !in PAGE_ROLES
+            if (viaAdvanced) compose.onNodeWithTag("models-advanced").performScrollTo().performClick()
             compose.onNodeWithTag("role-${role.name.lowercase()}").performScrollTo().performClick()
             openFormAndGoBack(ModelsCopy.roleName(role))
             compose.onNodeWithContentDescription("返回").performClick()
+            if (viaAdvanced) compose.onNodeWithContentDescription("返回").performClick()
         }
     }
 
@@ -296,10 +311,15 @@ class ModelSetupScreenTest {
         val p = store.connect("Local", deepseek.kind, "https://local.test/v1", null, listOf(ListedModel(id)))
         for (role in ModelRole.entries) assertTrue(store.use(role, p.id, id, caps))
         compose.setContent { MikaTheme { ModelSetupScreen(store, onboarding = false, onBack = {}, onDone = {}) } }
+        compose.onNodeWithTag("models-advanced").performScrollTo().performClick()
         for (role in ModelRole.entries) {
+            // 故障转移链在「高级设置」里的「备用模型」子页
+            compose.onNodeWithTag("models-fallbacks").performScrollTo().performClick()
             compose.onNodeWithText("${ModelsCopy.roleName(role)} 故障转移链").performScrollTo().performClick()
             compose.onNodeWithTag("role-fallback-${role.name.lowercase()}-0").performScrollTo().performClick()
             openFormAndGoBack(ModelsCopy.fallbackLabel(role, 0))
+            compose.onNodeWithContentDescription("返回").performClick()
+            compose.awaitOne("备用模型").assertIsDisplayed()
             compose.onNodeWithContentDescription("返回").performClick()
         }
     }
@@ -309,6 +329,7 @@ class ModelSetupScreenTest {
         val provider = store.connect("Test", deepseek.kind, "https://example.test/v1", null, listOf(ListedModel("m")))
         store.use(ModelRole.Main, provider.id, "m", caps.copy(contextTokens = 32_000))
         compose.setContent { MikaTheme { ModelSetupScreen(store, onboarding = false, onBack = {}, onDone = {}) } }
+        compose.onNodeWithTag("models-advanced").performScrollTo().performClick()
         val open = compose.onNodeWithTag("context-main")
         val window = compose.onNodeWithTag("context-window")
         val trigger = compose.onNodeWithTag("context-trigger")
@@ -323,8 +344,10 @@ class ModelSetupScreenTest {
             save.assertIsNotEnabled()
         }
         window.performTextReplacement("1000000")
-        preview.assertTextContains("967000", substring = true)
-        for (invalid in listOf("499999", "980001", "+600000")) {
+        // 触发点、可填范围按和页面同一条规则算(窗口扣掉回复上限的预留,见 ContextLimits),预留改了测试不用跟着改数
+        val limits = ContextLimits.of(1_000_000)
+        preview.assertTextContains(limits.trigger.toString(), substring = true)
+        for (invalid in listOf((limits.minTrigger - 1).toString(), (limits.usable + 1).toString(), "+600000")) {
             trigger.performTextReplacement(invalid)
             save.assertIsNotEnabled()
         }
@@ -548,24 +571,31 @@ class ModelSetupScreenTest {
 
     private val grok = Provider("p3", "xAI / Grok", ProviderConfig.Kind.Xai, "https://api.x.ai/v1", listOf(ListedModel("grok-4"), ListedModel("grok-4-fast")))
 
-    @Test fun addFormListsAccountSignInsAboveApiKeys() {
-        show(ModelSetupUi(form))
-        compose.onNodeWithText(ModelsCopy.SIGN_IN_GROUP).assertIsDisplayed()
-        compose.onNodeWithText(ModelsCopy.KEY_GROUP).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("signin-chatgpt").performScrollTo().performClick()
-        compose.onNodeWithTag("signin-xai").performScrollTo().performClick()
-        compose.onNodeWithTag("signin-openrouter").performScrollTo().performClick()
-        assertEquals(listOf("signin ChatGpt", "signin Xai", "signin OpenRouter"), calls)
-    }
-
-    @Test fun signedInAccountRowOpensTheProvider() {
-        // 已有服务商时「添加服务商」是单独的子页(见 ModelSetupScreen 的 ModelSubPage.AddProvider),照它的样子渲染
-        val ui = ModelSetupUi(form, formOpen = true, providers = listOf(grok), xaiAccount = SubscriptionAccount("me@example.com", signedIn = true))
-        compose.setContent { MikaTheme { Page(ModelsCopy.ADD_PROVIDER, onBack = {}) { AddProviderForm(ui, actions, standalone = true) } } }
+    /** 目录底部「用账号登录」的小面板:三家各一行,没登录的打开登录说明,已登录的打开详情。 */
+    @Test fun accountsSheetListsSignInsAndOpensTheSignedInProvider() {
+        val ui = ModelSetupUi(form, providers = listOf(grok), xaiAccount = SubscriptionAccount("me@example.com", signedIn = true))
+        compose.setContent {
+            MikaTheme { AccountsSheet(ui, onOpen = { calls += "signin $it" }, openProvider = { calls += "provider $it" }, dismiss = {}) }
+        }
         compose.onNodeWithTag("signin-xai-signed-in", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("signin-openrouter-signed-in", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithTag("signin-xai").performScrollTo().performClick()
-        assertEquals(listOf("provider p3"), calls)
+        compose.onNodeWithTag("signin-chatgpt").performClick()
+        compose.onNodeWithTag("signin-openrouter").performClick()
+        compose.onNodeWithTag("signin-xai").performClick()
+        assertEquals(listOf("signin ChatGpt", "signin OpenRouter", "provider p3"), calls)
+    }
+
+    /** 服务商页把「添加服务商」目录直接摊在已添加的服务商下面;目录里标「已接」的一家点了打开详情,不再开一个空的填 Key 页。 */
+    @Test fun addedVendorInDirectoryOpensItsDetail() {
+        val store = navStore()
+        store.connect("DeepSeek", deepseek.kind, deepseek.baseUrl, null, listOf(ListedModel("deepseek-chat")))
+        compose.setContent { MikaTheme { ModelSetupScreen(store, onboarding = false, onBack = {}, onDone = {}) } }
+        compose.onNodeWithText(ModelsCopy.PROVIDERS).performScrollTo().performClick()
+        compose.onNodeWithTag("provider-DeepSeek").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("vendor-add").assertDoesNotExist()
+        compose.onNodeWithTag("vendor-deepseek").performScrollTo().performClick()
+        compose.onNodeWithTag("provider-base-url").performScrollTo().assertExists()
+        compose.onNodeWithTag("setup-test").assertDoesNotExist()
     }
 
     @Test fun xaiSheetWarnsFirstThenShowsTheCode() {
@@ -610,5 +640,51 @@ class ModelSetupScreenTest {
         compose.onNodeWithText(ModelsCopy.SET_MAIN).performScrollTo().performClick()
         compose.onNodeWithText(ModelsCopy.CHATGPT_SIGN_OUT).performScrollTo().performClick()
         assertEquals(listOf("main", "out"), got)
+    }
+
+    @Test fun providerDetailEditsBaseUrlInPlaceAndShowsErrors() {
+        var provider by mutableStateOf(
+            Provider("p-lan", "Ollama", ProviderConfig.Kind.OpenAiCompat, "http://192.168.1.10:11434/v1"),
+        )
+        var outcome = BaseUrlUpdate.Updated
+        val submitted = mutableListOf<String>()
+        val ui = ModelSetupUi(form, providers = listOf(provider))
+        compose.setContent {
+            MikaTheme {
+                ProviderDetailContent(
+                    ui.copy(providers = listOf(provider)),
+                    provider,
+                    ProviderDetailActions(
+                        updateBaseUrl = { raw ->
+                            submitted += raw
+                            if (outcome == BaseUrlUpdate.Updated) {
+                                provider = provider.copy(baseUrl = Provider.cleanBaseUrl(raw) ?: raw)
+                            }
+                            outcome
+                        },
+                    ),
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("provider-base-url").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("provider-url-input").assertIsDisplayed()
+
+        compose.onNodeWithTag("provider-url-input").performTextReplacement("http://")
+        compose.onNodeWithTag("provider-url-save").assertIsNotEnabled()
+        compose.onNode(hasText(appString(R.string.provider_url_invalid)) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+
+        outcome = BaseUrlUpdate.Duplicate
+        compose.onNodeWithTag("provider-url-input").performTextReplacement("http://192.168.1.20:11434/v1")
+        compose.onNodeWithTag("provider-url-save").assertIsEnabled().performClick()
+        compose.onNode(hasText(appString(R.string.provider_url_duplicate)) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        compose.onNodeWithTag("provider-url-input").assertIsDisplayed()
+
+        outcome = BaseUrlUpdate.Updated
+        compose.onNodeWithTag("provider-url-input").performTextReplacement("http://machine.local:11434/v1")
+        compose.onNodeWithTag("provider-url-save").assertIsEnabled().performClick()
+        compose.onNodeWithTag("provider-url-input").assertDoesNotExist()
+        assertEquals(listOf("http://192.168.1.20:11434/v1", "http://machine.local:11434/v1"), submitted)
+        compose.onNodeWithText(ModelsCopy.shortUrl("http://machine.local:11434/v1")).assertIsDisplayed()
     }
 }

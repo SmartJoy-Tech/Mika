@@ -239,13 +239,9 @@ class NoticeLearnTest {
     @Test fun badLabelsAreDropped() {
         fun one(label: String) = parse("""{"signals":[{"ids":["n1"],"new":{"kind":"interest","label":${kotlinx.serialization.json.JsonPrimitive(label)}}}]}""")!!
         assertEquals(mapOf(LearnDrop.BadLabel to 1), one("  ​ ").dropped)
-        assertEquals(mapOf(LearnDrop.UrlLike to 1), one("see https://x.y").dropped)
-        assertEquals(mapOf(LearnDrop.UrlLike to 1), one("shop.example.com deals").dropped)
-        assertEquals(mapOf(LearnDrop.UrlLike to 1), one("www.foo").dropped)
-        // 截短前的整段都查:藏在 24 字之后的网址也挡住
-        assertEquals(mapOf(LearnDrop.UrlLike to 1), one("a".repeat(30) + " t.cn/abc").dropped)
-        assertEquals(mapOf(LearnDrop.LongDigits to 1), one("order 123456").dropped)
-        assertEquals(mapOf(LearnDrop.LongDigits to 1), one("单号１２３４５６").dropped) // 全角数字
+        // 网址、单号照留
+        assertEquals(emptyMap<LearnDrop, Int>(), one("shop.example.com deals").dropped)
+        assertEquals(emptyMap<LearnDrop, Int>(), one("order 123456").dropped)
         assertEquals(mapOf(LearnDrop.Sensitive to 1), one("验证码 4821").dropped)
         // 主程序那一关不认的叫法也挡(5 位以内的数字本来过得了长串数字那一条)
         assertEquals(mapOf(LearnDrop.Sensitive to 1), one("登录码 4821").dropped)

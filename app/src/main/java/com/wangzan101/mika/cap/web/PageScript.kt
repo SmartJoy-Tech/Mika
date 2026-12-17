@@ -4,6 +4,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.wangzan101.mika.core.cap.web.PageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -49,8 +50,11 @@ sealed interface FieldValue {
  * 页面上只有一个随机名字的桥函数,要用只有这里知道的密钥才能取到接口;页面拿不到任何通往 App 的入口,
  * 结果全部由这里经 evaluateJavascript 取回。主文档换了而脚本不在时,下次调用自动补注入。
  */
-/** [useDocumentStart] 为 false 时只在加载完成后注入(系统不支持文档开始注入时就是这样;测试也用它)。 */
-class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean = true) {
+/**
+ * [useDocumentStart] 为 false 时只在加载完成后注入(系统不支持文档开始注入时就是这样;测试也用它)。
+ * [downloadsOnly] 为真时页面里只装下载要用的部分(读 blob:、取下载名),不挂读屏用的 DOM 监听:用户自己的浏览器用它。
+ */
+class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean = true, private val downloadsOnly: Boolean = false) {
     /** 页面上桥函数的名字;加载完成后注入时每个文档换一个(连同密钥),文档开始注入时固定用注册时的那一对。 */
     @Volatile internal var bridgeName = newBridgeName()
         private set
@@ -58,7 +62,8 @@ class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean 
     private val source: String by lazy {
         tab.view.context.assets.open(ASSET).bufferedReader().use { it.readText() }
     }
-    private val bootstrap: String get() = "(\n$source\n)(${quote(bridgeName)},${quote(secret)})"
+    private val bootstrap: String get() =
+        "(\n$source\n)(${quote(bridgeName)},${quote(secret)}${if (downloadsOnly) ",{downloadsOnly:true}" else ""})"
     private var documentStartRegistered = false
 
     /** 是否走文档开始注入;为 false 时页面脚本可能先于本脚本改动全局对象。 */
@@ -67,16 +72,21 @@ class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean 
 
     /** 注册文档开始注入(只做一次),并在当前文档里还没有时注入。 */
     suspend fun install() {
-        withContext(Dispatchers.Main) {
-            if (!documentStartRegistered) {
-                documentStartRegistered = true
-                if (useDocumentStart && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                    WebViewCompat.addDocumentStartJavaScript(tab.view, bootstrap, setOf("*"))
-                    documentStart = true
-                }
-            }
-        }
+        withContext(Dispatchers.Main) { registerDocumentStart() }
         if (!present()) inject()
+    }
+
+    /**
+     * 只注册文档开始注入(只做一次;主线程),当前文档不管:标签刚建好、还没加载时调,第一页起就在。
+     * 系统不支持时什么也不做,脚本留到第一次调用时再补注入。
+     */
+    fun registerDocumentStart() {
+        if (documentStartRegistered) return
+        documentStartRegistered = true
+        if (useDocumentStart && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(tab.view, bootstrap, setOf("*"))
+            documentStart = true
+        }
     }
 
     private suspend fun present(): Boolean =
@@ -136,9 +146,12 @@ class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean 
 
     /**
      * 让页面脚本把 blob: 内容读成 base64,分段取回再解码。页面报的长度与每段内容都按 [BlobChunks] 的上限核;
-     * 等结果超时、出错都让页面丢掉这份内容(页面那边另有到期自清)。
+     * 网页已经 revoke 掉的 blob: 网址,页面脚本用注入时记下的内容读(见 page.js「blob: 下载」)。
+     * 每段约 2MB 的回话解析、拼接与解码都在后台线程。等结果超时、出错、被取消都让页面丢掉这份内容(页面那边另有到期自清)。
      */
-    suspend fun readBlob(url: String, maxBytes: Long): Blob {
+    suspend fun readBlob(url: String, maxBytes: Long): Blob = withContext(Dispatchers.Default) { readBlobChunks(url, maxBytes) }
+
+    private suspend fun readBlobChunks(url: String, maxBytes: Long): Blob {
         val token = nextToken()
         try {
             if (call("startBlob(${quote(token)},${quote(url)},$maxBytes)") == null) return Blob.Failed(BlobChunks.UNREADABLE)
@@ -157,7 +170,7 @@ class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean 
                 is BlobChunks.Outcome.Failed -> Blob.Failed(o.error)
             }
         } finally {
-            call("blobDone(${quote(token)})")
+            if (!tab.destroyed) withContext(NonCancellable) { call("blobDone(${quote(token)})") }
         }
     }
 
@@ -188,12 +201,12 @@ class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean 
 
     /**
      * 整页可读文字(PageText 的 JSON)。[scroll] 为真时读第一页前先往下滚至多 5 屏触发懒加载,读完复位;
-     * 核实结果时用 false,不碰页面的滚动位置。
+     * 核实结果时用 false,不碰页面的滚动位置。[whole] 为真时读整个 body,不只主内容区。
      */
-    suspend fun readPage(maxChars: Int, offset: Int, scroll: Boolean = true): String {
+    suspend fun readPage(maxChars: Int, offset: Int, scroll: Boolean = true, whole: Boolean = false): String {
         val token = nextToken()
         val max = maxChars.coerceIn(1, MAX_READ_CHARS)
-        if (call("startRead(${quote(token)},$max,${offset.coerceAtLeast(0)},$scroll)") == null) return error("read_failed", "page script unavailable")
+        if (call("startRead(${quote(token)},$max,${offset.coerceAtLeast(0)},$scroll,$whole)") == null) return error("read_failed", "page script unavailable")
         val r = poll(token, READ_TIMEOUT_MS)
         if (r == null) {
             call("discard(${quote(token)})")
@@ -201,6 +214,10 @@ class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean 
         }
         return r.toString()
     }
+
+    /** 在页面内匹配整页可见文字;读不到时返回 null。 */
+    suspend fun containsText(value: String): Boolean? =
+        (call("containsText(${quote(value)})") as? JsonPrimitive)?.booleanOrNull
 
     /** web_read_page 的整页读取(分段、可折叠的列表块、质量迹象;格式见 PageDigest),不滚动;读不到为 null。 */
     suspend fun digest(): JsonObject? {

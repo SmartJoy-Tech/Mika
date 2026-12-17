@@ -61,6 +61,8 @@ class FakeWebPort : WebPort {
     override suspend fun screenshotPng(): ByteArray? = null
     override suspend fun tapRef(ref: String, snapshotId: String): ActionResult { calls += "tapRef $ref $snapshotId"; return result }
     override suspend fun tapXY(x: Int, y: Int): ActionResult { calls += "tapXY $x $y"; return result }
+    override suspend fun longPressRef(ref: String, snapshotId: String, holdMs: Long): ActionResult { calls += "longPressRef $ref $snapshotId $holdMs"; return result }
+    override suspend fun longPressXY(x: Int, y: Int, holdMs: Long): ActionResult { calls += "longPressXY $x $y $holdMs"; return result }
     override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult { calls += "type $ref $text"; return result }
     override suspend fun clearText(ref: String?, snapshotId: String?): ActionResult { calls += "clear $ref"; return result }
     override suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean): ActionResult { calls += "scroll"; return result }
@@ -109,7 +111,10 @@ class FakeWebPort : WebPort {
         if (!downloadsAvailable) throw UnsupportedOperationException("downloads")
         return downloadList
     }
+    /** 最近一次 upload 收到的 snapshotId:核对稳定编号是否已换回端口那一屏。 */
+    var uploadSnapshotId: String? = null
     override suspend fun upload(ref: String, snapshotId: String, paths: List<String>): ActionResult {
+        uploadSnapshotId = snapshotId
         calls += "upload $ref ${paths.joinToString(",")}"; return result
     }
     override suspend fun historyBack(): ActionResult { calls += "historyBack"; return result }

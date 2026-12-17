@@ -34,7 +34,8 @@ class CallTaskBriefTest {
         assertTrue(prompt.contains("1. 最晚几点营业？\n2. 需要带什么材料？"))
         assertTrue(prompt.contains("背景（供理解，不要念出私人背景）：店员换班"))
         assertTrue(prompt.contains("授权边界（不得扩大）：不替机主预约"))
-        assertTrue(prompt.contains("核对通话对象"))
+        assertTrue(prompt.contains("对方接话后直接用一句话说明来意"))
+        assertTrue(prompt.contains("如对方不方便，不透露细节"))
         assertTrue(prompt.contains("不得索取或透露密码、验证码或支付凭据"))
         assertTrue(prompt.contains("均不代表目标完成"))
         assertFalse(prompt.contains("不应渗入"))
@@ -78,4 +79,15 @@ class CallTaskBriefTest {
     private fun sessionInstructions(prompt: String): String =
         Json.parseToJsonElement(VolcRealtimeProtocol.create("test", VolcRealtimeConfig(systemPrompt = prompt)))
             .jsonObject.getValue("session").jsonObject.getValue("instructions").jsonPrimitive.content
+
+    @Test fun sceneAddsWhatTheOtherSideUsuallyAsksAndUnknownScenesAreDropped() {
+        val brief = CallTaskBrief("订周五晚上两位", scene = "restaurant").validatedSnapshot()
+        assertEquals("restaurant", brief.scene)
+        assertTrue(CallPolicy.prompt("", CallDirection.OUTGOING, task = brief).contains("这类电话对方常会问：几位"))
+        assertTrue(CallPolicy.prompt("", CallDirection.OUTGOING, task = brief, languageTag = "en").contains("often asks about: party size"))
+        assertFalse(CallPolicy.prompt("", CallDirection.OUTGOING, task = CallTaskBrief("订周五晚上两位")).contains("这类电话对方常会问"))
+        assertEquals("", CallTaskBrief("报警", scene = "110").validatedSnapshot().scene)
+        // 旧记录没有 scene 这一项也读得出来
+        assertEquals("", Json.decodeFromString(CallTaskBrief.serializer(), """{"goal":"问营业时间"}""").scene)
+    }
 }

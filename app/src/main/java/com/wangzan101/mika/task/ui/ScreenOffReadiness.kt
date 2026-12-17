@@ -16,6 +16,8 @@ internal enum class PlanUnlockReadiness {
     NeedsCredential,
     /** 上次解锁失败后停用,要用户重新核对凭据。 */
     Blocked,
+    /** 系统不支持在锁屏上输凭据(安卓 13 以下)而手机设了锁屏密码:锁屏时不能自动运行,手机步骤等用户解锁。 */
+    Unsupported,
     /** 两个开关都没开:手机步骤等用户解锁,提醒、网页、沙箱步骤不受影响。 */
     Off,
 }
@@ -25,14 +27,24 @@ internal data class ScreenOffReadiness(
     val exactAlarm: Boolean,
     val battery: PlanBatteryPolicy,
     val unlock: PlanUnlockReadiness,
-)
+) {
+    /** 要用户去处理的几项:精确闹钟没开、电池受限、解锁要补凭据或被停用。用户自己没开解锁、系统不支持的不算。 */
+    val pending: Int get() = listOf(
+        !exactAlarm,
+        battery == PlanBatteryPolicy.Restricted,
+        unlock == PlanUnlockReadiness.NeedsCredential || unlock == PlanUnlockReadiness.Blocked,
+    ).count { it }
+}
 
-/** 按任务运行时实际走的分流判断:本机开关开着走本机,否则看远程开关(见 RunPhoneStage.assembleGate)。 */
-internal fun unlockReadiness(config: DeviceAccessConfig, deviceSecure: Boolean): PlanUnlockReadiness {
-    if (!config.localEnabled && !config.enabled) return PlanUnlockReadiness.Off
-    val blocked = if (config.localEnabled) config.localBlocked else config.blocked
+/**
+ * 定时任务走本机那个占位(见 RunPhoneStage.assembleGate),所以看本机的停用标记。
+ * [credentialUnlock] 是系统支不支持在锁屏上输凭据(见 CredentialUnlock);不支持且设了锁屏密码时开关怎么开都解不了。
+ */
+internal fun unlockReadiness(config: DeviceAccessConfig, deviceSecure: Boolean, credentialUnlock: Boolean = true): PlanUnlockReadiness {
+    if (deviceSecure && !credentialUnlock) return PlanUnlockReadiness.Unsupported
+    if (!config.enabled) return PlanUnlockReadiness.Off
     return when {
-        blocked -> PlanUnlockReadiness.Blocked
+        config.localBlocked -> PlanUnlockReadiness.Blocked
         deviceSecure && config.kind == null -> PlanUnlockReadiness.NeedsCredential
         else -> PlanUnlockReadiness.Ready
     }

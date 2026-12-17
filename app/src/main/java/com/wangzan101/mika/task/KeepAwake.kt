@@ -167,7 +167,7 @@ class CpuWakeLock(context: Context, tag: String) : WakeLockPort {
 /**
  * 定时派发到任务服务接手之间的 CPU 唤醒。闹钟广播结束后系统就不再替 App 撑着 CPU,
  * 而前台服务的 onStartCommand、任务拿到自己那份 CPU 锁都在这之后:派发方([TaskService.startTrigger])先拿上,
- * 服务处理完这次启动(开跑、排队或因暂停/退出不开)就放开;服务没起来时到 [HANDOFF_MS] 自动放开。
+ * 服务处理完这次启动(开跑、排队或因退出不开)就放开;服务没起来时到 [HANDOFF_MS] 自动放开。
  * 只有这一个派发窗口要撑,所以整个进程一把、不计数:连着来两次就把期限往后推。
  */
 internal object TriggerHandoffWake {

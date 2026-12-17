@@ -3,23 +3,26 @@ package com.wangzan101.mika.chat.ui
 import android.content.Context
 import org.json.JSONObject
 import java.util.Locale
-import kotlin.random.Random
 
 /**
- * 空对话底部两条滚动条的案例库(`assets/chat/empty_ideas.json`)。按界面语言各一套:
- * 中文界面用国内 App 的那套(简体、繁体两种写法),其他语言用海外 App 的那套,文字是该语言的。
- * 每条绑定具体 App 的包名,手机上装了才显示,图标用那个 App 自己的。
+ * 空对话的案例库(`assets/chat/empty_ideas.json`):挑过的一份门面名单,不是越多越好。按界面语言各一套:
+ * 中文界面用国内 App 的那套(简体、繁体两种写法),维吾尔语也用国内 App 的那套，其他语言用海外 App 的那套,文字是该语言的。
+ * 每条绑定具体 App 的包名,手机上装了才显示。挑的规矩:一句话就看得出是替你进 App 办事、一行放得下、
+ * 不放领金币签到这类;场景(吃喝、购物、出行……)分开,空对话每次凑三条不同场景的。
  */
 internal object IdeaLibrary {
     private const val ASSET_PATH = "chat/empty_ideas.json"
 
-    /** 一条案例:场景(吃喝、购物……,只用来把同类错开)、能接它的包名(按先后取第一个装了的)、这条话。 */
+    /** 一条案例:场景(吃喝、购物……,用来把同类错开、挑图标)、能接它的包名(按先后取第一个装了的)、这条话。 */
     data class Entry(val scene: String, val packages: List<String>, val text: String)
 
     @Volatile private var cached: JSONObject? = null
 
+    private fun root(context: Context): JSONObject =
+        cached ?: JSONObject(context.assets.open(ASSET_PATH).use { it.readBytes().toString(Charsets.UTF_8) }).also { cached = it }
+
     fun load(context: Context, locale: Locale): List<Entry> = runCatching {
-        val root = cached ?: JSONObject(context.assets.open(ASSET_PATH).use { it.readBytes().toString(Charsets.UTF_8) }).also { cached = it }
+        val root = root(context)
         val (set, key) = setFor(locale)
         val list = root.getJSONArray(set)
         (0 until list.length()).mapNotNull { i ->
@@ -38,18 +41,7 @@ internal object IdeaLibrary {
             val hant = locale.script == "Hant" || (locale.script.isEmpty() && locale.country in setOf("TW", "HK", "MO"))
             return "zh" to (if (hant) "zh-Hant" else "zh-Hans")
         }
+        if (lang == "ug") return "zh" to (if (locale.script == "Latn") "ug-Latn" else "ug")
         return "intl" to lang
-    }
-
-    /**
-     * 排成两条:每个场景内部打乱,场景之间轮流取一条(同类不挨着),
-     * 再一条给第一行、一条给第二行。[random] 每次打开对话换一个,顺序常看常新。
-     */
-    internal fun <T> arrange(items: List<T>, scene: (T) -> String, random: Random): List<List<T>> {
-        val groups = items.groupBy(scene).values.map { it.shuffled(random).toMutableList() }.shuffled(random)
-        val woven = buildList {
-            while (groups.any { it.isNotEmpty() }) groups.forEach { g -> if (g.isNotEmpty()) add(g.removeAt(0)) }
-        }
-        return listOf(woven.filterIndexed { i, _ -> i % 2 == 0 }, woven.filterIndexed { i, _ -> i % 2 == 1 }).filter { it.isNotEmpty() }
     }
 }

@@ -11,6 +11,8 @@ import kotlin.math.roundToInt
 
 const val DOUBLE_TAP_UNSUPPORTED = "double_tap_unsupported"
 
+const val LONG_PRESS_UNSUPPORTED = "long_press_unsupported"
+
 /** 两次点击之间的间隔:够短才会被认成双击(安卓的双击时限是 300 毫秒)。 */
 const val DOUBLE_TAP_GAP_MS = 120L
 
@@ -31,6 +33,7 @@ fun normalize(p: Int, size: Int): Int {
  * [placeholder]:输入框自己的提示语(打了字之后也还在,和此刻显示的 [name] 无关);没有为 null。
  * [searchField]:控件按自己的语义就是搜索框(网页的 type=search、role=searchbox、回车键标成搜索;安卓的搜索框控件)。
  * [states]:控件此刻为真的状态([UiStates] 里的名字:选中、勾上、展开、按下、不可用);判动作效果时开关一拨就看得出。
+ * [href]:网页链接的目标(和当前页同一来源的只有路径,以 / 开头);手机和不是链接的为 null。
  */
 data class UiElement(
     val ref: String,
@@ -51,6 +54,9 @@ data class UiElement(
     val placeholder: String? = null,
     val searchField: Boolean = false,
     val states: Set<String> = emptySet(),
+    val href: String? = null,
+    /** 只能长按(按住才出菜单的列表行):能当长按的目标,点了常常没反应,所以不算 [clickable]。 */
+    val longClickable: Boolean = false,
 ) {
     /** 无名字且不可交互的节点对模型没有信息量。 */
     val meaningful: Boolean get() = name.isNotBlank() || clickable || editable || scrollable
@@ -234,6 +240,12 @@ interface ScreenPort {
     /** 双击(两次点击间隔在系统认双击的时限内);不支持的端口报 double_tap_unsupported。 */
     suspend fun doubleTapRef(ref: String, snapshotId: String): ActionResult = ActionResult.Failed(DOUBLE_TAP_UNSUPPORTED)
     suspend fun doubleTapXY(x: Int, y: Int): ActionResult = ActionResult.Failed(DOUBLE_TAP_UNSUPPORTED)
+    /**
+     * 长按:在目标上按住 [holdMs] 毫秒再抬手,用于只在长按时才打开菜单的控件。
+     * 有控件自己的长按动作就发它,没有就在控件中心原地按住;不支持的端口报 long_press_unsupported。
+     */
+    suspend fun longPressRef(ref: String, snapshotId: String, holdMs: Long): ActionResult = ActionResult.Failed(LONG_PRESS_UNSUPPORTED)
+    suspend fun longPressXY(x: Int, y: Int, holdMs: Long): ActionResult = ActionResult.Failed(LONG_PRESS_UNSUPPORTED)
     suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult
     suspend fun clearText(ref: String?, snapshotId: String?): ActionResult
 

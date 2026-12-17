@@ -2,6 +2,7 @@ package com.wangzan101.mika.chat.ui
 
 import com.wangzan101.mika.cap.phone.setup.PhoneSetupPrompt
 import com.wangzan101.mika.cap.web.KeptPage
+import com.wangzan101.mika.core.frontdesk.DeskTaskView
 import com.wangzan101.mika.task.SteerNote
 import com.wangzan101.mika.task.SteerState
 
@@ -27,6 +28,7 @@ internal fun chatItemKeys(
     hasBlocked: Boolean,
     calls: CallMarks = CallMarks.None,
     needs: List<String> = emptyList(),
+    desk: DeskCards = DeskCards.None,
 ): List<String> = buildList {
     if (exchanges.isEmpty() && !hasBlocked && calls.isEmpty()) add("empty")
     exchanges.forEachIndexed { index, ex ->
@@ -36,20 +38,24 @@ internal fun chatItemKeys(
         if (ex.deskReply != null) {
             if (ex.goal.isNotEmpty()) add("u$index")
             add("r$index")
+            desk.at(index).forEach { add(deskCardKey(it.taskId)) }
+            if (ex.deskPhotos.isNotEmpty()) add("p$index")
+            if (ex.deskVideos.isNotEmpty()) add("vi$index")
+            if (ex.miniapps.isNotEmpty()) add("ma$index")
+            if (ex.files.isNotEmpty()) add("f$index")
             return@forEachIndexed
         }
+        // 没经前台直接开跑的一轮(见 [directTurnHead]):气泡、插话小字、任务卡片
         if (ex.goal.isNotEmpty()) add("u$index")
-        val active = ex.status.isActive()
-        val answering = ex.status == ExchangeStatus.Working && !ex.draft.isNullOrBlank()
-        val showSteps = active && !answering
-        // 没在跑步骤(结束了、或在写总结)时,插话收成紧跟用户消息下面的小字
-        if (!showSteps) {
-            ex.steers.filterNot { it.state == SteerState.Withdrawn }.forEach { note -> add("m$index-${note.id}") }
-        }
-        if (showSteps) add("s$index")
+        ex.steers.filterNot { it.state == SteerState.Withdrawn }.forEach { note -> add("m$index-${note.id}") }
+        if (directCardShown(ex)) add("s$index")
         if (!ex.draft.isNullOrBlank()) add("d$index")
         add("r$index")
         if (KeptRow.of(ex, kept) != null) add("k$index")
+        if (ex.audios.isNotEmpty()) add("au$index")
+        if (ex.photos.isNotEmpty()) add("p$index")
+        if (ex.videos.isNotEmpty()) add("vi$index")
+        if (ex.miniapps.isNotEmpty()) add("ma$index")
         if (ex.files.isNotEmpty()) add("f$index")
         if (ex.runId != null && (ex.memoryNotes.isNotEmpty() || ex.skillNotes.isNotEmpty())) add("m$index")
         if (phoneSetupRow == index) add("ps$index")
@@ -71,9 +77,41 @@ internal fun chatItemCount(
     hasBlocked: Boolean,
     calls: CallMarks = CallMarks.None,
     needs: List<String> = emptyList(),
-): Int = chatItemKeys(exchanges, kept, phoneSetupRow, hasBlocked, calls, needs).size
+    desk: DeskCards = DeskCards.None,
+): Int = chatItemKeys(exchanges, kept, phoneSetupRow, hasBlocked, calls, needs, desk).size
 
-/** 前台派出的任务 [taskId] 要你处理时,对话末尾那张问题卡的行 key。 */
+/**
+ * 前台派出的每件事的卡片挂在哪一轮下面:挂在第一次派出它的那一轮([Exchange.deskCards]),前台名单上还有它([views])才画。
+ * 同一件只挂一次(行 key 不能重复)。
+ */
+internal class DeskCards private constructor(private val byTurn: Map<Int, List<DeskTaskView>>) {
+    fun at(turn: Int): List<DeskTaskView> = byTurn[turn].orEmpty()
+
+    /** 有卡片的那几件的编号。 */
+    val carded: Set<String> = byTurn.values.flatten().mapTo(HashSet()) { it.taskId }
+
+    companion object {
+        val None = DeskCards(emptyMap())
+
+        fun of(exchanges: List<Exchange>, views: List<DeskTaskView>): DeskCards {
+            if (views.isEmpty()) return None
+            val byId = views.associateBy { it.taskId }
+            val seen = HashSet<String>()
+            val byTurn = HashMap<Int, List<DeskTaskView>>()
+            exchanges.forEachIndexed { i, ex ->
+                if (ex.deskReply == null) return@forEachIndexed
+                val cards = ex.deskCards.mapNotNull { id -> byId[id]?.takeIf { seen.add(id) } }
+                if (cards.isNotEmpty()) byTurn[i] = cards
+            }
+            return DeskCards(byTurn)
+        }
+    }
+}
+
+/** 前台派出的任务 [taskId] 在发起它那一轮下面的卡片的行 key。 */
+internal fun deskCardKey(taskId: String) = "dt-$taskId"
+
+/** 前台派出的任务 [taskId] 要你处理、又找不到发起它的那一轮时,对话末尾那张问题卡的行 key。 */
 internal fun needCardKey(taskId: String) = "need-$taskId"
 
 /** 相邻两轮隔了这么久以上,中间画一行时间。 */

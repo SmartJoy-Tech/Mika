@@ -41,9 +41,9 @@
 
 ### F1 微信结果主动推送
 
-- **新工具 `wechat_send_owner(text)`**(core 新文件 `WechatOwnerCapability.kt` + `prompts/tools/wechat_send_owner.md`):Risk.Write,工具说明明确「投递成功=微信侧已接收,不代表已读;同一段文本同一次运行不会重复发」。
+- **新工具 `wechat_send_owner(text)`**(core 新文件 WechatOwnerCapability.kt,后泛化为 `ChannelOwnerCapability.kt` + `prompts/tools/wechat_send_owner.md`):Risk.Write,工具说明明确「投递成功=微信侧已接收,不代表已读;同一段文本同一次运行不会重复发」。
 - **存在性门控(而非运行时检查)**:仅当 ① 任务来源为 Ui(排除定时/子任务/微信来源)且 ② 开局任务文本通过「明确机主导向发送」闸门时,工具才进入供给。闸门:fork 版只有中文模式(英文任务永远匹配不上,等于对非中文用户是坏的)且长度窗口吞长句——**我们的版本至少中英双语模式,不做长度截断**(我的决定,修 fork 缺陷)。
-- **发送侧**(app 新文件 `WechatOwnerSender.kt`):发送时重新校验绑定(启用 + 账号 + 机主上下文令牌 + 已有私聊线程);运行中途换绑→不可用,如实报。Outbox 摘要去重保证幂等;发送前补 TOCTOU `accepts` 复查(main 上图片路径已有、文本路径没有,顺手补上)。
+- **发送侧**(app 新文件 WechatOwnerSender.kt,后泛化为 `ChannelOwnerSender.kt`):发送时重新校验绑定(启用 + 账号 + 机主上下文令牌 + 已有私聊线程);运行中途换绑→不可用,如实报。Outbox 摘要去重保证幂等;发送前补 TOCTOU `accepts` 复查(main 上图片路径已有、文本路径没有,顺手补上)。
 - **改动点**:`AgentTool`/`TaskTools` 注册、`WechatStore`(boundOwnerPeer 查询)、`WechatChannel`、`TaskRun`(供给闸门)、`ChatViewModel`(传给任务的事实)、`strings_tools.xml` ×11。
 - 规模:~200 行新代码 + ~160 行测试。
 

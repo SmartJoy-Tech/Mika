@@ -18,10 +18,6 @@ class VideoSelectionTest {
         assertEquals(ArkSeedance, offered.single().backend)
     }
 
-    @Test fun theArkPresetIsNamedWhenNoServiceCanGenerate() {
-        assertTrue(VideoProviders.presetLabels().contains("火山方舟"))
-    }
-
     @Test fun aCompatibleChoiceResolvesWithTheModelsDeclaredCapabilities() {
         val selection = VideoProviders.resolve(VideoChoice("ark", " doubao-seedance-2-5-260628 ", ArkSeedance.id), listOf(ark))
         selection as VideoSelection.Ready
@@ -32,7 +28,7 @@ class VideoSelectionTest {
 
     @Test fun aChoiceWithoutAModelIsNotReady() {
         val selection = VideoProviders.resolve(VideoChoice("ark", "  ", ArkSeedance.id), listOf(ark))
-        assertEquals(VideoSelection.NoModel(VideoProvider(ark, ArkSeedance)), selection)
+        assertEquals(VideoSelection.NoModel(VideoTarget.of(VideoProvider(ark, ArkSeedance))), selection)
     }
 
     @Test fun aRemovedProviderMakesTheChoiceStale() {
@@ -57,5 +53,13 @@ class VideoSelectionTest {
             VideoSelection.Stale(VideoSelection.Reason.NoLongerCompatible),
             VideoProviders.resolve(VideoChoice("ds", "m", ArkSeedance.id), listOf(deepseek)),
         )
+    }
+
+    @Test fun anAddedServiceResolvesWithAnyAddressAndTheChosenProtocol() {
+        val service = VideoService("video-service-1", "Relay", "https://relay.example.com/v1", ArkSeedance.id)
+        val selection = VideoProviders.resolve(VideoChoice(service.id, "my-seedance", ArkSeedance.id), listOf(deepseek), listOf(service))
+        selection as VideoSelection.Ready
+        assertEquals(VideoTarget(service.id, service.baseUrl, ArkSeedance), selection.target)
+        assertEquals(ArkSeedance.capabilities("my-seedance"), selection.capabilities)
     }
 }

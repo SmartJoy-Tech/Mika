@@ -17,7 +17,7 @@ class ListenerReconnectTest {
     // 等的这一会儿里锁屏了:锁着本来就不该连着
     @Test fun lockedIsLeftAlone() = assertEquals(Step.None, next(locked = true))
 
-    // 功能关了、或完全退出了
+    // 功能关了、或关闭了 Mika
     @Test fun notWatchingIsLeftAlone() = assertEquals(Step.None, next(watching = false))
 
     // 通知使用权没了:该由用户去授权,不是重新登记能解决的

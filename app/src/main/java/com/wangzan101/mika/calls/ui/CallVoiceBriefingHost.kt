@@ -1,6 +1,7 @@
 package com.wangzan101.mika.calls.ui
 
 import com.wangzan101.mika.R
+import com.wangzan101.mika.ui.components.MikaDialog
 import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
@@ -55,7 +56,7 @@ internal fun rememberCallVoiceBriefing(
     DisposableEffect(lifecycle, controller) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                attempt++; starting = false; controller.cancel(context.getString(R.string.calls_voice_briefing_left_foreground))
+                attempt++; starting = false; controller.cancel(CallText.raw(context.getString(R.string.calls_voice_briefing_left_foreground)))
             }
         }
         lifecycle.addObserver(observer)
@@ -65,7 +66,7 @@ internal fun rememberCallVoiceBriefing(
         if (!allowed && (starting || voice.active)) cancel()
     }
     if (open) {
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { cancel(); open = false },
             title = { Text(stringResource(R.string.calls_voice_briefing_start)) },
             text = {
@@ -84,7 +85,7 @@ internal fun rememberCallVoiceBriefing(
                     if (voice.assistantTranscript.isNotBlank()) Text("${profile.name}\n${voice.assistantTranscript}")
                     if (voice.ownerTranscript.isNotBlank() || voice.ownerPartial.isNotBlank())
                         Text("${stringResource(R.string.calls_record_brief)}\n${voice.ownerTranscript}\n${voice.ownerPartial}")
-                    (detail ?: voice.message)?.let { Text(it) }
+                    (detail ?: voice.message?.display())?.let { Text(it) }
                 }
             },
             confirmButton = {
@@ -119,7 +120,8 @@ internal fun rememberCallVoiceBriefing(
             }
             val initial = runCatching {
                 if (listOf(draft.goal, draft.questions, draft.context, draft.constraints).all { it.isBlank() }) null
-                else CallTaskBrief(draft.goal, draft.questions.lines().filter { it.isNotBlank() }, draft.context, draft.constraints).validatedSnapshot()
+                else CallTaskBrief(draft.goal, draft.questions.lines().filter { it.isNotBlank() }, draft.context, draft.constraints,
+                    draft.scene).validatedSnapshot()
             }
             if (initial.isFailure) {
                 detail = context.getString(R.string.calls_voice_briefing_incomplete)
@@ -135,7 +137,8 @@ internal fun rememberCallVoiceBriefing(
                         else controller.start(key, credentials,
                             VolcRealtimeConfig(protocol = capturedProfile.protocol, speaker = capturedProfile.speaker, model = capturedProfile.model), initial.getOrNull(), valid) { brief ->
                             if (valid()) {
-                                draft.fill(number, brief)
+                                // 口述交代整理出的任务不带类别:沿用套用模板时带上的那个
+                                draft.fill(number, if (brief.scene.isEmpty()) brief.copy(scene = draft.scene) else brief)
                                 draft.simOverride = simId
                                 open = false
                                 currentAuthorized(CallTaskSubmission(number, simId, simLabel, capturedProfile.name, brief))

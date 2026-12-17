@@ -20,7 +20,7 @@
     <string name="voice_catalog_access_key">Chave de acesso</string>
     <string name="voice_catalog_service_name">Nome do serviço</string>
     <string name="voice_catalog_model_id">ID do modelo</string>
-    <string name="voice_catalog_model_id_hint">Por exemplo, gpt-4o-transcribe ou um identificador personalizado</string>
+    <string name="voice_catalog_model_id_hint">Por exemplo, gpt-transcribe ou um identificador personalizado</string>
     <string name="voice_catalog_display_name">Nome de exibição</string>
     <string name="voice_catalog_capabilities">Capacidades</string>
     <string name="voice_catalog_cap_stt">Fala para texto</string>
@@ -43,7 +43,6 @@
     <string name="voice_catalog_testing">Testando…</string>
     <string name="voice_catalog_listening">Ouvindo, diga algo…</string>
     <string name="voice_catalog_no_speech">Nenhuma fala detectada</string>
-    <string name="voice_catalog_incomplete">Preencha primeiro os dados da conta.</string>
     <string name="voice_catalog_protocol_stt_android_system">Sistema Android</string>
     <string name="voice_catalog_protocol_stt_audio_transcriptions">Transcrição de áudio</string>
     <string name="voice_catalog_protocol_stt_chat_input_audio">Áudio de entrada do chat</string>
@@ -56,7 +55,21 @@
     <string name="voice_catalog_system_tts_name">Síntese de fala do sistema Android</string>
     <string name="voice_catalog_protocol_tts_openai_speech">Fala OpenAI</string>
     <string name="voice_catalog_protocol_tts_gemini_tts">TTS Gemini</string>
+    <string name="voice_catalog_protocol_tts_chat_completions_audio">Áudio do Chat Completions</string>
     <string name="voice_catalog_protocol_realtime_volc_duplex">Volc duplex</string>
     <string name="voice_catalog_protocol_realtime_openai_realtime">OpenAI em tempo real</string>
     <string name="voice_catalog_tts_sample">Olá, este é um teste de voz.</string>
+    <string name="voice_catalog_provider_id_placeholder">ex.: openai-main</string>
+    <string name="voice_catalog_account_owned_placeholder">ex.: Voz ao vivo da Volc</string>
+    <string name="voice_catalog_api_key_placeholder">sk-…</string>
+    <string name="voice_catalog_app_id_placeholder">ex.: 123456789</string>
+    <string name="voice_catalog_access_key_placeholder">Sua chave de acesso</string>
+    <string name="voice_catalog_service_name_placeholder">ex.: Whisper local</string>
+    <string name="voice_catalog_display_name_placeholder">Mostrado na lista de modelos (opcional)</string>
+    <string name="voice_catalog_endpoint_placeholder">Endereço https:// ou wss://</string>
+    <string name="voice_catalog_provider_id_required">Informe o ID do provedor.</string>
+    <string name="voice_catalog_account_name_required">Informe o nome da conta.</string>
+    <string name="voice_catalog_service_name_required">Informe o nome do serviço.</string>
+    <string name="voice_catalog_model_id_required">Informe o ID do modelo.</string>
+    <string name="voice_catalog_delete_model_body">«%1$s» e suas capacidades serão removidos deste dispositivo. Isso não pode ser desfeito.</string>
 </resources>

@@ -21,6 +21,7 @@ class ProcRunnerArgsTest {
         assertEquals("/data/app/lib/arm64/libmikarun.so", argv[0])
         assertTrue(argv.hasPair("--timeout", "60"))
         assertTrue(argv.hasPair("--net", "off"))
+        assertTrue("default single-file limit is the default workspace limit", argv.hasPair("--max-file-mb", "4096"))
         val proot = argv.indexOf("/data/app/lib/arm64/libproot.so")
         assertEquals("--", argv[proot - 1])
         for (flag in listOf("--kill-on-exit", "--link2symlink", "-0")) assertTrue(flag, argv.indexOf(flag) > proot)
@@ -51,6 +52,17 @@ class ProcRunnerArgsTest {
         assertFalse("terminal sessions have no time limit", argv.contains("--timeout"))
         assertTrue(argv.hasPair("--net", "off"))
         assertEquals("/bin/sh", argv.last())
+    }
+
+    /** 工作区档位调大后,启动器的单文件上限跟着档位走,不再固定 2048 MB。 */
+    @Test fun maxFileLimitFollowsTheWorkspaceTier() {
+        for (mb in listOf(4096L, 8192L, 16384L, 32768L)) {
+            val argv = ProcRunner.argv(
+                dirs, ws, "", 60, network = false, standIns = emptyList(), command = listOf("true"),
+                devices = emptyList(), maxFileMb = mb,
+            )
+            assertTrue(argv.hasPair("--max-file-mb", mb.toString()))
+        }
     }
 
     @Test fun shellArgvPassesSizeFile() {

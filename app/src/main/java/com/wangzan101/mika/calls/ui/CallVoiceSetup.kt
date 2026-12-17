@@ -20,12 +20,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.wangzan101.mika.calls.CallAudioConflicts
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.calls.CallActionResult
+import com.wangzan101.mika.calls.CallText
+import com.wangzan101.mika.calls.callText
 import com.wangzan101.mika.calls.CallAudioMode
 import com.wangzan101.mika.calls.CallConfig
 import com.wangzan101.mika.calls.CallRuntime
@@ -36,6 +39,7 @@ import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
+import com.wangzan101.mika.ui.components.PageIntro
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.RowChevron
@@ -100,7 +104,7 @@ internal fun CallVoiceScreen(runtime: CallRuntime, onBack: () -> Unit, onOpenSer
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                feedback = CallActionResult(false, e.message ?: failureText)
+                feedback = CallActionResult(false, e.callText() ?: CallText.raw(failureText))
             } finally {
                 busy = false
             }
@@ -108,7 +112,7 @@ internal fun CallVoiceScreen(runtime: CallRuntime, onBack: () -> Unit, onOpenSer
     }
 
     PageScaffold(stringResource(R.string.calls_voice_title), onBack, Modifier.testTag("call-voice")) {
-        Text(stringResource(R.string.calls_voice_phone_lead), Modifier.padding(bottom = 12.dp), style = MikaType.Body, color = MikaTheme.colors.ink2)
+        PageIntro(stringResource(R.string.calls_voice_phone_lead))
         feedback?.let { CallFeedback(it) }
         GroupCard {
             val followBad = s.resolvedEngine == CallEngine.Standard && sharedListen == null
@@ -219,14 +223,16 @@ private fun RealtimeForCalls(
     val binding = model?.realtime
     if (model != null && binding != null) {
         val voice = if (own != null) s.callSpeaker.ifBlank { binding.speaker } else binding.speaker
-        GroupCard(Modifier.padding(top = 8.dp)) {
+        GroupCard(
+            Modifier.padding(top = 8.dp),
+            note = if (own == null) stringResource(R.string.calls_voice_shared_note) else null,
+        ) {
             ListRow(null, stringResource(R.string.voice_voice), first = true, onClick = { setVoicesOpen(true) },
                 modifier = Modifier.testTag("call-voice-speaker")) {
                 RowValue(if (voice.isBlank()) stringResource(R.string.voice_voice_default) else VoiceVoices.label(voice))
                 RowChevron()
             }
         }
-        if (own == null) FooterNote(stringResource(R.string.calls_voice_shared_note))
         if (voicesOpen) {
             VoicePickerSheet(
                 VoiceVoices.withCurrent(VoiceVoices.realtime(binding.protocol), voice),
@@ -258,20 +264,18 @@ internal fun callVoiceSummary(runtime: CallRuntime): String {
     }
 }
 
-/**
- * 「手机通话音频」: how call audio reaches Mika on this phone, and the user's confirmation that both directions work.
- * Auto-answer stays blocked until that confirmation, for the route in use.
- */
+/** 「手机通话音频」: how call audio reaches Mika on this phone. Phones differ, so the user picks the route that works. */
 @Composable
 internal fun CallAudioScreen(
-    config: CallConfig, audioDetail: String?, canConfigure: Boolean, canVerify: Boolean,
-    onMode: (CallAudioMode) -> Unit, onVerify: (Boolean) -> Unit, onBack: () -> Unit,
+    config: CallConfig, audioDetail: String?, canConfigure: Boolean,
+    onMode: (CallAudioMode) -> Unit, onBack: () -> Unit,
 ) {
-    val c = MikaTheme.colors
+    val context = LocalContext.current
+    val audioNote = listOfNotNull(audioDetail, CallAudioConflicts.hint(context)).joinToString("\n")
     PageScaffold(stringResource(R.string.calls_audio_title), onBack, Modifier.testTag("call-audio")) {
-        Text(stringResource(R.string.calls_audio_lead), Modifier.padding(bottom = 12.dp), style = MikaType.Body, color = c.ink2)
+        PageIntro(stringResource(R.string.calls_audio_lead))
         GroupLabel(stringResource(R.string.calls_audio_route))
-        GroupCard {
+        GroupCard(note = audioNote) {
             CallAudioMode.entries.forEachIndexed { i, mode ->
                 RadioRow(
                     stringResource(if (mode == CallAudioMode.DIRECT) R.string.calls_audio_direct else R.string.calls_audio_redirect),
@@ -282,27 +286,5 @@ internal fun CallAudioScreen(
                 )
             }
         }
-        GroupLabel(stringResource(R.string.calls_audio_check))
-        GroupCard {
-            Row(
-                Modifier.fillMaxWidth().toggleable(config.audioVerified, enabled = canVerify, role = Role.Checkbox, onValueChange = onVerify)
-                    .padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp).testTag("call-audio-verified"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(config.audioVerified, onCheckedChange = null, enabled = canVerify)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(R.string.calls_audio_verified), style = MikaType.Body)
-                    Text(stringResource(R.string.calls_verify_note), style = MikaType.Hint, color = c.ink3)
-                }
-            }
-        }
-        audioDetail?.let { FooterNote(it) }
-        FooterNote(stringResource(R.string.calls_audio_footer))
     }
 }
-
-/** The status shown on the audio row. */
-@Composable
-internal fun callAudioSummary(config: CallConfig): String = stringResource(
-    if (config.audioMode == CallAudioMode.DIRECT) R.string.calls_audio_direct else R.string.calls_audio_redirect,
-) + " · " + stringResource(if (config.audioVerified) R.string.calls_audio_checked else R.string.calls_audio_unchecked)

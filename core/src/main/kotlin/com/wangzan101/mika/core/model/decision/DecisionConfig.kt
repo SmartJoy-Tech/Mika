@@ -21,8 +21,10 @@ data class DecisionConfig(
         const val GOOGLE_MODEL = "gemini-decision-1"
         const val TYPE_SAFE_ENDPOINT = "https://api.typesafe.ai/v1/systemone"
         const val OPEN_ROUTER_ENDPOINT = "https://openrouter.ai/api/v1/systemone"
+        const val ALIYUN_TOKEN_PLAN_ENDPOINT = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/systemone"
         const val TYPE_SAFE_MODEL = "jev-1.14.0"
         const val OPEN_ROUTER_MODEL = "typesafe/jev-1.14"
+        const val ALIYUN_TOKEN_PLAN_MODEL = "decision-model"
 
         /** Accept a complete endpoint, with cleartext HTTP limited to local services. */
         fun isValidEndpoint(endpoint: String): Boolean = endpointUrl(endpoint) != null

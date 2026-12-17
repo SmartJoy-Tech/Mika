@@ -123,7 +123,7 @@ class AppsAfterTaskDeviceTest {
     }
 
     private companion object {
-        const val AUDIO_PROBE = "com.wangzan101.mika.test/com.wangzan101.mika.shell.AudioProbeActivity"
+        val AUDIO_PROBE get() = "$TEST_PACKAGE/com.wangzan101.mika.shell.AudioProbeActivity"
         const val PLAYER_SETTLE_MS = 1_000L
     }
 }

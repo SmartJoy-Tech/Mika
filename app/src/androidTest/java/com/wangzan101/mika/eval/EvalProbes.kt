@@ -152,7 +152,7 @@ class EvalProbes(private val sh: (String) -> String, private val loggedIn: File)
         lateinit var tab: WebTab
         withContext(Dispatchers.Main) {
             host = WebHost(ctx, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi)
-            tab = WebTab(ctx, "probe", "eval")
+            tab = WebTab(ctx, "probe", "eval", EvalSites.loaders(instr.context))
             host.attach(tab)
         }
         try {

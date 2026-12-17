@@ -2,12 +2,13 @@ package com.wangzan101.mika.task
 
 import android.graphics.Bitmap
 import com.wangzan101.mika.cap.phone.display.PipInput
-import com.wangzan101.mika.chat.SharedFile
+import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.GeneratedAudio
 import com.wangzan101.mika.core.agent.GeneratedPhoto
 import com.wangzan101.mika.core.cap.image.SavedImage
 import com.wangzan101.mika.core.agent.GeneratedVideo
+import com.wangzan101.mika.core.miniapp.MiniAppMark
 import com.wangzan101.mika.core.model.SavedAudio
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.takeover.Takeover
@@ -45,6 +46,7 @@ internal class TaskRunState(
     internal val _audios = Mirrored<List<GeneratedAudio>>(emptyList(), service.taskState._audios)
     internal val _photos = Mirrored<List<GeneratedPhoto>>(emptyList(), service.taskState._photos)
     internal val _videos = Mirrored<List<GeneratedVideo>>(emptyList(), service.taskState._videos)
+    internal val _miniapps = Mirrored<List<MiniAppMark>>(emptyList(), service.taskState._miniapps)
     internal val _state = Mirrored<TaskState>(TaskState.Running(0, TaskService.PREPARING), service.taskState._state)
     /** 同一状态带上对话编号,和 [_state] 一起写:界面据此只收屏上那个对话的状态。 */
     internal val _tagged = Mirrored<Pair<String, TaskState>?>(conversationId to _state.value, service.taskState._shownTask)
@@ -76,6 +78,8 @@ internal class TaskRunState(
     val photos: StateFlow<List<GeneratedPhoto>> = _photos.flow
     /** 本任务生成并留在工作区里的视频;结束时随这一轮存进对话。 */
     val videos: StateFlow<List<GeneratedVideo>> = _videos.flow
+    /** 本任务存的小应用、往小应用里写的几批;结束时随这一轮存进对话。 */
+    val miniapps: StateFlow<List<MiniAppMark>> = _miniapps.flow
     val takeoverStage: StateFlow<Takeover.Stage> = _takeoverStage.flow
     val frames: StateFlow<Bitmap?> = _frames.flow
     val phoneFrames: StateFlow<Bitmap?> = _phoneFrames.asStateFlow()
@@ -90,7 +94,7 @@ internal class TaskRunState(
     val steers: StateFlow<List<SteerNote>> = _steers.flow
 
     /** 带对话编号的那份先写:收不带编号的状态时读到的编号就已经是这个任务的。 */
-    private val mirrored = listOf(_runId, _sharedFiles, _audios, _photos, _videos, _tagged, _state, _takeoverStage, _frames, _displayId, _pipInput, _pipSoundOn, _appShown, _webOpen, _activities, _steers)
+    private val mirrored = listOf(_runId, _sharedFiles, _audios, _photos, _videos, _miniapps, _tagged, _state, _takeoverStage, _frames, _displayId, _pipInput, _pipSoundOn, _appShown, _webOpen, _activities, _steers)
 
     /** 发布与收尾互斥;[ended] 之后不再写状态,迟到的发布不能盖掉终态或重新拿锁。 */
     internal val publishLock = Any()
@@ -125,6 +129,11 @@ internal class TaskRunState(
     /** 视频能力生成了一段视频(写进工作区时由端口回调)。 */
     fun addVideo(v: GeneratedVideo) = synchronized(service.taskState.shownLock) {
         _videos.value = _videos.value + v
+    }
+
+    /** 小应用存好了、往里写了一批(由小应用端口在调用成功后回调,见 MiniApps.taskPort)。 */
+    fun addMiniApp(m: MiniAppMark) = synchronized(service.taskState.shownLock) {
+        _miniapps.value = _miniapps.value + m
     }
 
     /** 音频能力把一段音频存进了音乐库:当作这一轮导出的文件,聊天里出现卡片。 */

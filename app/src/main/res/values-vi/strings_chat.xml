@@ -17,13 +17,12 @@
     <string name="chat_example_replace_action">Thay bản nháp</string>
     <string name="recommendations_title">Tác vụ đã lưu</string>
     <string name="recommendations_drag">Kéo để sắp xếp lại</string>
-    <string name="recommendations_drag_hint">Kéo tay cầm để thay đổi thứ tự.</string>
+    <string name="recommendations_drag_hint">Kéo tay nắm bên phải để đổi thứ tự; chạm dấu trừ bên trái để xoá.</string>
     <string name="recommendations_move_up">Di chuyển lên</string>
     <string name="recommendations_move_down">Di chuyển xuống</string>
     <string name="recommendations_add">Thêm tác vụ</string>
     <string name="recommendations_edit">Sửa tác vụ</string>
     <string name="recommendations_empty">Chưa có tác vụ đã lưu</string>
-    <string name="recommendations_empty_sub">Các tác vụ đã thêm xuất hiện trong cuộc trò chuyện mới</string>
     <string name="recommendations_title_label">Tiêu đề</string>
     <string name="recommendations_prompt_label">Prompt</string>
     <string name="recommendations_delete">Xóa</string>
@@ -37,7 +36,7 @@
     <string name="recommendations_unreadable">Không đọc được các tác vụ đã lưu, nên chưa thể thay đổi chúng.</string>
     <string name="recommendations_reset">Xóa sạch và bắt đầu lại</string>
     <string name="recommendations_reset_body">Tệp không đọc được sẽ được thay bằng danh sách trống.</string>
-    <string name="recommendations_footer">Trong cuộc trò chuyện mới, nhấn vào một tác vụ để đưa prompt của nó vào ô nhập. Nó không được gửi tự động.</string>
+    <string name="recommendations_footer">Chạm một tác vụ để mở cuộc trò chuyện mới với nội dung trong ô nhập; bạn xem rồi gửi. Muốn sửa, xóa hay đổi thứ tự, chạm Chỉnh sửa.</string>
     <string name="share_draft_replace_body">Nội dung được chia sẻ này sẽ thay thế bản nháp hiện tại của bạn.</string>
     <string name="chat_working_on">Đang làm việc trong %1$s</string>
     <string name="chat_working">Đang làm việc</string>
@@ -46,10 +45,6 @@
     <string name="chat_waiting_for_you">Đang chờ bạn</string>
     <string name="chat_paused">Đã tạm dừng</string>
     <string name="chat_queued">Đã xếp hàng</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="other">%1$d bước trước</item>
-    </plurals>
-    <string name="chat_background_note">Đang chạy trong nền — cứ tiếp tục dùng điện thoại. Nhấn vào khung nhỏ để phóng to.</string>
     <string name="chat_placeholder_busy">Thêm hoặc thay đổi chi tiết…</string>
     <string name="chat_placeholder_answer">Trả lời câu hỏi của Mika</string>
     <string name="chat_placeholder_more">Nói thêm điều gì đó…</string>
@@ -57,21 +52,13 @@
     <string name="chat_missing">Thiếu: %1$s</string>
     <string name="chat_go_settings">Mở Cài đặt</string>
     <string name="chat_menu">Menu</string>
-    <string name="drawer_personal">Trợ lý cá nhân</string>
+    <string name="personal_history_title">Trợ lý cá nhân</string>
     <string name="chat_new">Trò chuyện mới</string>
-    <string name="chat_expand_steps">Hiện các bước</string>
     <string name="chat_view_process">Xem quá trình thực hiện</string>
     <string name="chat_unlock_body">Điện thoại của bạn đang khóa. Mika sẽ tiếp tục khi bạn mở khóa.</string>
-    <string name="chat_input_body">%1$s\nNhấn vào một tùy chọn hoặc nhập bên dưới. %2$s</string>
     <string name="chat_refuse">Từ chối</string>
     <string name="chat_allow_once">Cho phép lần này</string>
     <string name="chat_continue">Tiếp tục</string>
-    <string name="chat_not_done">Chưa hoàn thành</string>
-    <string name="chat_stopped">Đã dừng.</string>
-    <string name="chat_resume_checkpoint">Tiếp tục từ điểm kiểm tra</string>
-    <string name="chat_restart_task">Bắt đầu lại</string>
-    <string name="chat_resume_request">Tiếp tục từ điểm kiểm tra: %1$s</string>
-    <string name="chat_restart_request">Bắt đầu lại từ đầu: %1$s</string>
     <string name="chat_open">Mở</string>
     <string name="chat_stop">Dừng</string>
     <string name="chat_send">Gửi</string>
@@ -82,14 +69,23 @@
     <string name="drawer_phone_not_ready">Điều khiển điện thoại chưa sẵn sàng</string>
     <string name="all_ready">Đã sẵn sàng tất cả</string>
     <string name="drawer_plans">Tác vụ đã lên lịch</string>
-    <string name="memory_and_skills">Bộ nhớ &amp; kỹ năng</string>
     <string name="drawer_browser">Trình duyệt</string>
+    <string name="drawer_all_features">Thêm</string>
+    <string name="drawer_nav_pinned_hint">Hiện trên thanh bên</string>
+    <string name="drawer_nav_more_hint">Cất trong Thêm</string>
+    <string name="drawer_nav_move_up">Chuyển lên</string>
+    <string name="drawer_nav_move_down">Chuyển xuống</string>
+    <string name="drawer_nav_pin">Hiện trên thanh bên</string>
+    <string name="drawer_nav_unpin">Bỏ khỏi thanh bên</string>
     <string name="drawer_recent">Gần đây</string>
     <string name="drawer_delete_title">Xóa cuộc trò chuyện này?</string>
     <string name="drawer_delete_body">“%1$s” và các tệp trong đó sẽ bị xóa.</string>
     <string name="drawer_delete_running">Tác vụ đang chạy của nó sẽ bị dừng.</string>
     <plurals name="drawer_delete_schedules">
         <item quantity="other">%1$d tác vụ đã lên lịch trong cuộc trò chuyện này sẽ được giữ lại.</item>
+    </plurals>
+    <plurals name="drawer_delete_children">
+        <item quantity="other">%1$d cuộc trò chuyện mà nó mở để làm việc sẽ được giữ lại và hiện trong thanh bên.</item>
     </plurals>
     <string name="drawer_select">Chọn</string>
     <string name="drawer_selected_count">Đã chọn %1$d</string>
@@ -104,6 +100,9 @@
     </plurals>
     <plurals name="drawer_delete_many_schedules">
         <item quantity="other">%1$d tác vụ đã lên lịch trong đó sẽ được giữ lại.</item>
+    </plurals>
+    <plurals name="drawer_delete_many_children">
+        <item quantity="other">%1$d cuộc trò chuyện mà chúng mở để làm việc sẽ được giữ lại và hiện trong thanh bên.</item>
     </plurals>
     <plurals name="drawer_delete_progress">
         <item quantity="other">Đang xóa %1$d cuộc trò chuyện…</item>
@@ -162,9 +161,6 @@
     <string name="step_declined_not_requested">Không ghi: tin nhắn này không yêu cầu Mika ghi nhớ</string>
     <string name="step_number">Bước %1$d</string>
     <string name="source_label">Nguồn</string>
-    <plurals name="screenshots">
-        <item quantity="other">%1$d ảnh chụp màn hình</item>
-    </plurals>
     <string name="attach_add">Thêm tệp đính kèm</string>
     <string name="attach_blocked_running">Không thêm được tệp đính kèm khi tác vụ đang chạy — chuyển sang chế độ xếp hàng để đính kèm trước</string>
     <string name="attach_camera">Máy ảnh</string>
@@ -181,6 +177,7 @@
     <string name="attach_grant_hint">Bạn cũng có thể nhấn “Ảnh” ở trên để dùng trình chọn ảnh của hệ thống</string>
     <string name="attach_full">Tối đa %1$d tệp đính kèm mỗi lần</string>
     <string name="attach_no_camera">Không có ứng dụng máy ảnh khả dụng</string>
+    <string name="attach_camera_denied">Quyền truy cập máy ảnh đã bị từ chối nên chưa chụp được ảnh</string>
     <string name="attach_gone">Tệp đính kèm này không còn nữa</string>
     <string name="attach_importing">Đang thêm tệp đính kèm…</string>
     <string name="attach_remove">Xóa %1$s</string>
@@ -244,7 +241,6 @@
     <string name="chat_usage_view_details">Xem mức dùng token</string>
     <string name="chat_task_cost_estimate">Ước tính %1$s</string>
     <string name="chat_task_cost_partial">%1$s (một phần)</string>
-    <string name="chat_task_cost_unavailable">Không có thông tin chi phí</string>
     <string name="follow_up_steer">Điều hướng</string>
     <string name="follow_up_queue">Xếp hàng</string>
     <string name="follow_up_queue_hint">Bắt đầu sau khi tác vụ hiện tại hoàn thành</string>
@@ -270,9 +266,9 @@
     <string name="chat_example_schedule_title">Đặt nhắc nhở hằng ngày</string>
     <string name="chat_example_pdf">Tóm tắt PDF bạn gửi thành một bản tóm tắt ngắn.</string>
     <string name="chat_example_schedule">Mỗi sáng lúc 8 giờ, nhắc tôi kiểm tra thời tiết.</string>
-    <string name="chat_empty_value">Chỉ một câu thôi, và tôi sẽ chạy các ứng dụng của bạn, duyệt web và hoàn thành việc đó.</string>
     <string name="saved_task_save">Lưu thành tác vụ</string>
-    <string name="task_field_add">Thêm trường điền</string>
+    <string name="task_field_add">Chỗ trống điền mỗi lần</string>
+    <string name="task_field_hint">Ví dụ "thành phố": mỗi lần dùng tác vụ này sẽ hỏi bạn điền gì trước.</string>
     <string name="task_field_name">Tên trường</string>
     <string name="task_field_name_invalid">Dùng 1–40 ký tự, không có dấu ngoặc nhọn hay ngắt dòng.</string>
     <string name="task_field_insert">Chèn</string>
@@ -286,9 +282,6 @@
     <string name="plus_skills_empty">Chưa có kỹ năng cá nhân. Các kỹ năng Mika học từ tác vụ đã hoàn thành sẽ xuất hiện ở đây.</string>
     <string name="plus_clipboard_empty">Không có gì để dán từ bảng tạm</string>
     <string name="plus_skill_directive">Dùng kỹ năng “%1$s”: </string>
-    <string name="plus_reuse">Đã lưu</string>
-    <string name="plus_reuse_hint">Cụm từ · danh sách · quy trình</string>
-    <string name="plus_reuse_phrases">Cụm từ đã lưu</string>
     <string name="drawer_calls">Cuộc gọi AI</string>
     <string name="chat_idea_maps">Chỉ đường đến quán cà phê gần nhất</string>
     <string name="chat_idea_camera">Mở máy ảnh và chụp một tấm</string>
@@ -299,12 +292,27 @@
     <string name="chat_idea_email">Email mới nhất của tôi nói gì?</string>
     <string name="chat_idea_screenshot">Tìm ảnh chụp màn hình gần nhất</string>
     <string name="chat_idea_meeting">Thêm cuộc họp lúc 3 giờ chiều mai</string>
-    <string name="chat_example_github_star_blurb">Ủng hộ dự án mã nguồn mở Mika</string>
-    <string name="chat_example_follow_blurb">Theo dõi tác giả và cùng trò chuyện</string>
-    <string name="chat_example_group_summary_blurb">Tóm tắt tin chưa đọc hôm nay trong một dòng</string>
     <string name="chat_example_share_title">Chia sẻ Mika với bạn bè</string>
-    <string name="chat_example_share_blurb">Giới thiệu cho người bạn cần đến nó</string>
     <string name="chat_example_share">Chia sẻ liên kết dự án Mika https://github.com/wangzan101/mika với một người bạn và nói rằng nó có thể thao tác điện thoại giúp họ.</string>
     <string name="chat_video">Video</string>
     <string name="chat_video_play">Phát</string>
+    <string name="chat_editing_message">Đang sửa tin nhắn</string>
+    <string name="chat_edit_cancel">Hủy chỉnh sửa</string>
+    <string name="chat_edit_save_title">Lưu tin nhắn đã sửa</string>
+    <string name="chat_edit_resend_warning_later">Gửi lại sẽ xóa câu trả lời này và tất cả tin nhắn sau đó trong cuộc trò chuyện.</string>
+    <string name="chat_edit_resend_warning_reply">Gửi lại sẽ thay thế câu trả lời hiện tại.</string>
+    <string name="chat_edit_save_and_resend">Lưu và gửi lại</string>
+    <string name="chat_edit_save_only">Chỉ lưu</string>
+    <string name="chat_edited_badge">Đã sửa</string>
+    <string name="chat_edited_resend">Gửi lại</string>
+    <string name="chat_resend_edited_title">Gửi lại tin nhắn đã sửa</string>
+    <string name="chat_hide_edits">Ẩn chỉnh sửa</string>
+    <string name="recommendations_edit_list">Sửa</string>
+    <string name="drawer_nav_drag_hint">Nhấn giữ để sắp xếp</string>
+    <string name="drawer_update">Cập nhật</string>
+    <string name="plus_no_attach">Điện thoại này không gửi được ảnh và tệp: môi trường chạy Mika dùng cho tệp chỉ hỗ trợ điện thoại ARM 64 bit.</string>
+    <string name="chat_source_mcp">Từ máy tính</string>
+    <string name="chat_source_via">qua %1$s</string>
+    <string name="chat_source_channel">Từ kênh nhắn tin</string>
+    <string name="chat_source_trigger">Tác vụ đã lên lịch</string>
 </resources>

@@ -12,12 +12,6 @@ class FakeBuiltinShellControl(
     override val pairingDiscovery = MutableStateFlow<PairingDiscovery>(PairingDiscovery.Idle)
     val calls = mutableListOf<String>()
     override var shizukuStart: Boolean = false
-    override var transport: ShellTransport = ShellTransport.Auto
-
-    override fun selectTransport(transport: ShellTransport) {
-        calls += "transport=$transport"
-        this.transport = transport
-    }
 
     override fun startDiscovery() {
         calls += "discover"
@@ -39,16 +33,6 @@ class FakeBuiltinShellControl(
         calls += "retry"
         status.value = BuiltinShellStatus.Connecting
         status.value = retryResult
-    }
-
-    /** 测试里直接拨这个标记,再调 [pauseChanged],模拟持久化的暂停标记变了。 */
-    var pausedFlag = false
-
-    override val paused: Boolean get() = pausedFlag
-
-    override fun pauseChanged() {
-        calls += if (pausedFlag) "pause" else "resume"
-        status.value = if (pausedFlag) BuiltinShellStatus.Paused else retryResult
     }
 
     override suspend fun unpair() {

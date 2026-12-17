@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.chat.ConversationSummary
 import com.wangzan101.mika.core.agent.Conversation
@@ -14,22 +15,19 @@ import com.wangzan101.mika.core.remote.RemoteStatus
 import com.wangzan101.mika.core.remote.RemoteTask
 import com.wangzan101.mika.core.run.trace.TraceRow
 import com.wangzan101.mika.core.run.trace.TraceStore
-import com.wangzan101.mika.record.RunStore
+import com.wangzan101.mika.record.RunRecordStore
 import kotlinx.serialization.json.*
 
 /** Reads the same stores as the phone UI. Viewing history never registers a remotely controllable task. */
 class PhoneHistory(
     private val conversations: ConversationStore,
-    private val runs: RunStore,
+    private val runs: RunRecordStore,
     private val traces: TraceStore,
-    private val allowed: () -> Boolean,
     private val live: () -> List<RemoteTask> = { emptyList() },
 ) : RemoteHistory {
-    override val enabled: Boolean get() = allowed()
-
     override fun conversations(offset: Int, limit: Int): JsonObject {
         val pending = live().distinctBy { it.conversation }.asReversed().map {
-            ConversationSummary(it.conversation, it.goal, it.createdAtMs)
+            ConversationSummary(it.conversation, PageValues.plain(it.goal), it.createdAtMs)
         }
         val page = conversations.listPage(offset, limit + 1, pending, includeArchived = true)
         return buildJsonObject {
@@ -78,8 +76,10 @@ class PhoneHistory(
         // A notice turn lists other apps' notifications (third-party text Mika showed the user). It is not an answer to a task,
         // and the remote client would read it as Mika's own words, so the text stays on the phone.
         val answer = if (NoticeTurn.isNotice(turn)) "" else turn.outcome
-        put("goal", turn.userText.take(TEXT_LIMIT)); put("answer", answer.take(TEXT_LIMIT))
-        put("text_truncated", turn.userText.length > TEXT_LIMIT || answer.length > TEXT_LIMIT)
+        // 拿出 App 的字:去掉小应用页面值的标记(见 PageValues)
+        val goal = PageValues.plain(turn.userText)
+        put("goal", goal.take(TEXT_LIMIT)); put("answer", answer.take(TEXT_LIMIT))
+        put("text_truncated", goal.length > TEXT_LIMIT || answer.length > TEXT_LIMIT)
         // 前台回的话、前台的汇报都算办完了的回话;前台那句没回出来时,原因记在 note 里
         put("status", when {
             Conversation.replied(turn) -> "done"

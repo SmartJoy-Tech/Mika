@@ -36,9 +36,9 @@ class ModelOptionsTest {
         val p = Provider("p", "P", ProviderConfig.Kind.OpenAiCompat, "https://relay.test/v1",
             models = listOf(ListedModel("a"), ListedModel("b", vision = false)), visionOverrides = mapOf("a" to true))
         val (a, b) = ModelOptions.ofProvider(p, emptyList())
-        assertTrue(a.canSee)
+        assertTrue(a.capabilities.vision)
         assertEquals(true, a.visionByUser)
-        assertFalse(b.canSee)
+        assertFalse(b.capabilities.vision)
         assertEquals(null, b.visionByUser)
     }
 
@@ -205,10 +205,14 @@ class ModelOptionsTest {
         assertEquals("2M", ModelOptions.contextLabel(2_000_000))
     }
 
-    @Test fun sameProviderKeyIgnoresTrailingSlash() {
+    @Test fun sameProviderKeyIgnoresTrailingSlashCaseAndDefaultPorts() {
         assertEquals(
             ProviderConnection.keyOf(ProviderConfig.Kind.OpenAiCompat, "https://api.deepseek.com", "DeepSeek"),
-            ProviderConnection.keyOf(ProviderConfig.Kind.OpenAiCompat, "https://api.deepseek.com/", "DeepSeek "),
+            ProviderConnection.keyOf(ProviderConfig.Kind.OpenAiCompat, "https://API.DeepSeek.com:443/", "DeepSeek "),
+        )
+        assertEquals(
+            ProviderConnection.keyOf(ProviderConfig.Kind.OpenAiCompat, "http://nas.local/v1", "Ollama"),
+            ProviderConnection.keyOf(ProviderConfig.Kind.OpenAiCompat, "HTTP://NAS.local:80/v1/", "Ollama"),
         )
         val local = ProviderConfig("3", ProviderConfig.Kind.OpenAiCompat, "http://192.168.1.5:8000/v1", "local", base)
         assertEquals("192.168.1.5", ProviderConnection.displayName(local))

@@ -81,7 +81,7 @@ class NoticeAllowStoreTest {
         assertEquals(setOf("com.other"), NoticeAllowStore(f).current())
     }
 
-    // 已经在名单里的 App 再设一次(只是改档位):名单没变,不写文件,写不下去也不碍事
+    // 已经在名单里的 App 再设一次(比如自动选上时它已经在了):名单没变,不写文件,写不下去也不碍事
     @Test fun unchangedListNeedsNoWrite() {
         val f = tempFile()
         val store = NoticeAllowStore(f)
@@ -90,7 +90,7 @@ class NoticeAllowStoreTest {
         breakWrites(f)
         assertTrue(store.setAllowed("com.chat", true))
         assertTrue(store.setAllowed("com.none", false))
-        // 有一个「去掉」没存下来之后,别的 App 改档位仍然算成(它本来就在名单里,文件里也在)
+        // 有一个「去掉」没存下来之后,别的 App 再勾一次仍然算成(它本来就在名单里,文件里也在)
         assertFalse(store.dirty)
         assertFalse(store.setAllowed("com.other", false))
         assertTrue(store.dirty)

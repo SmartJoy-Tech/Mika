@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">Черновик сообщения в WeChat</string>
+    <string name="calls_draft_title">Черновик сообщения по итогам звонка</string>
     <string name="calls_draft_edit">Изменить</string>
     <string name="calls_draft_copy">Копировать</string>
     <string name="calls_draft_copied">Скопировано</string>

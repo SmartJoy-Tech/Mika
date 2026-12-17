@@ -56,7 +56,8 @@ internal class OwnerAskNotifier(
         const val EXTRA_TOKEN = "owner_ask_token"
         const val EXTRA_CONVERSATION = "owner_ask_conversation"
         const val ACTION_REPLY = "com.wangzan101.mika.calls.OWNER_REPLY"
-        private const val NOTIFICATION_ID = 90_118
+        /** 通知编号,也是两个 PendingIntent 的请求码;通话期间后台待命的前台通知还在,不能和它([CallStandbyService])同号。 */
+        internal const val NOTIFICATION_ID = 90_121
 
         /** 通知里回了一句:对得上就交给提问方;空回复不算,原样再发一次让主人重填(系统等着这条通知更新,不然回复框一直转圈)。 */
         fun deliver(context: Context, questions: OwnerQuestions, token: String?, reply: String?, conversationId: String?) {

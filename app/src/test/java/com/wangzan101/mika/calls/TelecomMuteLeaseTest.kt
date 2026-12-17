@@ -19,6 +19,19 @@ class TelecomMuteLeaseTest {
         assertEquals(TelecomMuteLease.Release.VERIFY_UNMUTED, lease.beginRelease(sameCall = true))
     }
 
+    @Test fun keepMicOpenNeverMutesAndLeavesTheMicAloneOnRelease() {
+        val lease = requireNotNull(TelecomMuteLease.fromBaseline(null, null, keepMicOpen = true))
+        assertFalse(lease.needsMuteRequest)
+        assertTrue(lease.isConfirmed(false, false))
+        assertEquals(TelecomMuteLease.Release.PRESERVE, lease.beginRelease(sameCall = true))
+        assertFalse(lease.isConfirmed(false, false))
+        // 主人中途自己静音又取消:照旧算主人收回控制
+        val owner = requireNotNull(TelecomMuteLease.fromBaseline(false, false, keepMicOpen = true))
+        assertFalse(owner.observeTelecomMute(true))
+        assertTrue(owner.observeTelecomMute(false))
+        assertFalse(owner.isConfirmed(false, false))
+    }
+
     @Test fun initiallyMutedAndUserOverrideAreNeverChangedOnRelease() {
         val alreadyMuted = requireNotNull(TelecomMuteLease.fromBaseline(true, true))
         assertFalse(alreadyMuted.needsMuteRequest)
@@ -93,12 +106,18 @@ class TelecomMuteLeaseTest {
 
     @Test fun shellReasonIsSpecificButNeverLeaksRawContent() {
         assertEquals("设备麦克风静音已解除，AI 已交还通话",
-            shellAudioStopDiagnostic("Handset microphone was unmuted."))
+            shellAudioStopDiagnostic("Handset microphone was unmuted.")?.model)
         assertEquals("安卓停止向 AI 提供通话声音，已交还系统",
-            shellAudioStopDiagnostic("Android silenced the cellular audio capture."))
+            shellAudioStopDiagnostic("Android silenced the cellular audio capture.")?.model)
         assertEquals("设备上行未路由至运营商通话，电话由系统处理",
-            shellAudioStopDiagnostic("Uplink did not route to the telephony device (private diagnostic)."))
-        assertNull(shellAudioStopDiagnostic("unknown private diagnostic"))
-        assertNull(shellAudioStopDiagnostic("Call PCM pipe closed.")) // May be caused by normal app-side release.
+            shellAudioStopDiagnostic("Uplink did not route to the telephony device (private diagnostic).")?.model)
+        assertNull(shellAudioStopDiagnostic("unknown private diagnostic")?.model)
+        assertNull(shellAudioStopDiagnostic("Call PCM pipe closed.")?.model) // May be caused by normal app-side release.
+    }
+
+    /** 停止原因附带的路由只由数值字段拼成:后端、收发设备类型码、系统采集格式。 */
+    @Test fun shellAudioRouteNamesBackendDevicesAndCaptureFormat() {
+        assertEquals("(direct, rx type 18, tx type 2, capture 48000Hz/1ch)", shellAudioRoute(1, 18, 2, 48000, 1))
+        assertEquals("(redirect, rx type -1, tx type -1)", shellAudioRoute(2, -1, -1, -1, -1))
     }
 }

@@ -5,6 +5,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,6 +35,16 @@ class UiTreeJsonTest {
         assertEquals(2, children.size)
         assertEquals("@e2", children[1].jsonObject["ref"]!!.jsonPrimitive.content)
         assertEquals("false", children[1].jsonObject["checked"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun longClickableIsMarkedOnTreeNode() {
+        // 只能长按的行(自己没字)带着编号,节点上标出来;不能长按的节点不带这个字段
+        val row = UiTreeNode("View", listOf(0, 0, 999, 200), ref = "@e9", longClickable = true, children = listOf(leaf("@e10", "第一行")))
+        val window = UiWindowTree(2, "application", 0, null, "com.example", true, true, listOf(row))
+        val snap = ScreenSnapshot("p", "com.example", emptyList(), 1080, 2400, windows = listOf(window))
+        val node = UiTreeJson.windows(snap).single().jsonObject["nodes"]!!.jsonArray.single().jsonObject
+        assertEquals("true", node["longClickable"]!!.jsonPrimitive.content)
+        assertNull(node["children"]!!.jsonArray.single().jsonObject["longClickable"])
     }
 
     @Test fun changedChildDoesNotRepeatUnchangedSibling() {

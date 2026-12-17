@@ -1,6 +1,8 @@
 package com.wangzan101.mika.voice.ui
 
 import androidx.compose.foundation.background
+import com.wangzan101.mika.ui.components.MikaSheet
+import com.wangzan101.mika.ui.components.EmptyNote
 import com.wangzan101.mika.voice.ondevice.OnDeviceCatalog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,17 +12,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -35,7 +40,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -55,6 +62,7 @@ import com.wangzan101.mika.voice.model.VoiceAccount
 import com.wangzan101.mika.voice.model.VoiceAccountManager
 import com.wangzan101.mika.voice.model.VoiceCapability
 import com.wangzan101.mika.voice.model.VoiceCatalogSnapshot
+import com.wangzan101.mika.voice.model.VoiceCredentialStore
 import com.wangzan101.mika.voice.model.VoiceCredentials
 import com.wangzan101.mika.voice.model.VoiceModel
 import com.wangzan101.mika.voice.model.VoiceModelEnvironment
@@ -71,7 +79,9 @@ import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.MikaButton
 import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaSwitch
+import com.wangzan101.mika.ui.components.PageIntro
 import com.wangzan101.mika.ui.components.PillTone
+import com.wangzan101.mika.ui.components.SecretToggle
 import com.wangzan101.mika.ui.components.SelectChip
 import com.wangzan101.mika.ui.components.StatusPill
 import com.wangzan101.mika.ui.components.SubPage
@@ -119,7 +129,7 @@ internal fun VoiceCatalogContent(viewModel: VoiceCatalogViewModel, onBack: () ->
     var confirmingRepair by remember { mutableStateOf(false) }
 
     SubPage(stringResource(R.string.voice_catalog_title), onBack) {
-        FooterNote(stringResource(R.string.voice_catalog_sub))
+        PageIntro(stringResource(R.string.voice_catalog_sub))
 
         viewModel.migrationError?.let { error ->
             Spacer(Modifier.height(8.dp))
@@ -153,8 +163,7 @@ internal fun VoiceCatalogContent(viewModel: VoiceCatalogViewModel, onBack: () ->
         val services = snapshot.services.filter { it.id != OnDeviceCatalog.SERVICE_ID }
         val groups = snapshot.models.groupBy { it.serviceId }
         if (services.isEmpty() && snapshot.models.none { it.serviceId != OnDeviceCatalog.SERVICE_ID }) {
-            Spacer(Modifier.height(20.dp))
-            FooterNote(stringResource(R.string.voice_catalog_empty), Modifier.testTag("voice-catalog-empty"))
+            EmptyNote(stringResource(R.string.voice_catalog_empty), Modifier.testTag("voice-catalog-empty"))
         }
 
         services.forEach { service ->
@@ -186,10 +195,11 @@ internal fun VoiceCatalogContent(viewModel: VoiceCatalogViewModel, onBack: () ->
     }
 
     deleting?.let { model ->
+        val c = MikaTheme.colors
         MikaDialog(
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.voice_catalog_delete_model_title)) },
-            text = { Text(model.displayName) },
+            text = { Text(stringResource(R.string.voice_catalog_delete_model_body, voiceModelDisplayName(model))) },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
             confirmButton = {
                 TextButton(
@@ -198,12 +208,13 @@ internal fun VoiceCatalogContent(viewModel: VoiceCatalogViewModel, onBack: () ->
                         deleting = null
                     },
                     modifier = Modifier.testTag("voice-catalog-delete-confirm"),
-                ) { Text(stringResource(R.string.voice_catalog_delete)) }
+                ) { Text(stringResource(R.string.voice_catalog_delete), color = c.bad) }
             },
         )
     }
 
     if (confirmingRepair) {
+        val c = MikaTheme.colors
         MikaDialog(
             onDismissRequest = { confirmingRepair = false },
             title = { Text(stringResource(R.string.voice_catalog_repair_title)) },
@@ -216,7 +227,7 @@ internal fun VoiceCatalogContent(viewModel: VoiceCatalogViewModel, onBack: () ->
                         scope.launch { viewModel.repairCorruptCatalog() }
                     },
                     modifier = Modifier.testTag("voice-catalog-repair-confirm"),
-                ) { Text(stringResource(R.string.voice_catalog_repair)) }
+                ) { Text(stringResource(R.string.voice_catalog_repair), color = c.bad) }
             },
         )
     }
@@ -472,10 +483,44 @@ private fun accountLabel(account: VoiceAccount): String = when (account) {
 
 // ---------- add / edit sheet ----------
 
-private enum class AccountSource { Existing, Owned, None }
+internal enum class AccountSource { Existing, Owned, None }
+
+/** Which identifier the active account source requires. */
+internal enum class AccountFieldError { ProviderId, OwnedName, ServiceName }
+
+internal data class CatalogFormErrors(
+    val accountError: AccountFieldError? = null,
+    val modelIdMissing: Boolean = false,
+) {
+    val hasError: Boolean get() = accountError != null || modelIdMissing
+}
+
+/**
+ * 只标出真正缺的那一项:账号来源对应的标识,或新建时的模型 ID。
+ * 显示名称沿用原来的回退(留空时用模型 ID),不算必填。
+ */
+internal fun validateCatalogForm(
+    editing: VoiceModel?,
+    accountSource: AccountSource,
+    providerId: String,
+    secretId: String,
+    serviceName: String,
+    modelId: String,
+): CatalogFormErrors =
+    CatalogFormErrors(
+        accountError = if (editing == null) {
+            when (accountSource) {
+                AccountSource.Existing -> if (providerId.isBlank()) AccountFieldError.ProviderId else null
+                AccountSource.Owned -> if (secretId.isBlank()) AccountFieldError.OwnedName else null
+                AccountSource.None -> if (serviceName.isBlank()) AccountFieldError.ServiceName else null
+            }
+        } else null,
+        modelIdMissing = editing == null && modelId.isBlank(),
+    )
 
 private class CatalogForm {
-    var error by mutableStateOf(false)
+    var accountError by mutableStateOf<AccountFieldError?>(null)
+    var modelIdMissing by mutableStateOf(false)
     var accountSource by mutableStateOf(AccountSource.None)
     var serviceName by mutableStateOf("")
     var providerId by mutableStateOf("")
@@ -494,6 +539,11 @@ private class CatalogForm {
     var realtimeOn by mutableStateOf(false)
     var realtimeProtocol by mutableStateOf(RealtimeProtocol.VolcDuplex)
     var realtimeEndpoint by mutableStateOf("")
+
+    fun applyErrors(errors: CatalogFormErrors) {
+        accountError = errors.accountError
+        modelIdMissing = errors.modelIdMissing
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -517,7 +567,7 @@ private fun VoiceCatalogSheet(
                 }
                 serviceName = service.name
                 providerId = (service.account as? VoiceAccount.ExistingProvider)?.providerId.orEmpty()
-                secretId = (service.account as? VoiceAccount.VoiceOwned)?.secretId.orEmpty()
+                secretId = if (service.account is VoiceAccount.VoiceOwned) service.name else ""
             }
             editing?.let { model ->
                 modelId = model.id
@@ -537,13 +587,11 @@ private fun VoiceCatalogSheet(
     val c = MikaTheme.colors
     val ttsSampleText = stringResource(R.string.voice_catalog_tts_sample)
 
-    ModalBottomSheet(
+    MikaSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("voice-catalog-sheet"),
         ) {
@@ -557,41 +605,78 @@ private fun VoiceCatalogSheet(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SelectChip(
                         stringResource(R.string.voice_catalog_account_existing), form.accountSource == AccountSource.Existing,
-                        { form.accountSource = AccountSource.Existing }, Modifier.testTag("voice-catalog-account-existing"),
+                        { form.accountSource = AccountSource.Existing; form.accountError = null }, Modifier.testTag("voice-catalog-account-existing"),
                     )
                     SelectChip(
                         stringResource(R.string.voice_catalog_account_owned), form.accountSource == AccountSource.Owned,
-                        { form.accountSource = AccountSource.Owned }, Modifier.testTag("voice-catalog-account-owned"),
+                        { form.accountSource = AccountSource.Owned; form.accountError = null }, Modifier.testTag("voice-catalog-account-owned"),
                     )
                     SelectChip(
                         stringResource(R.string.voice_catalog_account_none), form.accountSource == AccountSource.None,
-                        { form.accountSource = AccountSource.None }, Modifier.testTag("voice-catalog-account-none"),
+                        { form.accountSource = AccountSource.None; form.accountError = null }, Modifier.testTag("voice-catalog-account-none"),
                     )
                 }
                 when (form.accountSource) {
-                    AccountSource.Existing -> SheetField(stringResource(R.string.voice_catalog_provider_id), form.providerId, { form.providerId = it }, tag = "voice-catalog-provider-id")
+                    AccountSource.Existing -> SheetField(
+                        stringResource(R.string.voice_catalog_provider_id), form.providerId,
+                        { form.providerId = it; form.accountError = null }, tag = "voice-catalog-provider-id",
+                        placeholder = stringResource(R.string.voice_catalog_provider_id_placeholder),
+                        error = form.accountError == AccountFieldError.ProviderId,
+                        errorText = stringResource(R.string.voice_catalog_provider_id_required),
+                    )
                     AccountSource.Owned -> {
-                        SheetField(stringResource(R.string.voice_catalog_account_owned), form.secretId, { form.secretId = it }, tag = "voice-catalog-owned-name")
-                        SheetField(stringResource(R.string.voice_catalog_api_key), form.apiKey, { form.apiKey = it }, tag = "voice-catalog-api-key", secret = true)
-                        SheetField(stringResource(R.string.voice_catalog_app_id), form.appId, { form.appId = it }, tag = "voice-catalog-app-id")
-                        SheetField(stringResource(R.string.voice_catalog_access_key), form.accessKey, { form.accessKey = it }, tag = "voice-catalog-access-key", secret = true)
+                        SheetField(
+                            stringResource(R.string.voice_catalog_account_owned), form.secretId,
+                            { form.secretId = it; form.accountError = null }, tag = "voice-catalog-owned-name",
+                            placeholder = stringResource(R.string.voice_catalog_account_owned_placeholder),
+                            error = form.accountError == AccountFieldError.OwnedName,
+                            errorText = stringResource(R.string.voice_catalog_account_name_required),
+                        )
+                        SheetField(
+                            stringResource(R.string.voice_catalog_api_key), form.apiKey, { form.apiKey = it },
+                            tag = "voice-catalog-api-key", secret = true,
+                            placeholder = stringResource(R.string.voice_catalog_api_key_placeholder),
+                        )
+                        SheetField(
+                            stringResource(R.string.voice_catalog_app_id), form.appId, { form.appId = it },
+                            tag = "voice-catalog-app-id",
+                            placeholder = stringResource(R.string.voice_catalog_app_id_placeholder),
+                        )
+                        SheetField(
+                            stringResource(R.string.voice_catalog_access_key), form.accessKey, { form.accessKey = it },
+                            tag = "voice-catalog-access-key", secret = true,
+                            placeholder = stringResource(R.string.voice_catalog_access_key_placeholder),
+                        )
                     }
-                    AccountSource.None -> SheetField(stringResource(R.string.voice_catalog_service_name), form.serviceName, { form.serviceName = it }, tag = "voice-catalog-service-name")
+                    AccountSource.None -> SheetField(
+                        stringResource(R.string.voice_catalog_service_name), form.serviceName,
+                        { form.serviceName = it; form.accountError = null }, tag = "voice-catalog-service-name",
+                        placeholder = stringResource(R.string.voice_catalog_service_name_placeholder),
+                        error = form.accountError == AccountFieldError.ServiceName,
+                        errorText = stringResource(R.string.voice_catalog_service_name_required),
+                    )
                 }
             } else {
                 Text(existingService?.name.orEmpty(), style = MikaType.Body, color = c.ink2)
             }
 
             if (editing == null) {
-                SheetField(stringResource(R.string.voice_catalog_model_id), form.modelId, { form.modelId = it }, tag = "voice-catalog-model-id")
+                SheetField(
+                    stringResource(R.string.voice_catalog_model_id), form.modelId,
+                    { form.modelId = it; form.modelIdMissing = false }, tag = "voice-catalog-model-id",
+                    placeholder = stringResource(R.string.voice_catalog_model_id_hint),
+                    error = form.modelIdMissing,
+                    errorText = stringResource(R.string.voice_catalog_model_id_required),
+                )
             }
-            SheetField(stringResource(R.string.voice_catalog_display_name), form.displayName, { form.displayName = it }, tag = "voice-catalog-display-name")
+            SheetField(
+                stringResource(R.string.voice_catalog_display_name), form.displayName,
+                { form.displayName = it }, tag = "voice-catalog-display-name",
+                placeholder = stringResource(R.string.voice_catalog_display_name_placeholder),
+            )
 
             GroupLabel(stringResource(R.string.voice_catalog_capabilities))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MikaSwitch(form.sttOn, { form.sttOn = it }, Modifier.testTag("voice-catalog-cap-stt"))
-                Text(stringResource(R.string.voice_catalog_cap_stt), style = MikaType.Body, color = c.ink)
-            }
+            CapabilityToggle(stringResource(R.string.voice_catalog_cap_stt), form.sttOn, { form.sttOn = it }, "voice-catalog-cap-stt")
             if (form.sttOn) {
                 ProtocolBlock(
                     stringResource(R.string.voice_catalog_stt_protocol),
@@ -602,14 +687,16 @@ private fun VoiceCatalogSheet(
                     "voice-catalog-stt-protocol",
                 )
                 if (form.sttProtocol != SttProtocol.AndroidSystem) {
-                    SheetField(stringResource(R.string.voice_catalog_endpoint), form.sttEndpoint, { form.sttEndpoint = it }, tag = "voice-catalog-stt-endpoint")
+                    SheetField(
+                        stringResource(R.string.voice_catalog_endpoint), form.sttEndpoint, { form.sttEndpoint = it },
+                        tag = "voice-catalog-stt-endpoint",
+                        placeholder = stringResource(R.string.voice_catalog_endpoint_placeholder),
+                        keyboardType = KeyboardType.Uri,
+                    )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MikaSwitch(form.ttsOn, { form.ttsOn = it }, Modifier.testTag("voice-catalog-cap-tts"))
-                Text(stringResource(R.string.voice_catalog_cap_tts), style = MikaType.Body, color = c.ink)
-            }
+            CapabilityToggle(stringResource(R.string.voice_catalog_cap_tts), form.ttsOn, { form.ttsOn = it }, "voice-catalog-cap-tts")
             if (form.ttsOn) {
                 ProtocolBlock(
                     stringResource(R.string.voice_catalog_tts_protocol),
@@ -619,14 +706,16 @@ private fun VoiceCatalogSheet(
                     "voice-catalog-tts-protocol",
                 )
                 if (form.ttsProtocol != TtsProtocol.AndroidSystem) {
-                    SheetField(stringResource(R.string.voice_catalog_endpoint), form.ttsEndpoint, { form.ttsEndpoint = it }, tag = "voice-catalog-tts-endpoint")
+                    SheetField(
+                        stringResource(R.string.voice_catalog_endpoint), form.ttsEndpoint, { form.ttsEndpoint = it },
+                        tag = "voice-catalog-tts-endpoint",
+                        placeholder = stringResource(R.string.voice_catalog_endpoint_placeholder),
+                        keyboardType = KeyboardType.Uri,
+                    )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MikaSwitch(form.realtimeOn, { form.realtimeOn = it }, Modifier.testTag("voice-catalog-cap-rt"))
-                Text(stringResource(R.string.voice_catalog_cap_realtime), style = MikaType.Body, color = c.ink)
-            }
+            CapabilityToggle(stringResource(R.string.voice_catalog_cap_realtime), form.realtimeOn, { form.realtimeOn = it }, "voice-catalog-cap-rt")
             if (form.realtimeOn) {
                 ProtocolBlock(
                     stringResource(R.string.voice_catalog_realtime_protocol),
@@ -635,18 +724,15 @@ private fun VoiceCatalogSheet(
                     { name -> form.realtimeProtocol = RealtimeProtocol.valueOf(name) },
                     "voice-catalog-rt-protocol",
                 )
-                SheetField(stringResource(R.string.voice_catalog_endpoint), form.realtimeEndpoint, { form.realtimeEndpoint = it }, tag = "voice-catalog-rt-endpoint")
+                SheetField(
+                    stringResource(R.string.voice_catalog_endpoint), form.realtimeEndpoint, { form.realtimeEndpoint = it },
+                    tag = "voice-catalog-rt-endpoint",
+                    placeholder = stringResource(R.string.voice_catalog_endpoint_placeholder),
+                    keyboardType = KeyboardType.Uri,
+                )
             }
 
             Spacer(Modifier.height(20.dp))
-            if (form.error) {
-                Text(
-                    stringResource(R.string.voice_catalog_incomplete),
-                    style = MikaType.Hint, color = c.bad,
-                    modifier = Modifier.testTag("voice-catalog-incomplete"),
-                )
-                Spacer(Modifier.height(8.dp))
-            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MikaButton(
                     stringResource(R.string.cancel), onDismiss, Modifier.weight(1f),
@@ -705,6 +791,15 @@ internal fun editedTtsBinding(saved: TtsBinding?, protocol: TtsProtocol, endpoin
 internal fun editedRealtimeBinding(saved: RealtimeBinding?, protocol: RealtimeProtocol, endpoint: String): RealtimeBinding =
     if (saved?.protocol == protocol) saved.copy(endpoint = endpoint) else RealtimeBinding(protocol, endpoint = endpoint)
 
+/**
+ * 「新建语音专用账号」:填的是给人看的账号名(多半是中文,如「豆包实时语音」),凭据编号由它换出来
+ * ([VoiceCredentialStore.secretIdFor]),名字里有中文、空格也存得下。
+ */
+internal fun ownedVoiceService(name: String): VoiceService {
+    val trimmed = name.trim()
+    return VoiceService("owned:$trimmed", trimmed, VoiceAccount.VoiceOwned(VoiceCredentialStore.secretIdFor(trimmed)))
+}
+
 private fun save(
     form: CatalogForm,
     editing: VoiceModel?,
@@ -713,25 +808,16 @@ private fun save(
     test: Boolean,
     sampleText: String,
 ): Boolean {
-    form.error = false
-    if (editing == null) {
-        val accountBlank = when (form.accountSource) {
-            AccountSource.Existing -> form.providerId.isBlank()
-            AccountSource.Owned -> form.secretId.isBlank()
-            AccountSource.None -> form.serviceName.isBlank()
-        }
-        if (accountBlank) {
-            form.error = true
-            return false
-        }
-    }
+    val errors = validateCatalogForm(
+        editing, form.accountSource, form.providerId, form.secretId, form.serviceName, form.modelId,
+    )
+    form.applyErrors(errors)
+    if (errors.hasError) return false
     val service = existingService ?: when (form.accountSource) {
         AccountSource.Existing -> VoiceService(
             "provider:${form.providerId.trim()}", form.providerId.trim(), VoiceAccount.ExistingProvider(form.providerId.trim()),
         )
-        AccountSource.Owned -> VoiceService(
-            "owned:${form.secretId.trim()}", form.secretId.trim(), VoiceAccount.VoiceOwned(form.secretId.trim()),
-        )
+        AccountSource.Owned -> ownedVoiceService(form.secretId)
         AccountSource.None -> VoiceService(
             "local:${form.serviceName.trim()}", form.serviceName.trim(), VoiceAccount.None,
         )
@@ -743,17 +829,14 @@ private fun save(
     val model = VoiceModel(
         serviceId = service.id,
         id = if (editing == null) form.modelId.trim() else editing.id,
-        displayName = form.displayName.trim().ifBlank { if (editing == null) form.modelId.trim() else editing.displayName },
+        displayName = form.displayName.trim()
+            .ifBlank { if (editing == null) form.modelId.trim() else editing.displayName.ifBlank { editing.id } },
         stt = if (form.sttOn) editedSttBinding(editing?.stt, form.sttProtocol, form.sttEndpoint.trim()) else null,
         tts = if (form.ttsOn) editedTtsBinding(editing?.tts, form.ttsProtocol, form.ttsEndpoint.trim()) else null,
         realtime = if (form.realtimeOn) {
             editedRealtimeBinding(editing?.realtime, form.realtimeProtocol, form.realtimeEndpoint.trim())
         } else null,
     )
-    if (model.displayName.isBlank() || model.id.isBlank()) {
-        form.error = true
-        return false
-    }
     viewModel.saveService(service, credentials)
     viewModel.saveUnverified(model)
     if (test) {
@@ -765,6 +848,10 @@ private fun save(
     return true
 }
 
+/**
+ * SheetField 保持上游的轻量排版:小标签、一行输入、底下一道细线。
+ * 出错时只把这一项的标签、细线和提示变红,不在表单底部重复。
+ */
 @Composable
 private fun SheetField(
     label: String,
@@ -772,23 +859,78 @@ private fun SheetField(
     onChange: (String) -> Unit,
     tag: String,
     secret: Boolean = false,
+    placeholder: String = "",
+    error: Boolean = false,
+    errorText: String = "",
+    keyboardType: KeyboardType = KeyboardType.Text,
 ) {
     val c = MikaTheme.colors
+    var revealed by remember { mutableStateOf(false) }
+    val transformed = secret && !revealed
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Text(label, style = MikaType.Hint, color = c.ink3)
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag(tag),
-            singleLine = true,
-            textStyle = MikaType.Body.copy(color = c.ink),
-            cursorBrush = SolidColor(c.accent),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            decorationBox = { inner ->
-                if (value.isEmpty()) Text(stringResource(R.string.voice_catalog_model_id_hint), style = MikaType.Body, color = c.ink3)
-                inner()
-            },
+        Text(label, style = MikaType.Hint, color = if (error) c.bad else c.ink3)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.weight(1f).testTag(tag),
+                singleLine = true,
+                textStyle = MikaType.Body.copy(color = c.ink),
+                cursorBrush = SolidColor(c.accent),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (secret) KeyboardType.Password else keyboardType,
+                    autoCorrectEnabled = false,
+                ),
+                visualTransformation = if (transformed) PasswordVisualTransformation() else VisualTransformation.None,
+                decorationBox = { inner ->
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(
+                            placeholder, style = MikaType.Body, color = c.ink3, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                },
+            )
+            if (secret) {
+                // 保持一行的高度:按钮压到 24dp,和输入文字齐平
+                SecretToggle(revealed, { revealed = !revealed }, Modifier.testTag("$tag-reveal").size(24.dp))
+            }
+        }
+        HorizontalDivider(
+            Modifier.padding(top = 6.dp),
+            thickness = 0.5.dp,
+            color = if (error) c.bad else c.hair,
         )
+        if (error && errorText.isNotEmpty()) {
+            Text(
+                errorText,
+                style = MikaType.Hint,
+                color = c.bad,
+                modifier = Modifier.padding(top = 4.dp).testTag("$tag-error"),
+            )
+        }
+    }
+}
+
+/** 能力开关:左边文字占满一行,右边开关;整行可点,高度不低于是好点按的 44.dp。 */
+@Composable
+private fun CapabilityToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, tag: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .testTag(tag)
+            .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, Modifier.weight(1f), style = MikaType.Body, color = MikaTheme.colors.ink)
+        MikaSwitch(checked, null)
     }
 }
 
@@ -814,6 +956,7 @@ private fun ttsProtocolLabel(protocol: TtsProtocol): String = vendorProtocolName
         TtsProtocol.AndroidSystem -> R.string.voice_catalog_protocol_tts_android_system
         TtsProtocol.OpenAiSpeech -> R.string.voice_catalog_protocol_tts_openai_speech
         TtsProtocol.GeminiTts -> R.string.voice_catalog_protocol_tts_gemini_tts
+        TtsProtocol.ChatCompletionsAudio -> R.string.voice_catalog_protocol_tts_chat_completions_audio
         else -> R.string.voice_catalog_protocol_tts_openai_speech
     },
 )
@@ -829,6 +972,7 @@ private fun vendorProtocolName(name: String): String? = when (name) {
     "BailianQwenTts" -> "Qwen TTS"
     "BailianQwenAsr" -> "Qwen ASR"
     "MiniMaxT2a" -> "MiniMax T2A"
+    "OpenAiRealtimeSpeech" -> "OpenAI Realtime"
     else -> null
 }
 

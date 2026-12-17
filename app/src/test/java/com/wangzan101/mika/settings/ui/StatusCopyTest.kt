@@ -15,7 +15,6 @@ import com.wangzan101.mika.chat.ui.ChatViewModel
 import com.wangzan101.mika.chat.ui.Exchange
 import com.wangzan101.mika.chat.ui.ExchangeStatus
 import com.wangzan101.mika.chat.ui.StepRow
-import com.wangzan101.mika.chat.ui.liveLine
 import com.wangzan101.mika.ui.firstThatStarts
 
 class StatusCopyTest {
@@ -35,7 +34,7 @@ class StatusCopyTest {
 
     @Test
     fun unavailableAccessibilityDistinguishesEnabledFromOff() {
-        assertEquals("Mika 的无障碍服务没有开启:请在系统设置的无障碍里打开 Mika。", StatusCopy.accessibilityUnavailable(enabled = false))
+        assertEquals("Mika 的无障碍服务没有开启：请在系统设置的无障碍里打开 Mika。", StatusCopy.accessibilityUnavailable(enabled = false))
         val enabled = StatusCopy.accessibilityUnavailable(enabled = true)
         assertTrue(enabled.contains("已开启"))
         assertTrue(enabled.contains("关闭后重新开启"))
@@ -69,23 +68,23 @@ class StatusCopyTest {
 
     @Test
     fun paymentLinesOnePerField() {
-        assertEquals("商品:拿铁 大杯\n金额:¥18\n地址:公司前台", StatusCopy.paymentLines("拿铁 大杯", "¥18", "公司前台"))
-        assertEquals("金额:¥18", StatusCopy.paymentLines(null, "¥18", " "))
+        assertEquals("商品：拿铁 大杯\n金额：¥18\n地址：公司前台", StatusCopy.paymentLines("拿铁 大杯", "¥18", "公司前台"))
+        assertEquals("金额：¥18", StatusCopy.paymentLines(null, "¥18", " "))
         assertNull(StatusCopy.paymentLines(null, null, null))
     }
 
     // 照着记住的路线做、一次做几步时,卡片上写明在干什么
     @Test
     fun replayAndBatchCopy() {
-        assertEquals("按以往的做法快速执行中(第 2/5 步)", StatusCopy.progress(RunProgress.Replay(2, 5)))
+        assertEquals("按以往的做法快速执行中（第 2/5 步）", StatusCopy.progress(RunProgress.Replay(2, 5)))
         assertEquals("一次执行 3 步", StatusCopy.progress(RunProgress.Batch(3)))
         assertEquals("已收集 · 12/36 · 2026-10-31", StatusCopy.progress(RunProgress.Task("已收集", 12, 36, "2026-10-31")))
 
         val ex = Exchange("查电量", emptyList(), ExchangeStatus.Working, live = true)
         val replaying = ChatViewModel.reduce(ex, TaskState.Running(0, "按以往的做法操作", progress = RunProgress.Replay(2, 5)))
-        assertEquals("按以往的做法快速执行中(第 2/5 步)", liveLine(replaying))
+        assertEquals("按以往的做法快速执行中（第 2/5 步）", replaying.line)
         val batching = ChatViewModel.reduce(replaying, TaskState.Running(1, "一起做", "do_steps", RunProgress.Batch(3)))
-        assertEquals("一次执行 3 步", liveLine(batching))
+        assertEquals("一次执行 3 步", batching.line)
         // 步骤列表只列实际做过的事
         assertEquals(emptyList<StepRow>(), batching.steps)
     }

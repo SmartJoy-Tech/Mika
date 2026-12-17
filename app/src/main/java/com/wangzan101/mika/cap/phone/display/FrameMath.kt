@@ -16,6 +16,10 @@ object FrameMath {
     private const val BLACK_SAMPLES = 24
     private const val BLACK_LEVEL = 8
 
+    /** 点击处那一小块取 5×5 个点,至少 2 个点明显变了才算变了。 */
+    const val SPOT_SAMPLES = 5
+    const val SPOT_MIN_POINTS = 2
+
     /** 把画面切成 [GRID_W]×[GRID_H] 格,每格取 4×4 个点的平均亮度。 */
     fun lumaGrid(width: Int, height: Int, pixel: (Int, Int) -> Int): IntArray {
         val out = IntArray(GRID_W * GRID_H)
@@ -55,6 +59,28 @@ object FrameMath {
         }
         return dark * 1000 >= total * 995
     }
+
+    /** 以 (x, y) 为中心、边长为画面短边 1/20 的一小块里取 5×5 个点的亮度。 */
+    fun spot(width: Int, height: Int, pixel: (Int, Int) -> Int, x: Int, y: Int): IntArray {
+        val half = maxOf(2, minOf(width, height) / 20 / 2)
+        val out = IntArray(SPOT_SAMPLES * SPOT_SAMPLES)
+        for (sy in 0 until SPOT_SAMPLES) for (sx in 0 until SPOT_SAMPLES) {
+            val px = (x - half + sx * half * 2 / (SPOT_SAMPLES - 1)).coerceIn(0, width - 1)
+            val py = (y - half + sy * half * 2 / (SPOT_SAMPLES - 1)).coerceIn(0, height - 1)
+            out[sy * SPOT_SAMPLES + sx] = luma(pixel(px, py))
+        }
+        return out
+    }
+
+    /** 这一小块里至少 [SPOT_MIN_POINTS] 个点的亮度明显变了才算变了。 */
+    fun spotDiffers(a: IntArray?, b: IntArray?): Boolean {
+        if (a == null || b == null || a.size != b.size) return false
+        return a.indices.count { abs(a[it] - b[it]) > CELL_DELTA } >= SPOT_MIN_POINTS
+    }
+
+    /** 动作后两次取样都和动作前不同、两次之间又一样:变化留下来了,不是光标在闪。 */
+    fun spotSettled(before: IntArray?, first: IntArray?, second: IntArray?): Boolean =
+        spotDiffers(before, first) && spotDiffers(before, second) && !spotDiffers(first, second)
 
     private fun luma(p: Int) = ((p shr 16 and 0xff) * 3 + (p shr 8 and 0xff) * 6 + (p and 0xff)) / 10
 }

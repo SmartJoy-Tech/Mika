@@ -7,6 +7,7 @@ import com.wangzan101.mika.core.model.GroupStrategy
 import com.wangzan101.mika.core.model.MemberKey
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelError
+import com.wangzan101.mika.core.model.ModelErrors
 import com.wangzan101.mika.core.model.ModelGroup
 import com.wangzan101.mika.core.model.ModelNeed
 import com.wangzan101.mika.core.model.ModelReply
@@ -22,15 +23,17 @@ import kotlin.random.Random
 object FailoverPolicy {
     /**
      * 换成员能不能解决问题。限流、5xx、网络、鉴权、额度、模型不存在/不可用、不支持工具、登录失效都换;
-     * 内容拒绝、上下文超长、请求本身不对、解析失败不换(见 [ModelErrors.transient] 的重试分类)。
+     * 内容拒绝、上下文超长、请求本身不对、整份回复解析失败不换(流式途中的坏内容换,同流断开)(见 [ModelErrors.transient] 的重试分类)。
      */
     fun canFailover(e: Throwable): Boolean = when (e) {
         is ModelError.RateLimited, is ModelError.Network, is ModelError.StreamCut -> true
+        // 流式途中读不懂的内容和流断开同一类;整份回复格式不符的换了也一样
+        is ModelError.BadResponse -> ModelErrors.streamFault(e)
         is ModelError.Proxy -> e.failure == ProxyFailure.Unreachable
         is ModelError.Server -> e.status >= 500 || e.status == 429
         is ModelError.Auth, is ModelError.QuotaExceeded, is ModelError.ModelNotFound, is ModelError.ModelNotAvailable,
         is ModelError.ToolsUnsupported, is ModelError.ChatGptLimitReached, is ModelError.ChatGptNotEligible,
-        is ModelError.SignInExpired, is ModelError.AccountPlanNotAllowed, is ModelError.DailyBudgetExceeded -> true
+        is ModelError.SignInExpired, is ModelError.AccountPlanNotAllowed -> true
         else -> false
     }
 
@@ -38,8 +41,7 @@ object FailoverPolicy {
     fun cooldownMs(e: Throwable, failures: Int): Long = when (e) {
         is ModelError.RateLimited -> (e.retryAfterMs ?: 30_000L).coerceIn(5_000L, 30 * 60_000L)
         is ModelError.Auth, is ModelError.QuotaExceeded, is ModelError.SignInExpired,
-        is ModelError.ChatGptLimitReached, is ModelError.ChatGptNotEligible, is ModelError.AccountPlanNotAllowed,
-        is ModelError.DailyBudgetExceeded ->
+        is ModelError.ChatGptLimitReached, is ModelError.ChatGptNotEligible, is ModelError.AccountPlanNotAllowed ->
             5 * 60_000L
         else -> (30_000L shl (failures - 1).coerceIn(0, 5)).coerceAtMost(10 * 60_000L)
     }
@@ -96,6 +98,12 @@ class ModelHealthRegistry(private val now: () -> Long = System::currentTimeMilli
             consecutiveFailures = failures, calls = old.calls + 1, failures = old.failures + 1,
             cooldownUntilMs = cooldown, lastError = error::class.simpleName,
         )
+    }
+
+    /** 服务商改了地址后清掉它的冷却和延迟记忆，留着别家的。 */
+    @Synchronized
+    fun clearProvider(providerId: String) {
+        states.keys.removeAll { it.providerId == providerId }
     }
 
     @Synchronized
@@ -215,6 +223,8 @@ class GroupPool(
         promptCaching = members.firstOrNull()?.model?.capabilities?.promptCaching ?: com.wangzan101.mika.core.model.PromptCaching.Implicit,
         maxImages = members.maxOfOrNull { it.model.capabilities.maxImages } ?: 0,
         compactionTriggerTokens = null,
+        // 回复上限按最小的那个成员算:给组预留的输出对谁都够
+        maxOutputTokens = members.mapNotNull { it.model.capabilities.maxOutputTokens }.minOrNull(),
     )
 
     private val orderIndex: Map<MemberKey, Int> = members.withIndex().associate { it.value.key to it.index }

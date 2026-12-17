@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="trace_switch">Gravar rastreamento detalhado</string>
-    <string name="trace_switch_detail">Para novas execuções. O texto das solicitações pode conter informações privadas. Desativar isto interrompe a captura imediatamente.</string>
+    <string name="trace_switch_detail">Inclui o corpo das solicitações, pode ser privado</string>
     <string name="trace_storage_limit">Limite de armazenamento do rastreamento</string>
-    <string name="trace_storage_hint">Rastreamentos concluídos mais antigos são removidos quando for preciso espaço.</string>
+    <string name="trace_storage_hint">Quando cheio, apaga o mais antigo</string>
     <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">Rastreamento detalhado</string>
     <string name="trace_partial">Registro parcial</string>

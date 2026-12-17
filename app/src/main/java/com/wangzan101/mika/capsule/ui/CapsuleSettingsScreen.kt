@@ -1,5 +1,10 @@
 package com.wangzan101.mika.capsule.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import com.wangzan101.mika.ui.components.Hairline
+import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.assistant.ui.AssistantRoleRow
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.R
@@ -31,6 +36,7 @@ import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RadioRow
+import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
 import com.wangzan101.mika.settings.ui.SettingsFocusKey
 import com.wangzan101.mika.ui.components.focusHighlightTarget
@@ -41,14 +47,10 @@ import kotlin.math.roundToInt
 /** 设置 › 悬浮胶囊的文字。 */
 object CapsuleSettingsCopy {
     val TITLE: String get() = tr(R.string.capsule_settings_title)
-    val SUBTITLE: String get() = tr(R.string.capsule_settings_sub)
-    val FOOTNOTE: String get() = tr(R.string.capsule_settings_foot)
     /** 系统可能关掉后台的 App,胶囊跟着不见:请用户在系统设置里放行。 */
     val BACKGROUND: String get() = tr(R.string.capsule_settings_background)
     val IDLE_OPACITY: String get() = tr(R.string.capsule_idle_opacity)
-    val IDLE_OPACITY_DETAIL: String get() = tr(R.string.capsule_idle_opacity_detail)
     val CARD_SIZE: String get() = tr(R.string.capsule_card_size)
-    val CARD_SIZE_DETAIL: String get() = tr(R.string.capsule_card_size_detail)
 
     fun scaleLabel(scale: CapsuleCardScale): String = when (scale) {
         CapsuleCardScale.Small -> tr(R.string.capsule_card_size_small)
@@ -70,7 +72,7 @@ object CapsuleSettingsCopy {
     }
 }
 
-/** 设置 › 悬浮胶囊:关闭 / 有任务时显示(默认) / 一直显示,选了当场生效;静置不透明度与展开卡片的大小。 */
+/** 设置 › 悬浮胶囊:关闭 / 有任务时显示(默认) / 一直显示,选了当场生效;静置不透明度与展开卡片的大小;点开胶囊后的入口([onOpenEntries] 进那一页)。 */
 @Composable
 fun CapsuleScreen(
     mode: CapsuleMode,
@@ -80,6 +82,7 @@ fun CapsuleScreen(
     onIdleOpacity: (CapsuleIdleOpacity) -> Unit = {},
     cardScale: CapsuleCardScale = CapsuleCardScale.DEFAULT,
     onCardScale: (CapsuleCardScale) -> Unit = {},
+    onOpenEntries: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val flags = remember { FeatureFlags.get(context) }
@@ -99,65 +102,67 @@ fun CapsuleScreen(
                 )
             }
         }
-        GroupLabel(CapsuleSettingsCopy.IDLE_OPACITY)
-        GroupCard {
-            Column(Modifier.fillMaxWidth().focusHighlightTarget(SettingsFocusKey.CAPSULE_IDLE_OPACITY).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                ListRow(
-                    MikaIcons.Photo, CapsuleSettingsCopy.IDLE_OPACITY,
-                    first = true, titleColor = if (mode == CapsuleMode.Off) MikaTheme.colors.ink3 else androidx.compose.ui.graphics.Color.Unspecified,
-                ) { RowValue("${idleOpacity.percent}%") }
-                Slider(
-                    value = CapsuleIdleOpacity.entries.indexOf(idleOpacity).toFloat(),
-                    onValueChange = {
-                        val index = it.roundToInt().coerceIn(CapsuleIdleOpacity.entries.indices)
-                        onIdleOpacity(CapsuleIdleOpacity.entries[index])
-                    },
-                    valueRange = 0f..3f,
-                    steps = 2,
-                    enabled = mode != CapsuleMode.Off,
-                    modifier = Modifier.testTag("capsule-idle-opacity"),
+        // 胶囊关着时,样式和行为的设置都收起来,只留「不用胶囊也能叫出 Mika」
+        if (mode != CapsuleMode.Off) {
+            GroupCard {
+                ListRow(MikaIcons.More, stringResource(R.string.capsule_entries_title), first = true, onClick = onOpenEntries,
+                    modifier = Modifier.testTag("capsule-entries")) { RowChevron() }
+            }
+            GroupLabel(stringResource(R.string.capsule_look_group))
+            GroupCard {
+                StepSlider(
+                    CapsuleSettingsCopy.IDLE_OPACITY, "${idleOpacity.percent}%",
+                    CapsuleIdleOpacity.entries.indexOf(idleOpacity),
+                    onStep = { onIdleOpacity(CapsuleIdleOpacity.entries[it.coerceIn(CapsuleIdleOpacity.entries.indices)]) },
+                    Modifier.focusHighlightTarget(SettingsFocusKey.CAPSULE_IDLE_OPACITY), tag = "capsule-idle-opacity",
+                )
+                Hairline(start = 16.dp)
+                StepSlider(
+                    CapsuleSettingsCopy.CARD_SIZE, CapsuleSettingsCopy.scaleLabel(cardScale),
+                    CapsuleCardScale.entries.indexOf(cardScale),
+                    onStep = { onCardScale(CapsuleCardScale.entries[it.coerceIn(CapsuleCardScale.entries.indices)]) },
+                    Modifier.focusHighlightTarget(SettingsFocusKey.CAPSULE_CARD_SIZE), tag = "capsule-card-size",
                 )
             }
-        }
-        GroupLabel(CapsuleSettingsCopy.CARD_SIZE)
-        GroupCard {
-            Column(Modifier.fillMaxWidth().focusHighlightTarget(SettingsFocusKey.CAPSULE_CARD_SIZE).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                ListRow(
-                    MikaIcons.Photo, CapsuleSettingsCopy.CARD_SIZE,
-                    first = true, titleColor = if (mode == CapsuleMode.Off) MikaTheme.colors.ink3 else androidx.compose.ui.graphics.Color.Unspecified,
-                ) { RowValue(CapsuleSettingsCopy.scaleLabel(cardScale)) }
-                Slider(
-                    value = CapsuleCardScale.entries.indexOf(cardScale).toFloat(),
-                    onValueChange = {
-                        val index = it.roundToInt().coerceIn(CapsuleCardScale.entries.indices)
-                        onCardScale(CapsuleCardScale.entries[index])
-                    },
-                    valueRange = 0f..3f,
-                    steps = 2,
-                    enabled = mode != CapsuleMode.Off,
-                    modifier = Modifier.testTag("capsule-card-size"),
-                )
+            GroupCard {
+                ListRow(MikaIcons.EyeOff, stringResource(R.string.capsule_hide_at_edge), first = true,
+                    onClick = { flags.setCapsuleHideAtEdge(!hideAtEdge) },
+                    modifier = Modifier.focusHighlightTarget(SettingsFocusKey.CAPSULE_HIDE_AT_EDGE)) {
+                    MikaSwitch(hideAtEdge, flags::setCapsuleHideAtEdge, Modifier.testTag("capsule-hide-at-edge"))
+                }
+                ListRow(MikaIcons.Screens, stringResource(R.string.capsule_hide_fullscreen),
+                    onClick = { flags.setCapsuleHideFullscreen(!hideFullscreen) },
+                    modifier = Modifier.focusHighlightTarget(SettingsFocusKey.CAPSULE_HIDE_FULLSCREEN)) {
+                    MikaSwitch(hideFullscreen, flags::setCapsuleHideFullscreen, Modifier.testTag("capsule-hide-fullscreen"))
+                }
+                ListRow(MikaIcons.Apps, stringResource(R.string.capsule_tile_enabled),
+                    onClick = { setQuickSettings(!quickSettings) },
+                    modifier = Modifier.focusHighlightTarget(SettingsFocusKey.CAPSULE_QUICK_SETTINGS)) {
+                    MikaSwitch(quickSettings, ::setQuickSettings, Modifier.testTag("capsule-quick-settings"))
+                }
             }
         }
-        GroupCard {
-            ListRow(MikaIcons.EyeOff, stringResource(R.string.capsule_hide_at_edge), first = true,
-                onClick = { flags.setCapsuleHideAtEdge(!hideAtEdge) },
-                modifier = Modifier.focusHighlightTarget(SettingsFocusKey.CAPSULE_HIDE_AT_EDGE)) {
-                MikaSwitch(hideAtEdge, flags::setCapsuleHideAtEdge, Modifier.testTag("capsule-hide-at-edge"))
-            }
-            ListRow(MikaIcons.Screens, stringResource(R.string.capsule_hide_fullscreen),
-                onClick = { flags.setCapsuleHideFullscreen(!hideFullscreen) },
-                modifier = Modifier.focusHighlightTarget(SettingsFocusKey.CAPSULE_HIDE_FULLSCREEN)) {
-                MikaSwitch(hideFullscreen, flags::setCapsuleHideFullscreen, Modifier.testTag("capsule-hide-fullscreen"))
-            }
-            ListRow(MikaIcons.Apps, stringResource(R.string.capsule_tile_enabled),
-                onClick = { setQuickSettings(!quickSettings) },
-                modifier = Modifier.focusHighlightTarget(SettingsFocusKey.CAPSULE_QUICK_SETTINGS)) {
-                MikaSwitch(quickSettings, ::setQuickSettings, Modifier.testTag("capsule-quick-settings"))
-            }
-        }
+        GroupLabel(stringResource(R.string.capsule_assistant_group))
         AssistantRoleRow()
-        FooterNote(CapsuleSettingsCopy.FOOTNOTE)
-        FooterNote(CapsuleSettingsCopy.BACKGROUND)
+        if (mode != CapsuleMode.Off) FooterNote(CapsuleSettingsCopy.BACKGROUND)
+    }
+}
+
+/** 四档的滑块:名字和当前值在同一行,滑块在下面。 */
+@Composable
+private fun StepSlider(title: String, value: String, index: Int, onStep: (Int) -> Unit, modifier: Modifier, tag: String) {
+    val c = MikaTheme.colors
+    Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MikaType.Body, color = c.ink)
+            Text(value, style = MikaType.Value, color = c.ink3)
+        }
+        Slider(
+            value = index.toFloat(),
+            onValueChange = { onStep(it.roundToInt()) },
+            valueRange = 0f..3f,
+            steps = 2,
+            modifier = Modifier.testTag(tag),
+        )
     }
 }

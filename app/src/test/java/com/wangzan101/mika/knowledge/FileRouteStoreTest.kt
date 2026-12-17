@@ -56,6 +56,18 @@ class FileRouteStoreTest {
         assertEquals("new", r.id); assertEquals(3, r.successes)
     }
 
+    /** 同一模板下走了同一条路(换了个新记录):之前对不上、停用的结论留着,不能靠换记录清零。 */
+    @Test fun samePathKeepsMissesAndDisabledOnDisk() {
+        val dir = tmp.newFolder("routes")
+        val store = FileRouteStore(dir)
+        val step = RouteStep("phone_back", "{}", null, Anchors(null, emptyList()), Anchors(null, emptyList()))
+        store.put(route("old", "com.a", 1).copy(template = "打开A", steps = listOf(step), consecutiveMisses = 2, missStep = 0, disabled = true))
+        store.putReplacing(route("new", "com.a", 2).copy(template = "打开A", steps = listOf(step)))
+        val r = FileRouteStore(dir).all().single()
+        assertEquals("new", r.id); assertEquals(true, r.disabled)
+        assertEquals(2, r.consecutiveMisses); assertEquals(0, r.missStep)
+    }
+
     @Test fun tooLargeRouteRefusedAndOldKept() {
         val store = FileRouteStore(tmp.newFolder("routes"))
         store.put(route("a", "com.a", 1))

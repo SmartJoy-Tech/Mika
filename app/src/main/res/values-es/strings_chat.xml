@@ -17,13 +17,12 @@
     <string name="chat_example_replace_action">Reemplazar borrador</string>
     <string name="recommendations_title">Tareas guardadas</string>
     <string name="recommendations_drag">Arrastra para cambiar el orden</string>
-    <string name="recommendations_drag_hint">Arrastra el control para cambiar el orden.</string>
+    <string name="recommendations_drag_hint">Arrastra el asa de la derecha para reordenar; toca el menos de la izquierda para eliminar.</string>
     <string name="recommendations_move_up">Subir</string>
     <string name="recommendations_move_down">Bajar</string>
     <string name="recommendations_add">Añadir tarea</string>
     <string name="recommendations_edit">Editar tarea</string>
     <string name="recommendations_empty">No hay tareas recomendadas</string>
-    <string name="recommendations_empty_sub">Las tareas añadidas aparecen en un chat nuevo</string>
     <string name="recommendations_title_label">Título</string>
     <string name="recommendations_prompt_label">Prompt</string>
     <string name="recommendations_delete">Eliminar</string>
@@ -37,7 +36,7 @@
     <string name="recommendations_unreadable">No se pudieron leer las tareas guardadas, así que aún no se pueden cambiar.</string>
     <string name="recommendations_reset">Borrar y empezar de nuevo</string>
     <string name="recommendations_reset_body">El archivo ilegible se reemplazará por una lista vacía.</string>
-    <string name="recommendations_footer">En un chat nuevo, toca una tarea para poner su prompt en el campo de texto. No se envía automáticamente.</string>
+    <string name="recommendations_footer">Toca una tarea para abrir un chat nuevo con ella en el cuadro de texto; la envías cuando quieras. Para cambiar, borrar u ordenar, toca Editar.</string>
     <string name="share_draft_replace_body">El contenido compartido reemplazará el borrador actual.</string>
     <string name="chat_working_on">Trabajando en %1$s</string>
     <string name="chat_working">Trabajando</string>
@@ -46,12 +45,6 @@
     <string name="chat_waiting_for_you">Esperándote</string>
     <string name="chat_paused">En pausa</string>
     <string name="chat_queued">En cola</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="one">%1$d paso anterior</item>
-        <item quantity="many">%1$d pasos anteriores</item>
-        <item quantity="other">%1$d pasos anteriores</item>
-    </plurals>
-    <string name="chat_background_note">Se ejecuta en segundo plano: sigue usando tu teléfono. Toca la vista pequeña para ampliarla.</string>
     <string name="chat_placeholder_busy">Añade o cambia detalles…</string>
     <string name="chat_placeholder_answer">Responde a la pregunta de Mika</string>
     <string name="chat_placeholder_more">Di algo más…</string>
@@ -59,21 +52,13 @@
     <string name="chat_missing">Falta: %1$s</string>
     <string name="chat_go_settings">Abrir Ajustes</string>
     <string name="chat_menu">Menú</string>
-    <string name="drawer_personal">Asistente personal</string>
+    <string name="personal_history_title">Asistente personal</string>
     <string name="chat_new">Chat nuevo</string>
-    <string name="chat_expand_steps">Mostrar pasos</string>
     <string name="chat_view_process">Ver cómo fue</string>
     <string name="chat_unlock_body">Tu teléfono está bloqueado. Mika continuará cuando lo desbloquees.</string>
-    <string name="chat_input_body">%1$s\nToca una opción o escribe abajo. %2$s</string>
     <string name="chat_refuse">Rechazar</string>
     <string name="chat_allow_once">Permitir solo esta vez</string>
     <string name="chat_continue">Continuar</string>
-    <string name="chat_not_done">Sin terminar</string>
-    <string name="chat_stopped">Detenida.</string>
-    <string name="chat_resume_checkpoint">Continuar desde el punto de interrupción</string>
-    <string name="chat_restart_task">Empezar de nuevo</string>
-    <string name="chat_resume_request">Continúa desde el punto de interrupción: %1$s</string>
-    <string name="chat_restart_request">Empieza de nuevo: %1$s</string>
     <string name="chat_open">Abrir</string>
     <string name="chat_stop">Detener</string>
     <string name="chat_send">Enviar</string>
@@ -84,8 +69,14 @@
     <string name="drawer_phone_not_ready">El control del teléfono no está listo</string>
     <string name="all_ready">Todo listo</string>
     <string name="drawer_plans">Tareas programadas</string>
-    <string name="memory_and_skills">Memoria y habilidades</string>
     <string name="drawer_browser">Navegador</string>
+    <string name="drawer_all_features">Más</string>
+    <string name="drawer_nav_pinned_hint">Mostrar en la barra lateral</string>
+    <string name="drawer_nav_more_hint">Guardado en Más</string>
+    <string name="drawer_nav_move_up">Subir</string>
+    <string name="drawer_nav_move_down">Bajar</string>
+    <string name="drawer_nav_pin">Mostrar en la barra lateral</string>
+    <string name="drawer_nav_unpin">Quitar de la barra lateral</string>
     <string name="drawer_recent">Recientes</string>
     <string name="drawer_delete_title">¿Eliminar este chat?</string>
     <string name="drawer_delete_body">Se eliminarán “%1$s” y los archivos que contiene.</string>
@@ -94,6 +85,11 @@
         <item quantity="one">Se conservará %1$d tarea programada de este chat.</item>
         <item quantity="many">Se conservarán %1$d tareas programadas de este chat.</item>
         <item quantity="other">Se conservarán %1$d tareas programadas de este chat.</item>
+    </plurals>
+    <plurals name="drawer_delete_children">
+        <item quantity="one">Se conservará %1$d chat que abrió para hacer tareas y aparecerá en la barra lateral.</item>
+        <item quantity="many">Se conservarán %1$d chats que abrió para hacer tareas y aparecerán en la barra lateral.</item>
+        <item quantity="other">Se conservarán %1$d chats que abrió para hacer tareas y aparecerán en la barra lateral.</item>
     </plurals>
     <string name="drawer_select">Seleccionar</string>
     <string name="drawer_selected_count">%1$d seleccionados</string>
@@ -114,6 +110,11 @@
         <item quantity="one">Se conservará %1$d tarea programada.</item>
         <item quantity="many">Se conservarán %1$d tareas programadas.</item>
         <item quantity="other">Se conservarán %1$d tareas programadas.</item>
+    </plurals>
+    <plurals name="drawer_delete_many_children">
+        <item quantity="one">Se conservará %1$d chat que abrieron para hacer tareas y aparecerá en la barra lateral.</item>
+        <item quantity="many">Se conservarán %1$d chats que abrieron para hacer tareas y aparecerán en la barra lateral.</item>
+        <item quantity="other">Se conservarán %1$d chats que abrieron para hacer tareas y aparecerán en la barra lateral.</item>
     </plurals>
     <plurals name="drawer_delete_progress">
         <item quantity="one">Eliminando %1$d chat…</item>
@@ -180,11 +181,6 @@
     <string name="step_declined_not_requested">No se guardó: este mensaje no pedía recordarlo</string>
     <string name="step_number">Paso %1$d</string>
     <string name="source_label">Origen</string>
-    <plurals name="screenshots">
-        <item quantity="one">%1$d captura de pantalla</item>
-        <item quantity="many">%1$d capturas de pantalla</item>
-        <item quantity="other">%1$d capturas de pantalla</item>
-    </plurals>
     <string name="attach_add">Añadir adjunto</string>
     <string name="attach_blocked_running">No puedes añadir adjuntos mientras se ejecuta una tarea; cambia al modo de cola para adjuntar</string>
     <string name="attach_camera">Cámara</string>
@@ -201,6 +197,7 @@
     <string name="attach_grant_hint">También puedes tocar “Fotos” arriba para usar el selector de fotos del sistema</string>
     <string name="attach_full">Hasta %1$d adjuntos a la vez</string>
     <string name="attach_no_camera">No hay ninguna app de cámara disponible</string>
+    <string name="attach_camera_denied">Se denegó el acceso a la cámara, así que no se pudo hacer la foto</string>
     <string name="attach_gone">Este adjunto ya no está</string>
     <string name="attach_importing">Añadiendo adjuntos…</string>
     <string name="attach_remove">Quitar %1$s</string>
@@ -266,7 +263,6 @@
     <string name="chat_usage_view_details">Ver uso de tokens</string>
     <string name="chat_task_cost_estimate">Aprox. %1$s</string>
     <string name="chat_task_cost_partial">%1$s (parcial)</string>
-    <string name="chat_task_cost_unavailable">Coste no disponible</string>
     <string name="follow_up_steer">Guiar</string>
     <string name="follow_up_queue">En cola</string>
     <string name="follow_up_queue_hint">Empieza cuando termine la tarea actual</string>
@@ -296,9 +292,9 @@
     <string name="chat_example_schedule_title">Pon un recordatorio diario</string>
     <string name="chat_example_pdf">Resume el PDF que te envío en un resumen corto.</string>
     <string name="chat_example_schedule">Cada mañana a las 8, recuérdame consultar el tiempo.</string>
-    <string name="chat_empty_value">Dímelo una vez y lo hago en tu teléfono</string>
     <string name="saved_task_save">Guardar como tarea</string>
-    <string name="task_field_add">Añadir campo</string>
+    <string name="task_field_add">Hueco para rellenar cada vez</string>
+    <string name="task_field_hint">Por ejemplo «ciudad»: cada vez que uses esta tarea, primero te pregunta qué poner.</string>
     <string name="task_field_name">Nombre del campo</string>
     <string name="task_field_name_invalid">Usa entre 1 y 40 caracteres, sin llaves ni saltos de línea.</string>
     <string name="task_field_insert">Insertar</string>
@@ -312,9 +308,6 @@
     <string name="plus_skills_empty">Aún no hay habilidades personales. Las que Mika aprenda de tareas completadas aparecerán aquí.</string>
     <string name="plus_clipboard_empty">No hay texto que pegar del portapapeles</string>
     <string name="plus_skill_directive">Usar la habilidad «%1$s»: </string>
-    <string name="plus_reuse">Guardados</string>
-    <string name="plus_reuse_hint">Frases · listas · flujos</string>
-    <string name="plus_reuse_phrases">Frases guardadas</string>
     <string name="drawer_calls">Llamadas IA</string>
     <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
     <string name="chat_idea_maps">Llévame a la cafetería más cercana</string>
@@ -327,12 +320,27 @@
     <string name="chat_idea_screenshot">Busca mi captura de pantalla más reciente</string>
     <string name="chat_idea_meeting">Añade una reunión mañana a las 3 p. m.</string>
     <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">Apoya el proyecto de código abierto Mika</string>
-    <string name="chat_example_follow_blurb">Sigue al autor y únete al chat</string>
-    <string name="chat_example_group_summary_blurb">Ponte al día con los mensajes de hoy</string>
     <string name="chat_example_share_title">Comparte Mika con un amigo</string>
-    <string name="chat_example_share_blurb">Recomiéndalo a quien le sirva</string>
     <string name="chat_example_share">Comparte el enlace del proyecto Mika https://github.com/wangzan101/mika con un amigo y cuéntale que puede manejar el teléfono por él.</string>
     <string name="chat_video">Vídeo</string>
     <string name="chat_video_play">Reproducir</string>
+    <string name="chat_editing_message">Editando mensaje</string>
+    <string name="chat_edit_cancel">Cancelar edición</string>
+    <string name="chat_edit_save_title">Guardar mensaje editado</string>
+    <string name="chat_edit_resend_warning_later">Al reenviar se eliminarán esta respuesta y todos los mensajes posteriores de la conversación.</string>
+    <string name="chat_edit_resend_warning_reply">Al reenviar se reemplazará la respuesta actual.</string>
+    <string name="chat_edit_save_and_resend">Guardar y reenviar</string>
+    <string name="chat_edit_save_only">Solo guardar</string>
+    <string name="chat_edited_badge">Editado</string>
+    <string name="chat_edited_resend">Reenviar</string>
+    <string name="chat_resend_edited_title">Reenviar mensaje editado</string>
+    <string name="chat_hide_edits">Ocultar ediciones</string>
+    <string name="recommendations_edit_list">Editar</string>
+    <string name="drawer_nav_drag_hint">Mantén pulsado para ordenar</string>
+    <string name="drawer_update">Actualizar</string>
+    <string name="plus_no_attach">Este teléfono no puede enviar fotos ni archivos: el entorno de ejecución que Mika usa para archivos solo funciona en teléfonos ARM de 64 bits.</string>
+    <string name="chat_source_mcp">Desde un ordenador</string>
+    <string name="chat_source_via">vía %1$s</string>
+    <string name="chat_source_channel">Desde un canal</string>
+    <string name="chat_source_trigger">Tarea programada</string>
 </resources>

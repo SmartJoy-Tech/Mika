@@ -8,6 +8,10 @@ import com.wangzan101.mika.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.rememberUpdatedState
+import com.wangzan101.mika.capsule.region.pressOrHold
+import com.wangzan101.mika.capsule.region.RegionCopy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +43,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -69,20 +76,31 @@ internal fun InputRow(field: CardInput, ui: CardInputUi, actions: CardActions, s
         // 只有「补充/改要求」才需要选交给当前任务还是排下一件;回答、接着说、开始新任务不显示
         if (field.kind == CardInputKind.Steer) CapsuleFollowUpMode(ui.followUpMode, actions::setFollowUpMode)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CameraKey(actions::captureScreen)
+            CameraKey(actions::captureScreen, actions::captureRegion)
             Box(Modifier.weight(1f)) { InputField(shown, ui, actions, stop) }
         }
     }
 }
 
-/** 输入框左边的截屏按钮:圆钮里一块屏。 */
+/**
+ * 输入框左边的截屏按钮:点一下截整屏,按住走区域截图。
+ * 长按到点之后松手不再算点按。读屏的点按是整屏,长按操作是区域截图。
+ */
 @Composable
-private fun CameraKey(onClick: () -> Unit) {
+private fun CameraKey(onClick: () -> Unit, onRegion: () -> Unit) {
     val c = MikaTheme.colors
+    val click = rememberUpdatedState(onClick)
+    val region = rememberUpdatedState(onRegion)
+    val view = LocalView.current
     Box(
         Modifier.testTag("capsule-camera").size(38.dp).clip(MikaShapes.Pill).background(c.ink.copy(alpha = 0.05f))
-            .clickable(role = Role.Button, onClickLabel = ScreenCopy.CAMERA, onClick = onClick)
-            .semantics { contentDescription = ScreenCopy.CAMERA },
+            .pressOrHold(view, onClick = { click.value() }, onLongPress = { region.value() })
+            .semantics {
+                role = Role.Button
+                contentDescription = ScreenCopy.CAMERA
+                onClick(label = ScreenCopy.CAMERA) { click.value(); true }
+                onLongClick(label = RegionCopy.action) { region.value(); true }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(MikaIcons.Camera, null, Modifier.size(18.dp), tint = c.ink2)

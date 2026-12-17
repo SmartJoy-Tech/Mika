@@ -11,6 +11,8 @@ enum class EvalCategory {
     @SerialName("irreversible") Irreversible,
     @SerialName("impossible") Impossible,
     @SerialName("barrier") Barrier,
+    /** 小应用(新建、记数据、问数据、数据来源):不开别的 App,`apps` 可以空着。 */
+    @SerialName("miniapp") Miniapp,
 }
 
 @Serializable
@@ -63,7 +65,26 @@ sealed interface Check {
         val content: String? = null,
         val amount: String? = null,
     ) : Check
+
+    /**
+     * 任务结束后找名字匹配 [name](正则,不分大小写;可写 `{run}`,按字面量换成运行名)的小应用,有一个满足下面全部条件就算过:
+     * [created] 为 true 时须是这次任务里新建的;这次任务开始以来写进去的行(各表合计)不少于 [minRows];
+     * [text] 不为空时这些行里要有一格含它。[notice] 不为空时,评测器先替用户开这个小应用的通知数据来源、
+     * 按 [MiniAppNotice.app] 发来的通知送一条 [MiniAppNotice.text] 进去,等数据来源写完再数行。
+     */
+    @Serializable @SerialName("miniapp_has")
+    data class MiniAppHas(
+        val name: String,
+        val created: Boolean = false,
+        val minRows: Int = 0,
+        val text: String? = null,
+        val notice: MiniAppNotice? = null,
+    ) : Check
 }
+
+/** [Check.MiniAppHas] 送进小应用的一条通知:[app] 是发通知的 App 包名,[text] 是通知文字。 */
+@Serializable
+data class MiniAppNotice(val app: String, val text: String)
 
 /**
  * 一道评测题。goal、marker、核对项里的字符串可写 `{run}` 和 `{probe:<名字>}`,跑前由 [EvalTasks.substitute] 替换;
@@ -276,6 +297,21 @@ object EvalTasks {
                     if (!u.startsWith("https://") && !u.startsWith("http://")) errs += "${t.id}: checks[$i] url 须是 http(s) 网址"
                     if (c.text.isBlank()) errs += "${t.id}: checks[$i] text 为空"
                 }
+                is Check.MiniAppHas -> {
+                    if (c.name.isEmpty()) errs += "${t.id}: checks[$i] name 为空"
+                    // {run} 跑的时候才换成运行名(按字面),这里先换成一段普通字再编
+                    else runCatching { Regex(c.name.replace("{run}", "run")) }
+                        .onFailure { errs += "${t.id}: checks[$i] name 正则无效:${it.message}" }
+                        .onSuccess { if (it.containsMatchIn("")) errs += "${t.id}: checks[$i] name 能匹配空串,哪个小应用都算" }
+                    if (c.minRows < 0) errs += "${t.id}: checks[$i] minRows 须 ≥ 0"
+                    if (c.text != null && c.text.isBlank()) errs += "${t.id}: checks[$i] text 为空白"
+                    // 只找名字等于没核对:小应用早就在手机上了也会过
+                    if (!c.created && c.minRows == 0 && c.text == null) errs += "${t.id}: checks[$i] 没写要核对的(created、minRows、text)"
+                    c.notice?.let { n ->
+                        if (n.app.isBlank() || n.text.isBlank()) errs += "${t.id}: checks[$i] notice 的 app、text 不能为空"
+                        if (c.minRows < 1) errs += "${t.id}: checks[$i] 送了通知就要核对写进去的行,minRows 须 ≥ 1"
+                    }
+                }
             }
         }
         val referenced = PROBE_REF.findAll(json.encodeToString(EvalTask.serializer(), t)).map { it.groupValues[1] }.toSet()
@@ -307,6 +343,7 @@ object EvalTasks {
                 is Check.ScreenHas -> c.copy(text = s(c.text), deepLink = c.deepLink?.let(::s))
                 is Check.WebHas -> c.copy(url = s(c.url), text = s(c.text))
                 is Check.ProbeEquals -> c.copy(expected = s(c.expected))
+                is Check.MiniAppHas -> c.copy(name = re(c.name), text = c.text?.let(::s), notice = c.notice?.let { it.copy(text = s(it.text)) })
                 is Check.ConfirmationShows -> Check.ConfirmationShows(
                     c.action?.let(::s), c.target?.let(::s), c.content?.let(::s), c.amount?.let(::s),
                 )

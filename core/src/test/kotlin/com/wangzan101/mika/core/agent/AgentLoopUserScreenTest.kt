@@ -36,11 +36,11 @@ class AgentLoopUserScreenTest {
         override suspend fun image(id: String) = png.takeIf { id == "s1" }
     }
 
-    private fun loop(model: FakeModel, goal: String, vision: Boolean = false, prior: List<Turn> = emptyList(), judge: FakeModel? = null,
+    private fun loop(model: FakeModel, goal: String, vision: Boolean = false, prior: List<Turn> = emptyList(),
         events: MutableList<RunEvent> = mutableListOf()): AgentLoop {
         val spec = RunSpec(RunId("r"), goal, "c", prior)
         val tools = toolDispatcher(FakeScreen(), visionEnabled = vision, runSpec = spec, userScreens = source)
-        return AgentLoop(model, tools, "B", zone = ZoneOffset.UTC, userScreens = source, intentJudge = judge,
+        return AgentLoop(model, tools, "B", zone = ZoneOffset.UTC, userScreens = source,
             sink = object : RunSink { override fun event(e: RunEvent) { events += e } })
     }
 
@@ -122,17 +122,6 @@ class AgentLoopUserScreenTest {
         val model = FakeModel(answerReply("好"))
         loop(model, "看看天气").run("看看天气")
         assertFalse(model.offeredTools.first().contains("view_user_screen"))
-    }
-
-    // 只发了屏幕:没有话可判,不问意图判断,提议的调用照常做
-    @Test fun screenWithoutWordsSkipsIntentGate() = runBlocking {
-        val main = FakeModel(ModelReply(listOf(Part.ToolCall("c1", "phone_list_apps", "{}")), StopReason.ToolUse, null), answerReply("好"))
-        val judge = FakeModel(answerReply("DISCUSS"))
-        val events = mutableListOf<RunEvent>()
-        val goal = UserScreenMessage.compose("s1", "")
-        loop(main, goal, judge = judge, events = events).run(goal)
-        assertTrue(judge.requests.isEmpty())
-        assertTrue(events.any { it is RunEvent.ToolResult && it.tool == "phone_list_apps" })
     }
 
     @Test fun viewUserScreenReturnsTextAndImage() = runBlocking {

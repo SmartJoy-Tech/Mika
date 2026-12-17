@@ -135,18 +135,11 @@ class ConfirmationGateTest {
         assertTrue(approved(order("NT$60")).permits(hit(IrrevAction.order), page, 2) is Permit.Mismatch)
     }
 
-    // C3:只给紧接着的那一步
-    @Test fun approvalExpiresOnOtherWritesAndAfterThreeSteps() {
-        for (t in listOf("phone_tap", "phone_swipe", "phone_scroll", "phone_back", "phone_launch_app", "phone_press_key")) {
-            val g = approved(req(IrrevAction.send, "com.a"))
-            g.noteWrite(verb(t))
-            assertEquals(t, Permit.NoGrant, g.permits(hit(IrrevAction.send), chat(), 2))
-        }
-        val typing = approved(req(IrrevAction.send, "com.a"))
-        typing.noteWrite(verb("phone_clear_text")); typing.noteWrite(verb("phone_type_text"))
-        assertEquals(Permit.Allowed, typing.permits(hit(IrrevAction.send), chat(), 2))
-        assertEquals(Permit.Allowed, approved(req(IrrevAction.send, "com.a"), step = 1).permits(hit(IrrevAction.send), chat(), 4))
-        assertTrue(approved(req(IrrevAction.send, "com.a"), step = 1).permits(hit(IrrevAction.send), chat(), 5) is Permit.Mismatch)
+    // 同意的是那一步本身:中间点别处、滑动、返回、过了几步都不作废;用一次就没了
+    @Test fun approvalSurvivesOtherGesturesAndIsUsedOnce() {
+        val g = approved(req(IrrevAction.send, "com.a"), step = 1)
+        assertEquals(Permit.Allowed, g.permits(hit(IrrevAction.send), chat(), 20))
+        assertEquals(Permit.NoGrant, g.permits(hit(IrrevAction.send), chat(), 21))
     }
 
     // I1 / M2

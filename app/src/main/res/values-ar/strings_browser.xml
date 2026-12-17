@@ -32,6 +32,7 @@
     <string name="browser_downloads">التنزيلات</string>
     <string name="browser_download_started">جارٍ تنزيل %1$s</string>
     <string name="browser_download_failed_start">تعذّر تنزيل هذا الملف</string>
+    <string name="browser_download_too_large">هذا الملف كبير جدًا بحيث يتعذّر تنزيله</string>
     <string name="browser_download_empty">لا توجد تنزيلات بعد</string>
     <string name="browser_download_running">جارٍ التنزيل…</string>
     <string name="browser_download_done">تم التنزيل</string>
@@ -136,4 +137,10 @@
     <string name="browser_ask_web">الويب</string>
     <string name="browser_ask_app">التطبيق</string>
     <string name="browser_ask_handling">الصفحة لك. عند الانتهاء، انقر على «تم».</string>
+    <string name="browser_app_link_ask_named">هل تريد الفتح في %1$s؟</string>
+    <string name="browser_app_link_ask_any">هل تريد الفتح في تطبيق آخر؟</string>
+    <string name="browser_app_link_body">تريد هذه الصفحة فتح تطبيق.</string>
+    <string name="browser_app_link_store_body">التطبيق الذي تريد هذه الصفحة فتحه غير مثبّت. هل تريد فتح متجر التطبيقات؟</string>
+    <string name="browser_app_link_open">فتح</string>
+    <string name="browser_app_link_none">لا يوجد تطبيق على هذا الهاتف يمكنه فتح هذا الرابط.</string>
 </resources>

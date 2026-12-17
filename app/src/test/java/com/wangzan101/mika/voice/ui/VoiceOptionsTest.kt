@@ -33,7 +33,7 @@ class VoiceOptionsTest {
         models = listOf(
             SttSelectionController.SYSTEM_STT_MODEL,
             VoiceModel("stt-doubao", "doubao", "Doubao Streaming", stt = SttBinding(SttProtocol.DoubaoStreaming)),
-            VoiceModel("provider:p1", "gpt-4o-transcribe", "gpt-4o-transcribe", stt = SttBinding(SttProtocol.AudioTranscriptions)),
+            VoiceModel("provider:p1", "gpt-transcribe", "gpt-transcribe", stt = SttBinding(SttProtocol.AudioTranscriptions)),
             VoiceModel("realtime:a", "m", "Volc call", realtime = RealtimeBinding(RealtimeProtocol.VolcDuplex)),
         ),
         verifications = listOf(
@@ -53,13 +53,13 @@ class VoiceOptionsTest {
         assertEquals(listOf(VoiceTrait.Live), doubao.traits)
     }
 
-    @Test fun `realtime adds the chat account offer and marks it phone-only`() {
+    @Test fun `realtime adds the chat account offer as an interruptible in-app choice`() {
         val choices = voiceOptions(VoiceCapability.REALTIME, snapshot, listOf(openai))
         assertEquals(2, choices.size)
         val offer = choices.single { it.ref.serviceId == "provider:p1" }
         assertNotNull(offer.offer)
         assertEquals(openai, offer.provider)
-        assertTrue(VoiceTrait.PhoneOnly in offer.traits)
+        assertEquals(listOf(VoiceTrait.Interruptible), offer.traits)
         assertEquals(listOf(VoiceTrait.Interruptible), choices.single { it.ref.serviceId == "realtime:a" }.traits)
     }
 }

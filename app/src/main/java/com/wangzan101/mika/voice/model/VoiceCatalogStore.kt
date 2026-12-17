@@ -1,5 +1,7 @@
 package com.wangzan101.mika.voice.model
 
+import com.wangzan101.mika.calls.OpenAiCallProtocol
+import com.wangzan101.mika.voice.model.adapters.defaultEndpoint
 import com.wangzan101.mika.voice.ondevice.OnDeviceCatalog
 import com.wangzan101.mika.voice.ondevice.VoicePackEntry
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +17,16 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import java.time.LocalDate
+
+/** 系统/本机服务与聊天服务商账号不属于可删除的自有语音服务。账号类型绝不参与前两项判断。 */
+internal fun canDeleteVoiceService(snapshot: VoiceCatalogSnapshot, serviceId: String): Boolean {
+    if (serviceId == SttSelectionController.SYSTEM_STT_SERVICE.id || serviceId == OnDeviceCatalog.SERVICE_ID) {
+        return false
+    }
+    val account = snapshot.services.firstOrNull { it.id == serviceId }?.account
+    return account !is VoiceAccount.ExistingProvider
+}
 
 interface VoiceCatalogBackend {
     fun read(): String?
@@ -92,6 +104,7 @@ class VoiceCatalogStore(
     @Synchronized
     fun deleteModel(ref: VoiceModelRef) {
         commit { current ->
+            // 只删模型：即使是服务的最后一个模型，服务和它的密钥也保留，删服务走显式的「删除服务」。
             val models = current.models.filterNot { it.sameIdentity(ref.serviceId, ref.modelId) }
             current.copy(
                 models = models,
@@ -167,18 +180,29 @@ class VoiceCatalogStore(
 
     /** Deletes several services atomically; each dependent model, selection and verification goes in the same snapshot. */
     @Synchronized
-    fun deleteServices(serviceIds: Set<String>) {
+    fun deleteServices(serviceIds: Set<String>): Boolean {
+        val removable = serviceIds.filterTo(mutableSetOf()) { canDeleteVoiceService(mutable.value, it) }
+        if (removable.isEmpty()) return false
+        commit { current -> current.withoutVoiceServices(removable) }
+        return true
+    }
+
+    /** 聊天服务商删除时的内部清理：不走“用户删自有服务”的资格限制，也不触碰任何凭据。 */
+    @Synchronized
+    internal fun deleteProviderVoiceServices(serviceIds: Set<String>) {
         if (serviceIds.isEmpty()) return
-        commit { current ->
-            val services = current.services.filterNot { it.id in serviceIds }
-            val models = current.models.filterNot { it.serviceId in serviceIds }
-            current.copy(
-                services = services,
-                models = models,
-                selections = pruneSelections(current.selections, models),
-                verifications = current.verifications.filterNot { it.ref.serviceId in serviceIds },
-            )
-        }
+        commit { current -> current.withoutVoiceServices(serviceIds) }
+    }
+
+    /** 显式删除服务（用户删除、服务商联动删除）共用的清壳逻辑；凭据不进入目录快照。 */
+    private fun VoiceCatalogSnapshot.withoutVoiceServices(serviceIds: Set<String>): VoiceCatalogSnapshot {
+        val models = models.filterNot { it.serviceId in serviceIds }
+        return copy(
+            services = services.filterNot { it.id in serviceIds },
+            models = models,
+            selections = pruneSelections(selections, models),
+            verifications = verifications.filterNot { it.ref.serviceId in serviceIds },
+        )
     }
 
     /** Drops every verification under a service without touching its models; used when account configuration changes. */
@@ -351,6 +375,105 @@ class VoiceCatalogStore(
         requireNotNull(model) { "Voice model is not registered" }
         require(model.binding(ref.capability) != null) { "Voice model does not support ${ref.capability}" }
         return model
+    }
+
+    /**
+     * 把目录里服务商已下线的模型处理掉(表见 [RetiredVoiceModels]):有替代的换成替代 id,选择、备援链、验证记录跟着换;
+     * 到期停用、没有替代的去掉这项能力,选着它的由 [pruneSelections] 清掉,朗读退回系统朗读,名字记进
+     * [VoiceCatalogSnapshot.shutDownNotice] 提示一次。
+     * 请求发往哪台主机:绑定里填的接口地址;没填时借用聊天账号的([providerBaseUrl] 按账号 id 查),
+     * 实时模型退回协议默认地址。替代走另一个朗读接口的,朗读配置换成新接口(声音新接口没有的换默认)。
+     * 同一服务里已有替代 id 时并进那一条,各项能力取原有的、缺的补上。没有要换的不写。
+     */
+    @Synchronized
+    fun retireModels(
+        providerBaseUrl: (String) -> String?,
+        today: LocalDate = LocalDate.now(),
+        shutdowns: List<RetiredVoiceModels.Shutdown> = RetiredVoiceModels.shutdowns,
+    ) {
+        val current = mutable.value
+        if (current.error != null) return
+        val services = current.services.associateBy { it.id }
+        val retirements = HashMap<Pair<String, String>, RetiredVoiceModels.Retirement>()
+        val stops = HashMap<Pair<String, String>, Set<VoiceCapability>>()
+        current.models.forEach { model ->
+            val service = services[model.serviceId] ?: return@forEach
+            val listed = model.capabilities.filter { RetiredVoiceModels.listed(it, model.id, shutdowns) }
+            if (listed.isEmpty()) return@forEach
+            val hosts = listed.associateWith { requestHost(service, model, it, providerBaseUrl) }
+            listed.firstNotNullOfOrNull { RetiredVoiceModels.retirement(hosts[it], it, model.id) }
+                ?.let { retirements[model.serviceId to model.id] = it }
+            listed.filter { RetiredVoiceModels.shutDown(hosts[it], it, model.id, today, shutdowns) }.toSet()
+                .takeIf { it.isNotEmpty() }?.let { stops[model.serviceId to model.id] = it }
+        }
+        if (retirements.isEmpty() && stops.isEmpty()) return
+        val renames = retirements.mapValues { it.value.to }
+        fun VoiceModelRef.renamed() = renames[serviceId to modelId]?.let { copy(modelId = it) } ?: this
+        fun VoiceModelRef.stopped() = stops[serviceId to modelId]?.contains(capability) == true
+        commit { snapshot ->
+            val models = snapshot.models.mapNotNull { model ->
+                val stopped = stops[model.serviceId to model.id].orEmpty()
+                val kept = if (stopped.isEmpty()) model else model.copy(
+                    stt = model.stt.takeUnless { VoiceCapability.STT in stopped },
+                    tts = model.tts.takeUnless { VoiceCapability.TTS in stopped },
+                    realtime = model.realtime.takeUnless { VoiceCapability.REALTIME in stopped },
+                )
+                if (kept.capabilities.isEmpty()) return@mapNotNull null
+                val retirement = retirements[model.serviceId to model.id] ?: return@mapNotNull kept
+                val next = retirement.to
+                kept.copy(
+                    id = next,
+                    displayName = if (kept.displayName == kept.id) next else kept.displayName,
+                    tts = kept.tts?.let { tts -> retirement.ttsProtocol?.let { tts.movedTo(it) } ?: tts },
+                )
+            }
+                // 同一服务里替代 id 已经有了(或几个旧模型换成同一个):并成一条,先来的能力为准、缺的补上
+                .groupBy { it.serviceId to it.id }.values
+                .map { same -> same.reduce { a, b -> a.copy(stt = a.stt ?: b.stt, tts = a.tts ?: b.tts, realtime = a.realtime ?: b.realtime) } }
+            val s = snapshot.selections
+            val selections = s.copy(
+                stt = (s.stt as? SttSelection.Model)?.let { SttSelection.Model(it.ref.renamed()) } ?: s.stt,
+                tts = s.tts?.renamed(),
+                realtime = s.realtime?.renamed(),
+                callRealtime = s.callRealtime?.renamed(),
+                callStt = s.callStt?.renamed(),
+                callTts = s.callTts?.renamed(),
+                sttFallbacks = s.sttFallbacks.map { it.renamed() },
+                ttsFallbacks = s.ttsFallbacks.map { it.renamed() },
+            )
+            val pruned = pruneSelections(selections, models)
+            // 朗读选的那个停了:退回系统朗读,不让朗读整个没了
+            val ttsStopped = s.tts?.stopped() == true
+            val stoppedNames = snapshot.models.filter { stops.containsKey(it.serviceId to it.id) }.map { it.displayName }
+            snapshot.copy(
+                models = models,
+                selections = if (ttsStopped && pruned.tts == null) pruned.copy(tts = SYSTEM_TTS_REF) else pruned,
+                verifications = snapshot.verifications.mapNotNull { record ->
+                    val ref = record.ref.renamed()
+                    if (ref == record.ref && !ref.stopped()) record
+                    else record.copy(ref = ref).takeIf { ref.selectable(models) }
+                }.distinctBy { it.ref to it.scope },
+                shutDownNotice = (snapshot.shutDownNotice + stoppedNames).distinct(),
+            )
+        }
+    }
+
+    /** 用户看过停用提示后清掉。 */
+    @Synchronized
+    fun clearShutDownNotice() {
+        if (mutable.value.shutDownNotice.isEmpty()) return
+        commit { it.copy(shutDownNotice = emptyList()) }
+    }
+
+    private fun requestHost(
+        service: VoiceService, model: VoiceModel, capability: VoiceCapability, providerBaseUrl: (String) -> String?,
+    ): String? {
+        val endpoint = when (capability) {
+            VoiceCapability.STT -> model.stt?.endpoint
+            VoiceCapability.TTS -> model.tts?.endpoint
+            VoiceCapability.REALTIME -> model.realtime?.let { it.endpoint.ifBlank { it.defaultEndpoint() } }
+        }.orEmpty().ifBlank { (service.account as? VoiceAccount.ExistingProvider)?.let { providerBaseUrl(it.providerId) }.orEmpty() }
+        return RetiredVoiceModels.hostOf(endpoint)
     }
 
     @Synchronized
@@ -557,4 +680,17 @@ class VoiceCatalogStore(
         val SYSTEM_STT_REF = VoiceModelRef("android-system", "system-stt", VoiceCapability.STT)
         val SYSTEM_TTS_REF = VoiceModelRef("android-system", "system-tts", VoiceCapability.TTS)
     }
+}
+
+/**
+ * 朗读配置换到另一个接口:地址换成新接口的默认地址,声音表换成新接口的;用户选的声音新接口有就留着,没有换成新接口默认的。
+ */
+internal fun TtsBinding.movedTo(protocol: TtsProtocol): TtsBinding {
+    val voices = VoiceVoices.tts(protocol)
+    return TtsBinding(
+        protocol = protocol,
+        endpoint = if (protocol == TtsProtocol.OpenAiRealtimeSpeech) OpenAiCallProtocol.ENDPOINT else "",
+        voice = voice.takeIf { it in voices } ?: voices.firstOrNull().orEmpty(),
+        voices = voices,
+    )
 }

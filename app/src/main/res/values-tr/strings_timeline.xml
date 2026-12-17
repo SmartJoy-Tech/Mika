@@ -22,7 +22,6 @@
     <string name="guard_stop">Koruma durdurdu</string>
     <string name="guard_warn">Koruma uyarısı</string>
     <string name="guard_with_what">%1$s: %2$s</string>
-    <string name="guard_repeating">Aynı eylem tekrarlanıyor</string>
     <string name="guard_no_progress">Ekran değişmiyor</string>
     <string name="guard_failures">Eylemler başarısız olmaya devam ediyor</string>
     <string name="err_ref_expired">Ekran değişti; yeni bir bakış gerekir</string>
@@ -44,7 +43,6 @@
     <string name="err_double_click">Çift dokunma desteklenmiyor</string>
     <string name="err_app_blocked">Uygulama devre dışı</string>
     <string name="err_app_unverified">Uygulama tanımlanamadı</string>
-    <string name="err_app_unavailable">Uygulama erişim ayarları kullanılamıyor</string>
     <string name="err_app_protected">Korumalı uygulama otomatikleştirilemez</string>
     <string name="verify_passed">Denetim geçti</string>
     <string name="verify_unverified">Doğrulanamadı</string>
@@ -89,9 +87,10 @@
     <string name="timeline_export_hint">Her model yanıtının token kullanımını ve bağlam sıkıştırma olaylarını JSONL olarak kaydedin.</string>
     <string name="timeline_exported">Kullanım kayıtları kaydedildi</string>
     <string name="timeline_export_failed">Kullanım kayıtları dışa aktarılamadı. Kaydın mevcut olduğunu ve hedefin yazılabilir olduğunu kontrol edin.</string>
+    <string name="timeline_export_run">Bu çalıştırma kaydını dışa aktar</string>
+    <string name="timeline_export_run_hint">Bu çalıştırmanın adımlarını (hassas veriler gizlenmiş), Mika’nın son uyarılarını ve çökme kayıtlarını bir zip dosyasında toplayıp paylaşır. Ekran görüntüleri dahil değildir.</string>
+    <string name="timeline_export_run_failed">Bu çalıştırma kaydı dışa aktarılamadı. Kayıt silinmiş olabilir.</string>
     <string name="timeline_running">Çalışıyor</string>
     <string name="timeline_step_limit">Adımlar</string>
     <string name="timeline_step_limit_value">%1$d / %2$d</string>
-    <string name="timeline_token_budget">Token bütçesi</string>
-    <string name="timeline_token_budget_value">%1$s / %2$s</string>
 </resources>

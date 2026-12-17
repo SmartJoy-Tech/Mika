@@ -51,7 +51,8 @@ internal class AsrWebSocket<T>(val incoming: Channel<T>, private val socket: Web
 }
 
 /**
- * 连上就返回;握手失败时 401/403 报 [ModelError.Auth]、429 报 [ModelError.RateLimited],其余算网络错误,都不带服务端原话。
+ * 连上就返回;握手失败时 401/403 报 [ModelError.Auth]、429 报 [ModelError.RateLimited],别的状态码(对方不是这种 WebSocket 服务)
+ * 报 [ModelError.Server],根本没连上算网络错误;都不带服务端原话。
  * 收到的消息经 [fromText]/[fromBytes] 转成 [T](可以抛 IOException 拒收);单条超过 1 MiB([size] 量)或缓冲满了就断开。
  */
 internal suspend fun <T> openAsrWebSocket(
@@ -79,10 +80,13 @@ internal suspend fun <T> openAsrWebSocket(
         }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { messages.close() }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            val error = when (response?.code) {
+            val error = when (val code = response?.code) {
                 401, 403 -> ModelError.Auth()
                 429 -> ModelError.RateLimited(null)
-                else -> ModelError.Network()
+                // 连上了、对方却不肯升级成 WebSocket(地址填成了 HTTPS 接口、路径不对、协议选错):报服务拒绝和状态码,
+                // 别说成网络不通,用户才知道该去核对地址和协议
+                null -> ModelError.Network(t)
+                else -> ModelError.Server(code)
             }
             response?.close()
             ready.completeExceptionally(error)

@@ -30,28 +30,39 @@ class OpenAiSpeechModel(
     override val capabilities: TtsCapabilities,
     private val http: OkHttpClient,
     private val headers: Map<String, String> = emptyMap(),
+    private val keySupplier: (() -> String?)? = null,
+    /** 每把密钥的结果交给密钥池记账:被拒(429/401/403)带上 HTTP 状态码,用成功了报一声(见 [KeyLedger])。 */
+    private val keyLedger: KeyLedger? = null,
 ) : StreamingTtsModel {
     override val name: String get() = model
     /** 地址不合法时为 null:构造不抛,请求时说明原因(见 [endpointOf])。 */
     private val endpoint: HttpUrl? = endpointOf(baseUrl)
     private val json = "application/json".toMediaType()
 
+    private fun resolveKey(): String? = keySupplier?.invoke()?.takeIf { it.isNotBlank() } ?: apiKey
+
     override suspend fun synthesize(request: TtsRequest): TtsResponse {
         val format = request.format.lowercase()
-        return executeCancellable(speechRequest(request, format)) { response ->
-            if (!response.isSuccessful) {
-                throw ModelHttp.openAiError(response.code, response.header("retry-after"), response.body?.string().orEmpty(), model)
+        return withKeyRotationOnFailure(::resolveKey, keyLedger) { key ->
+            executeCancellable(speechRequest(request, format, key = key)) { response ->
+                if (!response.isSuccessful) {
+                    throw ModelHttp.openAiError(response.code, response.header("retry-after"), response.body?.string().orEmpty(), model)
+                }
+                response.readBufferedAudio(format)
             }
-            response.readBufferedAudio(format)
         }
     }
 
     override fun streamAudio(request: TtsRequest): Flow<TtsAudioPart> = channelFlow {
         if ("pcm" in capabilities.formats && (request.speed == null || request.speed == 1f)) {
-            val emittedAudio = executeCancellable(speechRequest(request, "pcm", streaming = true)) { response ->
-                response.readPlayback { send(it) }
+            // 流式朗读:换密钥重发只在还没交出任何声音之前;一旦开始出声,照常报错
+            var emitted = false
+            val streamed = withKeyRotationOnFailure(::resolveKey, keyLedger, mayRetry = { !emitted }) { key ->
+                executeCancellable(speechRequest(request, "pcm", streaming = true, key = key)) { response ->
+                    response.readPlayback { part -> emitted = true; send(part) }
+                }
             }
-            if (emittedAudio) return@channelFlow
+            if (streamed) return@channelFlow
         }
         send(TtsAudioPart.Complete(synthesize(request)))
     }.buffer(Channel.RENDEZVOUS)
@@ -64,7 +75,7 @@ class OpenAiSpeechModel(
         if (source.request(MAX_TTS_BYTES.toLong() + 1)) throw TtsError.TooLarge(source.buffer.size)
         val bytes = source.readByteArray()
         if (format == "pcm") {
-            return TtsResponse(wrapPcm16Wav(bytes, 24_000), "audio/wav", 24_000)
+            return TtsResponse(Pcm16.wav(bytes, 24_000), "audio/wav", 24_000)
         }
         val mime = audioMimeOrBad(bytes, header("Content-Type"))
         if (mime == "audio/wav") finalizeStreamingWavHeader(bytes)
@@ -89,7 +100,7 @@ class OpenAiSpeechModel(
         }
     }
 
-    private fun speechRequest(request: TtsRequest, format: String, streaming: Boolean = false): Request {
+    private fun speechRequest(request: TtsRequest, format: String, streaming: Boolean = false, key: String? = resolveKey()): Request {
         val text = request.text.trim()
         if (text.isEmpty()) throw TtsError.Unsupported("text is empty")
         if (text.length > capabilities.maxChars) throw TtsError.Unsupported("text is longer than ${capabilities.maxChars} characters")
@@ -113,7 +124,7 @@ class OpenAiSpeechModel(
         }
         return Request.Builder().url(endpoint)
             .withHeaders(headers)
-            .apply { if (!apiKey.isNullOrEmpty()) headerOrReject("Authorization", "Bearer $apiKey") }
+            .apply { if (!key.isNullOrEmpty()) headerOrReject("Authorization", "Bearer $key") }
             .post(payload.toString().toRequestBody(json))
             .build()
     }

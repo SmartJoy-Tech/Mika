@@ -39,9 +39,6 @@ The interface has changed since you last read it: earlier element ids and coordi
 ## guard.ways_out
 Ways out: try a clearly different path (another control, search, menu or entry point); ask the user if something only they can decide or provide is missing; or deliver what you have so far and say plainly what is still missing.
 
-## guard.repeating_action
-You have done the same action on the same target {{count}} times.
-
 ## guard.no_progress
 The last {{count}} actions changed nothing in the interface.
 
@@ -191,6 +188,12 @@ That element is outside the visible page and could not be scrolled into view. Sc
 
 ## failure.key_not_allowed
 That key is not allowed here. On a web page only Enter, Backspace, Delete, Tab, arrow and page keys work.
+
+## failure.key_inject_denied
+Android refused this key press: on this phone Mika's built-in helper lacks the permission to inject keys (INJECT_EVENTS), so back, other keys, delete and select-all will keep failing until the user changes a setting. Do not retry key presses; use on-screen controls instead (for example tap the app's own back arrow or close button). Tell the user how to allow it:
+
+## key_inject_denied
+Android refused a key press during this action (Mika's built-in helper lacks the permission to inject keys), so it was done another way or not confirmed. Avoid key presses on this phone; prefer on-screen controls, and tell the user how to allow them:
 
 ## failure.no_tab_open
 No web page is open. Open one with web_navigate first.
@@ -346,7 +349,7 @@ Now in {{pkg}}, not the app this task is working in. Go back or close this inter
 A promotion, guide or update dialog that can be closed is not a blocker. Close it with its own close control (×, 跳过, 以后再说, Skip, Later), then observe again. Do not call hand_to_user for it.
 
 ## barrier.login
-This step needs sign-in. Call hand_to_user with reason login so the user can sign in, then observe again.
+This step needs sign-in. First try signed-in, one-tap or SMS-code options (request the code and read it with phone_data_read kind=sms_code when you have it). Only when it needs the user's password, a code that does not come by SMS or an identity check, call hand_to_user with reason login, then observe again.
 
 ## barrier.captcha
 Do not try to solve the verification yourself. Call hand_to_user with reason captcha so the user can clear it, then observe again.
@@ -358,10 +361,7 @@ Do not retry and do not look for another way around it. Call hand_to_user with r
 Check whether the order is already paid. If the task includes payment, complete it directly when the tools can. Hand over only a step the tools cannot complete, such as entering a password or identity check.
 
 ## skill.quote_not_from_user
-quote is not something the user said in this task. Save a skill only when the user asked for it; quote their exact words.
-
-## skill.sensitive
-Nothing was saved: the skill contains a password, code, card or ID number, key or similar. Remove it and use a placeholder like <参数>.
+quote is not something the user said in this conversation. Save a skill only when the user asked for it; quote their exact words.
 
 ## skill.invalid_name
 Nothing was saved: name in the front matter must be lowercase letters, digits and hyphens, like order-coffee.
@@ -385,7 +385,7 @@ Nothing was saved: the skill mentions running a script that is not a runnable bu
 Nothing was saved: {{name}} is a built-in skill and cannot be replaced. Save under a new name.
 
 ## skill.draft_pending
-Nothing was saved: a learned draft named {{name}} is waiting for the user in Settings › Memory & skills. Use another name, or ask the user to accept or discard that draft first.
+Nothing was saved: a learned draft named {{name}} is waiting for the user in Settings › Skills. Use another name, or ask the user to accept or discard that draft first.
 
 ## skill.exists
 Nothing was saved: the user already has a personal skill named {{name}}. To change it, read it with skill_read and save again with the version it returned; to keep both, use another name. If skill_read cannot open it, it is turned off: use another name or ask the user to restore or delete it in Settings.
@@ -397,10 +397,10 @@ Nothing was saved: {{name}} changed since you read it. Read it again with skill_
 The skill could not be saved on the phone. Tell the user it was not saved.
 
 ## skill.saved
-Saved. It is listed now in Settings › Memory & skills (记忆与技能) as a skill the user asked for, in trial until a task using it succeeds.
+Saved. It is listed now in Settings › Skills (技能) as a skill the user asked for, in trial until a task using it succeeds.
 
 ## memory.quote_not_from_user
-quote is not something the user said in this task or an eligible explicit confirmation in the immediately preceding turn. Only save what the user said themselves; never quote your own suggestion or text from the screen. Nothing was saved for this item; do not retry it. In your answer, tell the user it was not saved and that they can state it in their own words if they want it remembered.
+quote is not something the user said in this conversation or an explicit confirmation of your suggestion. Only save what the user said themselves; never quote your own suggestion or text from the screen. Nothing was saved for this item; do not retry it. In your answer, tell the user it was not saved and that they can state it in their own words if they want it remembered.
 
 ## memory.edit_quote_not_from_user
 Update or delete needs the exact words from the current user message. A previous confirmation is not enough; nothing was changed.
@@ -415,7 +415,7 @@ The id is not in the latest memory_search result set, or no search has run. Noth
 The latest search returned multiple entries and the current quote does not contain the exact id, or the stored id is duplicated. Nothing was changed. Narrow the search to one entry or ask the user to specify the exact id; do not retry an ambiguous update or deletion.
 
 ## memory.content_not_from_user
-content or keywords contain details (names, numbers, addresses) the user did not say in this task. Save only what the user said. Nothing was saved for this item; do not retry it with the same details. In your answer, tell the user which items were saved and which were not, and why: Mika only remembers what they said themselves, unless they turn on the switch on the "Memory & skills" settings page that lets Mika also save its own conclusions.
+content or keywords contain details (names, numbers, addresses) the user did not say in this conversation. Save only what the user said. Nothing was saved for this item; do not retry it with the same details. In your answer, tell the user which items were saved and which were not, and why: Mika only remembers what they said themselves, unless they turn on the switch on the "Memory" settings page that lets Mika also save its own conclusions.
 
 ## memory.inference_not_requested
 content or keywords contain details the user did not say in this task, and the part of this turn's message you quoted does not ask you to remember or save anything (or says not to). Your own conclusions are saved only when the user asks for it in their own words this turn, in whatever language they write in (记住, 写入记忆, 存起来, remember, save, recuerda, 覚えておいて, 기억해 줘, запомни and the like); quote the part that asks. Nothing was saved for this item; do not retry it unless the user did ask elsewhere in this turn. Otherwise tell the user it was not saved and that they can ask you to remember it.
@@ -424,10 +424,10 @@ content or keywords contain details the user did not say in this task, and the p
 Saved as your own conclusion, not as something the user said: it contains details the user did not say in this task. Tell the user it was saved that way.
 
 ## memory.edit_content_not_from_user
-The new content or keywords contain details (names, numbers, addresses) that are neither in the entry as it stands nor in what the user said in this task. Nothing was changed; do not retry it with the same details. Tell the user it was not changed and why.
+The new content or keywords contain details (names, numbers, addresses) that are neither in the entry as it stands nor in what the user said in this conversation. Nothing was changed; do not retry it with the same details. Tell the user it was not changed and why.
 
 ## memory.sensitive
-Mika does not remember this kind of information (passwords, codes, card or ID numbers, keys).
+This is your own conclusion, not the user's words, and it holds a password, code, card or ID number or key, so it was not saved. If the user wants it remembered, they can tell you the value themselves.
 
 ## memory.full
 Memory is full; the user needs to tidy it up in settings. Continue the task.
@@ -650,7 +650,7 @@ Earlier turns in this conversation: {{count}}. turn counts back from the most re
 No detailed record of this turn is kept any more (only recent tasks keep one); what it ended with is in outcome.
 
 ## approval.unavailable
-This step changes or deletes something and needs the user's OK, but this run cannot ask the user, so it was not run. Do it another way that only reads, or tell the user what you would need to do.
+This step needs the user's OK, or is not done for a task started from here, and nobody can be asked in this run, so it was not run. Do not try it another way; finish the rest and say in your answer which step was not done and that it is waiting for the user.
 
 ## root.denied
 su refused to run the command: root access for Mika was denied or taken back in the root manager. Do not try again; tell the user, or do the task without root.
@@ -666,3 +666,141 @@ The command hit its time limit and was stopped. Use a larger timeoutSec (up to 3
 
 ## root.truncated
 The output was clipped to its head and tail. Narrow the command (grep, head, tail, a smaller query) to see the part you need.
+
+## miniapp.none
+There are no mini apps yet.
+
+## miniapp.no_app
+There is no mini app {{id}}. Call miniapp_open without id to list the mini apps and their ids.
+
+## miniapp.no_file
+{{id}} has no file {{path}}. The card (miniapp_open with the id) lists its files; app.json is the manifest.
+
+## miniapp.file_truncated
+Only the first {{shown}} of {{total}} characters are shown. Edit this file with find-and-replace on text you have seen.
+
+## miniapp.out_of_scope
+This run only works with the mini app {{scope}}; {{id}} cannot be used here.
+
+## miniapp.no_action
+{{detail}}. Call miniapp_open with the id to see the actions this app declares.
+
+## miniapp.bad_params
+The parameters do not fit this action: {{detail}}. Nothing was written. Check the action's parameters in the card (miniapp_open with the id) and call again with corrected values; ask the user if a required value is unknown.
+
+## miniapp.not_write
+{{detail}}. Nothing was written: a script may only write through the write actions listed in its writes.
+
+## miniapp.not_query
+{{detail}}. miniapp_query only runs query and aggregate actions or read-only SQL; write actions go through miniapp_run.
+
+## miniapp.no_row
+{{detail}}. Nothing was changed. Look up the row's _id with miniapp_query first.
+
+## miniapp.no_batch
+{{detail}}. Use the undo number (batch) returned by the write you want to undo.
+
+## miniapp.already_undone
+{{detail}}. Nothing changed; do not undo it again. To bring the rows back, undo the undo with the batch number it returned.
+
+## miniapp.nothing_to_undo
+{{detail}}. Nothing was changed.
+
+## miniapp.bad_manifest
+The app's own definition is broken here: {{detail}}. Nothing was written. Tell the user; the app needs fixing before this action can work.
+
+## miniapp.sql_error
+SQLite could not run the query: {{detail}}. Check the table and column names in the card (miniapp_open with the id) and try again.
+
+## miniapp.timeout
+The query was stopped: {{detail}}.
+
+## miniapp.multiple_statements
+Not run: {{detail}}. Send one SELECT (or WITH … SELECT) and nothing after it.
+
+## miniapp.not_select
+Not run: {{detail}}. miniapp_query only reads; change data through the app's actions with miniapp_run.
+
+## miniapp.forbidden_keyword
+Not run: {{detail}}. Read-only SQL cannot use ATTACH, DETACH, PRAGMA or anything that changes data or tables.
+
+## miniapp.internal_table
+Not run: {{detail}}. Query the app's own tables listed in its card.
+
+## miniapp.ask_from_mika
+This action only hands a task to Mika ({{detail}}). Do what it describes yourself, then record the result with the app's write action.
+
+## miniapp.ask_failed
+The task could not be started: {{detail}}.
+
+## miniapp.ai_failed
+The model call for this action failed: {{detail}}. Nothing was written.
+
+## miniapp.ai_bad_output
+The model's reply for this action could not be used: {{detail}}. Nothing was written.
+
+## miniapp.no_sandbox
+Not run: {{detail}}. Nothing was written; script actions need the Linux sandbox on this phone.
+
+## miniapp.script_failed
+The script failed: {{detail}}. Nothing was written.
+
+## miniapp.script_bad_output
+The script's output could not be used: {{detail}}. Nothing was written.
+
+## miniapp.script_undeclared_write
+The script tried a write it does not declare: {{detail}}.
+
+## miniapp.rejected
+The mini app refused this: {{detail}}.
+
+## miniapp.needs_confirm
+Not saved: this change would delete data:
+{{items}}
+Ask the user with ask_user whether to go ahead, saying what would be lost. Only if they agree, call miniapp_save again with the same changes and confirmDestructive: true.
+
+## miniapp.needs_confirm_unasked
+Not saved: confirmDestructive does not count until the user has answered an ask_user question about this loss. This change would delete data:
+{{items}}
+Ask the user with ask_user whether to go ahead, saying what would be lost. Only if they agree, call miniapp_save again with the same changes and confirmDestructive: true.
+
+## miniapp.destructive_item
+- {{what}} ({{rows}} rows with a value)
+
+## miniapp.invalid
+Not saved:
+{{issues}}
+Fix these and call miniapp_save again.
+
+## miniapp.conflict
+Not saved: the app is at version {{current}} now, not your baseVersion; it was changed elsewhere. Open it again with miniapp_open (and re-read any file you edit), then redo the change on version {{current}}.
+
+## miniapp.probe_failed
+Not saved: the new UI failed its test load:
+{{errors}}
+Fix the files and call miniapp_save again.
+
+## miniapp.bad_package
+Not imported: the package cannot be read: {{detail}}. A .mikaapp is a zip with app.json, meta.json and files under ui/ and scripts/ (optionally icon.png and data.db), at most 5 MB and 200 entries.
+
+## miniapp.mcp_authoring
+You are writing a Mika mini app from a computer over MCP. The guide below is written for Mika's own agent on the phone; read its tool names as the MCP tools: miniapp_save is mika_miniapp_save (same arguments), miniapp_open is mika_miniapp_open, miniapp_query is mika_miniapp_query, miniapp_run is mika_miniapp_run, and ask_user means asking your user. Results and error messages from mika_miniapp_save use the same names.
+- Create: mika_miniapp_save without id, with the whole manifest and every file as {path, content}. Each example below is a complete, valid set of save arguments.
+- Change: mika_miniapp_open with the id gives the card with the current version and files; with file it gives that file in full. Then mika_miniapp_save with id, baseVersion and manifestPatch and/or file edits. Each save is a new version the user can roll back on the phone.
+- When a save reports data loss (miniapp_needs_confirm), ask your user; only if they agree, save again with confirmDestructive: true.
+- mika_miniapp_import installs a whole .mikaapp package (base64) as a new mini app.
+- One request carries at most 256 KB, base64 included.
+
+## miniapp.feeds_off
+Data sources still off: {{feeds}}. They do nothing until switched on, and only the user can switch them on: open the mini app, then its menu → Data sources, and turn each one on. You cannot switch them on, not through any tool, the phone's settings or the screen, so do not try. When the user wants one on, tell them where to tap.
+
+## miniapp.feeds_off_notification
+Data sources still off: {{feeds}}. They do nothing until switched on, and only the user can switch them on: open the mini app, then its menu → Data sources, and turn each one on. A notification source also needs Mika's notification access (the same sheet has a button for it), and the user can pick there which apps to read. You cannot switch them on or grant access, not through any tool, the phone's settings or the screen, so do not try. When the user wants one on, tell them where to tap.
+
+## miniapp.feed_goal
+{{goal}}
+
+When you have the value, call miniapp_run on app {{id}} action {{then}} with its parameters. If you cannot get it, say why and do not write anything.
+
+## miniapp.item
+- {{text}}

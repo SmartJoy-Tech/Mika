@@ -47,7 +47,7 @@ fun AssistantRoleRow() {
         ) { RowValue(stringResource(if (held) R.string.assistant_role_held else R.string.assistant_role_not_held)) }
         if (!held && shell == BuiltinShellStatus.Running) {
             ListRow(
-                MikaIcons.Wrench, stringResource(R.string.assistant_role_set_now),
+                MikaIcons.Link, stringResource(R.string.assistant_role_set_now),
                 onClick = {
                     if (busy) return@ListRow
                     busy = true

@@ -91,17 +91,20 @@ fun ChatWithDrawer(
     conversationTitle: (String) -> String? = { null },
     /** 侧栏搜索用的索引;没有时侧栏不显示搜索框。 */
     search: ConversationSearch? = null,
-    onPersonal: () -> Unit = {},
+    /** 侧栏功能列表里各功能点了做什么。 */
     onPlans: () -> Unit = {},
-    onMemory: () -> Unit = {},
+    onMiniApps: () -> Unit = {},
+    onFiles: () -> Unit = {},
+    onSavedTasks: () -> Unit = {},
     onBrowser: () -> Unit = {},
     onTeach: () -> Unit = {},
     onCalls: () -> Unit = {},
-    onScreens: () -> Unit = {},
+    onConnectAi: () -> Unit = {},
+    onChannels: () -> Unit = {},
     onSettings: () -> Unit,
     onAbout: () -> Unit = {},
-    /** 有新版本:侧栏「关于 Mika」带小红点。 */
-    updateAvailable: Boolean = false,
+    /** 有新版:侧栏顶部设置左边出「更新」按钮。 */
+    onUpdate: (() -> Unit)? = null,
     /** 从侧栏进去的页面刚退回来:当场打开侧栏,回到进去之前的样子。 */
     reopen: Boolean = false,
     onReopened: () -> Unit = {},
@@ -139,6 +142,7 @@ fun ChatWithDrawer(
         }
     }
     val others by vm.otherRunning.collectAsState()
+    val runningByShown by vm.runningByShown.collectAsState()
     fun close(then: () -> Unit = {}) {
         scope.launch {
             if (reduceMotion) drawer.snapTo(DrawerValue.Closed) else drawer.close()
@@ -173,6 +177,13 @@ fun ChatWithDrawer(
     /** 多选模式:进去以后每行可勾选,底部换成批量删除的操作条;侧栏关上就退出。 */
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 多选期间保留长按时看到的命中，避免后台正文搜索重排或替换所选行。
+    var selectionSearch by remember { mutableStateOf<SearchOutcome?>(null) }
+    fun exitSelection() {
+        selecting = false
+        selected = emptySet()
+        selectionSearch = null
+    }
     /** 归档视图:列表换成收起来的对话;侧栏关上就退出。 */
     var archivedView by remember { mutableStateOf(false) }
     /** 等用户确认的批量删除(对话编号)。 */
@@ -211,8 +222,7 @@ fun ChatWithDrawer(
             query = ""
             searchOutcome = null
             searchFilter = SearchArchiveFilter.All
-            selecting = false
-            selected = emptySet()
+            exitSelection()
             archivedView = false
             archiveBatch = null
             archiveUndo = null
@@ -227,10 +237,7 @@ fun ChatWithDrawer(
     val nestedDrawerView = selecting || archivedView || query.isNotEmpty()
     BackHandler(enabled = open && nestedDrawerView) {
         when {
-            selecting -> {
-                selecting = false
-                selected = emptySet()
-            }
+            selecting -> exitSelection()
             archivedView -> archivedView = false
             query.isNotEmpty() -> query = ""
             else -> close()
@@ -255,10 +262,11 @@ fun ChatWithDrawer(
     LaunchedEffect(conversationChanges) { conversationChanges.collect { revision++ } }
     val deleted by vm.deleted.collectAsState()
     /** 长按了的那条和它在窗口里的位置;菜单开着(收起的动画放完才清掉)。 */
-    var acting by remember { mutableStateOf<Pair<DrawerConversation, Rect>?>(null) }
+    var acting by remember { mutableStateOf<DrawerConversationAction?>(null) }
     var actingProject by remember { mutableStateOf<Pair<Project, Rect>?>(null) }
     var creatingProject by remember { mutableStateOf(false) }
     var renamingProject by remember { mutableStateOf<Project?>(null) }
+    var envProject by remember { mutableStateOf<Project?>(null) }
     var confirmingProject by remember { mutableStateOf<Pair<Project, ProjectDeleteImpact>?>(null) }
     /** 菜单出现的进度:0 是没有,1 是完全出来;关了动画时直接到位。 */
     val lift = remember { Animatable(0f) }
@@ -297,8 +305,7 @@ fun ChatWithDrawer(
             confirmingProject = null
             renaming = null
             confirming = null
-            selecting = false
-            selected = emptySet()
+            exitSelection()
             archivedView = false
             confirmingMany = null
             archiveBatch = null
@@ -345,15 +352,16 @@ fun ChatWithDrawer(
                     value = if (open && id != null) withContext(Dispatchers.IO) { readTitle(id) } else null
                 }
                 val last = ui.exchanges.lastOrNull()
-                val running = vm.busy()
+                val busy = vm.busy()
+                // 前台派出去的事算在这条聊天名下:聊天本身闲着、派出去的事还在办,它也在「进行中」
+                val deskLine = deskWorkLine(ui.conversationId, runningByShown, vm::runningGoal)
+                val running = busy || deskLine != null
                 val current = CurrentConversation(
                     ui.conversationId, running,
                     stored ?: ChatCopy.title(ui.exchanges),
-                    if (running) ChatCopy.subtitle(last, last?.let(vm::livePlace))?.first.orEmpty() else "",
+                    if (busy) ChatCopy.subtitle(last, last?.let(vm::livePlace))?.first.orEmpty() else deskLine.orEmpty(),
                 )
                 // 搜索候选:标题换成侧栏里显示的样子(去掉附件行、网页说明),和行上看到的一致;再按归档状态筛。
-                // 有没有可搜的对话看全部,不看当前筛选——筛到空的时候搜索框和筛选条还得留着,不然退不回来
-                val searchable = remember(all, deleted) { all.any { it.id !in deleted } }
                 val candidates = remember(all, deleted, searchFilter) { drawerSearchCandidates(all, deleted, searchFilter) }
                 val engine = search
                 LaunchedEffect(open, query, revision, candidates, engine) {
@@ -379,7 +387,9 @@ fun ChatWithDrawer(
                     (others + listOfNotNull(ui.conversationId?.takeIf { running })).toSet()
                 }
                 val projectNames = remember(projects) { projects.associate { it.id to it.name } }
-                val searchView = searchOutcome?.takeIf { it.query == query.trim() }?.let { outcome ->
+                val visibleSearch = (selectionSearch ?: searchOutcome)
+                    ?.takeIf { !archivedView && query.isNotBlank() && it.query == query.trim() }
+                val searchView = visibleSearch?.let { outcome ->
                     DrawerSearch(
                         outcome.hits.mapNotNull { hit ->
                             val s = byId[hit.id] ?: return@mapNotNull null
@@ -390,13 +400,14 @@ fun ChatWithDrawer(
                                 projectName = s.projectId?.let(projectNames::get),
                             )
                         },
-                        outcome.searching,
+                        outcome.searching && selectionSearch == null,
                         outcome.truncated,
                     )
                 }
                 // 删掉的对话当场不列,不等后台删完
-                val sections = remember(all, current, others, deleted, projects) {
-                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, System.currentTimeMillis(), projects = projects)
+                val sections = remember(all, current, others, runningByShown, deleted, projects) {
+                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, System.currentTimeMillis(), projects = projects,
+                        otherSubtitle = { id -> deskWorkLine(id, runningByShown, vm::runningGoal) })
                 }
                 // 归档视图里的行:按归档时间倒序,最近收起来的在前;副标题写清所属项目和归档了多久
                 val archivedRows = remember(all, current, deleted, runningIds, projectNames) {
@@ -412,15 +423,14 @@ fun ChatWithDrawer(
                             )
                         }
                 }
-                // 能勾的就是此刻列在侧栏里的对话;别处删了、列表变了,勾选里已经不存在的当场去掉。归档视图里换成归档的对话
-                val selectableIds = remember(sections, archivedRows, archivedView) {
-                    drawerSelectableIds(sections, archivedRows, archivedView)
+                // 别处删掉的对话会从列表和勾选里一起去掉。
+                val selectableIds = remember(sections, archivedRows, archivedView, searchView) {
+                    drawerSelectableIds(sections, archivedRows, archivedView, searchView)
                 }
                 LaunchedEffect(selectableIds) { selected = selected intersect selectableIds }
                 // 普通侧栏和归档视图之间换,勾选不带过去
                 LaunchedEffect(archivedView) {
-                    selecting = false
-                    selected = emptySet()
+                    exitSelection()
                 }
                 ChatDrawer(
                     check, sections,
@@ -432,25 +442,30 @@ fun ChatWithDrawer(
                     // 与外层共用背景,让聊天卡片上下角的外侧阴影完整显示。
                     containerColor = Color.Transparent,
                     permanent = permanent,
+                    open = open,
                     onShowScreen = if (screenAvailable) ({ preferConversations = false; vm.expandPip() }) else null,
-                    onPersonal = { leave(onPersonal) },
                     onPlans = { leave(onPlans) },
-                    onMemory = { leave(onMemory) },
+                    onMiniApps = { leave(onMiniApps) },
+                    onFiles = { leave(onFiles) },
+                    onSavedTasks = { leave(onSavedTasks) },
                     onBrowser = { leave(onBrowser) },
                     onTeach = { leave(onTeach) },
                     onCalls = { leave(onCalls) },
+                    onConnectAi = { leave(onConnectAi) },
+                    onChannels = { leave(onChannels) },
                     query = query,
                     onQueryChange = { query = it },
                     search = searchView,
-                    canSearch = searchable,
+                    canSearch = search != null,
                     searchFilter = searchFilter,
                     onSearchFilterChange = { searchFilter = it },
                     onNew = { close { vm.newConversation(); onRegularChat() } },
                     onSettings = { leave(onSettings) },
-                    onScreens = { leave(onScreens) },
                     onAbout = { leave(onAbout) },
-                    aboutDot = updateAvailable,
-                    onActions = { item, bounds -> if (item.id != null) acting = item to bounds },
+                    onUpdate = onUpdate,
+                    onActions = { item, bounds ->
+                        if (item.id != null) acting = DrawerConversationAction(item, bounds, visibleSearch)
+                    },
                     onOpen = { item ->
                         close {
                             onRegularChat()
@@ -466,10 +481,7 @@ fun ChatWithDrawer(
                     },
                     selecting = selecting,
                     selected = selected,
-                    onExitSelect = {
-                        selecting = false
-                        selected = emptySet()
-                    },
+                    onExitSelect = ::exitSelection,
                     onToggleSelect = { item ->
                         item.id?.let { id -> selected = if (id in selected) selected - id else selected + id }
                     },
@@ -483,16 +495,14 @@ fun ChatWithDrawer(
                     onUnarchiveSelected = {
                         val ids = selectableIds.filter { it in selected }
                         if (ids.isNotEmpty()) {
-                            selecting = false
-                            selected = emptySet()
+                            exitSelection()
                             vm.unarchiveConversations(ids)
                         }
                     },
                     onArchiveSelected = {
                         val ids = selectableIds.filter { it in selected }
                         if (ids.isNotEmpty()) {
-                            selecting = false
-                            selected = emptySet()
+                            exitSelection()
                             val archived = vm.archiveConversations(ids)
                             archiveBatch = ArchiveBatch(archived, ids.size - archived)
                         }
@@ -510,10 +520,9 @@ fun ChatWithDrawer(
                     onOpenArchive = { archivedView = true },
                     onExitArchive = {
                         archivedView = false
-                        selecting = false
-                        selected = emptySet()
+                        exitSelection()
                     },
-                    showProjectsSection = true,
+                    showProjectsSection = projects.isNotEmpty(),
                     collapsedProjects = collapsedProjects,
                     onToggleProject = vm::toggleProjectCollapsed,
                     onNewProject = { creatingProject = true },
@@ -598,7 +607,7 @@ fun ChatWithDrawer(
                 })
             }
         }
-        acting?.let { (item, bounds) ->
+        acting?.let { (item, bounds, searchAtLongPress) ->
             val id = item.id ?: return@let
             ConversationMenu(
                 item, bounds, progress = { lift.value },
@@ -609,7 +618,18 @@ fun ChatWithDrawer(
                 onTerminal = { closeMenu { activity?.let { a -> com.wangzan101.mika.ui.terminal.TerminalLauncher.open(a, id, item.title) } } },
                 onExport = { closeMenu { exporting = item } },
                 onDelete = { closeMenu { confirming = item to vm.deleteImpact(id) } },
-                onSelect = { closeMenu { archiveUndo = null; selecting = true; selected = setOf(id) } },
+                onSelect = {
+                    closeMenu {
+                        archiveUndo = null
+                        selectionSearch = searchAtLongPress
+                        selected = setOf(id)
+                        selecting = true
+                        if (searchAtLongPress != null) {
+                            focus.clearFocus()
+                            keyboard?.hide()
+                        }
+                    }
+                },
                 onDismiss = { closeMenu() },
             )
         }
@@ -618,6 +638,7 @@ fun ChatWithDrawer(
                 project, bounds, progress = { lift.value },
                 onNewChat = { closeMenu { close { vm.newConversation(project.id); onRegularChat() } } },
                 onRename = { closeMenu { renamingProject = project } },
+                onEnv = { closeMenu { envProject = project } },
                 onTerminal = {
                     closeMenu {
                         activity?.let { a ->
@@ -635,6 +656,8 @@ fun ChatWithDrawer(
             title = stringResource(R.string.drawer_project_new_title),
             initial = "",
             confirmTag = "confirm-create-project",
+            description = stringResource(R.string.drawer_project_new_desc),
+            placeholder = stringResource(R.string.drawer_project_name_example),
             onSave = { name ->
                 creatingProject = false
                 vm.createProject(name)?.getOrNull()?.let { p ->
@@ -655,6 +678,11 @@ fun ChatWithDrawer(
             },
             onDismiss = { renamingProject = null },
         )
+    }
+    envProject?.let { project ->
+        (context.applicationContext as? com.wangzan101.mika.MikaApp)?.projectEnv?.let { store ->
+            ProjectEnvDialog(project, store, onDismiss = { envProject = null })
+        }
     }
     confirmingProject?.let { (project, impact) ->
         DeleteProjectDialog(
@@ -694,10 +722,10 @@ fun ChatWithDrawer(
             count = ids.size,
             runningTasks = impacts.count { it.runningTask },
             schedules = impacts.sumOf { it.schedules },
+            keptChildren = impacts.sumOf { it.keptChildren },
             onConfirm = {
                 confirmingMany = null
-                selecting = false
-                selected = emptySet()
+                exitSelection()
                 vm.deleteConversations(ids)
             },
             onDismiss = { confirmingMany = null },
@@ -708,3 +736,9 @@ fun ChatWithDrawer(
     }
 }
 }
+
+private data class DrawerConversationAction(
+    val item: DrawerConversation,
+    val bounds: Rect,
+    val search: SearchOutcome?,
+)

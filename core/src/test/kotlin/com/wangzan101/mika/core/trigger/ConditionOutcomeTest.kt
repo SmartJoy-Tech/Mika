@@ -45,4 +45,12 @@ class ConditionOutcomeTest {
         assertEquals(ConditionOutcome.VALUE_MAX, v.codePointCount(0, v.length))
         assertFalse(Character.isHighSurrogate(v.last()))
     }
+
+    // 依据同样按字符截断:截断处落在 emoji 中间时不留下半个代理对
+    @Test fun evidenceIsCutByCharactersNotCodeUnits() {
+        val e = (ConditionOutcome.parse("{\"met\":true,\"evidence\":\"${"a".repeat(499)}${"😀".repeat(3)}\"}") as ConditionOutcome.Checked).evidence!!
+        assertEquals(500, e.codePointCount(0, e.length))
+        assertEquals("a".repeat(499) + "😀", e)
+        assertFalse(Character.isHighSurrogate(e.last()))
+    }
 }

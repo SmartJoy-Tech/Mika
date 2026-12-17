@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.cap.web
 
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.tool.Entry
 import com.wangzan101.mika.core.screen.observation.ObsKind
 import com.wangzan101.mika.core.screen.observation.Observation
@@ -74,7 +75,7 @@ internal object ReadPage : WebTool {
         // 模型看到的链接和图片说明也是可引用的事实,和正文一起记
         val links = p.links.take(50).joinToString("\n") { (t, u) -> "链接「$t」$u" }
         val images = p.images.take(20).filter { it.first.isNotBlank() }.joinToString("\n") { (alt, u) -> "图片「$alt」$u" }
-        val read = listOf(p.text.take(max), links, images).filter { it.isNotBlank() }.joinToString("\n")
+        val read = listOf(p.text.takeWhole(max), links, images).filter { it.isNotBlank() }.joinToString("\n")
         val seen = if (read.isNotBlank()) webRead("网页正文(${p.url},从第 $offset 字起)\n$read", p.url, p.title) else null
         val q = p.quality
         return ok {
@@ -92,7 +93,7 @@ internal object ReadPage : WebTool {
                 // 后台标签没挂在窗口上,有的页面在那里不渲染完:读到的少就让它在当前标签里打开看
                 if (url != null && (it.verdict == ReadVerdict.THIN || it.verdict == ReadVerdict.IMAGE_TEXT)) put("hint", Feedback["read_url_thin"])
             }
-            put("text", Untrusted.wrap(p.text.take(max)))
+            put("text", Untrusted.wrap(p.text.takeWhole(max)))
             put("links", JsonArray(p.links.take(50).map { (t, u) -> buildJsonObject { put("text", t); put("url", u) } }))
             put("images", JsonArray(p.images.take(20).map { (alt, u) -> buildJsonObject { put("alt", alt); put("url", u) } }))
             put("truncated", p.truncated || p.text.length > max)
@@ -173,12 +174,13 @@ internal object Capture : WebTool {
                 // 一次脱敏,交给模型、核查证据、运行记录的都是这一份
                 val red = Redactor.network(url = c.url, body = c.body)
                 val body = red.body
-                val seen = body?.let { webRead("网络响应(${red.url},HTTP ${c.status})\n${it.take(max)}", red.url) }
+                val seen = body?.let { webRead("网络响应(${red.url},HTTP ${c.status})\n${it.takeWhole(max)}", red.url) }
                 return ok {
                     fields(c)
                     if (body != null) {
+                        val shown = body.takeWhole(max)
                         val cut = body.length > max
-                        put("body", Untrusted.wrap(if (cut) body.take(max) + "\n…[truncated: ${body.length - max} more characters]" else body))
+                        put("body", Untrusted.wrap(if (cut) "$shown\n…[truncated: ${body.length - shown.length} more characters]" else body))
                         put("truncated", cut || c.bodyTruncated)
                         // 网站自己的接口在说这次访问被风控拦下了:照实告诉模型,别接着翻
                         WebBarrier.apiRisk(body)?.let { put("riskControl", it); put("hint", Feedback["capture.risk_control"]) }

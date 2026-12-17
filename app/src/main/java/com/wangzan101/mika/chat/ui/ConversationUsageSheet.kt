@@ -1,6 +1,7 @@
 package com.wangzan101.mika.chat.ui
 
 import androidx.activity.compose.BackHandler
+import com.wangzan101.mika.ui.components.MikaSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -70,8 +70,7 @@ internal fun ConversationUsageSheet(
 ) {
     val c = MikaTheme.colors
     BackHandler(onBack = onDismiss)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    MikaSheet(onDismissRequest = onDismiss) {
         ConversationUsageContent(id, onDismiss, onOpenUsage, store, mainOverride)
     }
 }

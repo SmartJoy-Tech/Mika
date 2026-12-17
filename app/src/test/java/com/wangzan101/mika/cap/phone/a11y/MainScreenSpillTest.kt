@@ -191,4 +191,28 @@ class MainScreenSpillTest {
         val again = arrival(task = 7, at = since + 600, sameTask = true, from = MainScreenSpill.MAIN)
         assertEquals(listOf(PullBack(chooser), PullBack(again)), decide(again, first, chooser))
     }
+
+    private fun starter(pkg: String, from: String) = """
+ACTIVITY MANAGER STARTER (dumpsys activity starter)
+mLastHomeActivityStartRecord:
+  packageName=com.home processName=com.home
+  launchedFromUid=0 launchedFromPackage=null launchedFromFeature=null userId=0
+mLastStarter:
+  mCurrentUser=0
+  mStartActivity:
+    packageName=$pkg processName=$pkg
+    launchedFromUid=10100 launchedFromPackage=$from launchedFromFeature=null userId=0
+    Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=$pkg/.Main bnds=[10,20][30,40] }
+"""
+
+    @Test
+    fun appTheUserOpenedFromALaunchSurfaceIsNotPulledBack() {
+        val surfaces = launchers + "com.android.systemui"
+        assertTrue(MainScreenSpill.userLaunched("com.chat", MainScreenSpill.lastStart(starter("com.chat", "com.home")), surfaces))
+        assertTrue(MainScreenSpill.userLaunched("com.chat", MainScreenSpill.lastStart(starter("com.chat", "com.android.systemui")), surfaces))
+        // 任务(助手、别的 App)启动的、最后一次启动不是它的、读不出的:照旧按动作开的算
+        assertFalse(MainScreenSpill.userLaunched("com.chat", MainScreenSpill.lastStart(starter("com.chat", "com.android.shell")), surfaces))
+        assertFalse(MainScreenSpill.userLaunched("com.chat", MainScreenSpill.lastStart(starter("com.mail", "com.home")), surfaces))
+        assertFalse(MainScreenSpill.userLaunched("com.chat", MainScreenSpill.lastStart("no starter"), surfaces))
+    }
 }

@@ -18,7 +18,7 @@ sealed interface ActionOutcome {
     val before: List<GuardVerdict>
 
     /**
-     * 没有执行。[code]:guard_stopped / guard_warning / confirmation_required / confirmation_mismatch / confirmation_declined /
+     * 没有执行。[code]:guard_stopped / confirmation_required / confirmation_mismatch / confirmation_declined /
      * approval_unavailable / target_unresolved / own_app。
      * [content] 是交给这次调用方的结果(脚本子步、模型单步照它回;批和回放按 [code] 自己说明)。
      */
@@ -59,8 +59,9 @@ internal object Refusals {
     fun content(code: String, style: RefusalStyle, before: List<GuardVerdict>, hit: Irreversible?, reason: String?): JsonObject = when (style) {
         // 模型单步被守卫叫停时任务就此结束,用不到说明
         RefusalStyle.Model -> if (code == "approval_unavailable") notRun(code,
-            "This step spends money, but this run cannot collect the user's approval. The action was not run. " +
-                "Do not retry this action in this run; explain the limitation to the user.") {
+            "This step spends money (or cannot be done for a task started from here), and this run cannot collect the user's approval: " +
+                "payments are approved only on the phone. The action was not run. Do not retry it in this run; " +
+                "tell the user this step is waiting for them to do it on the phone.") {
             hit?.let { put("action", it.action.name); put("matched", it.matched) }
             put("counts_as_failure", false)
         } else if (hit == null) notRun(code, if (code == OWN_APP) Feedback["own_app"] else code) else {
@@ -70,10 +71,9 @@ internal object Refusals {
         RefusalStyle.Script -> {
             val message = when (code) {
                 "guard_stopped" -> "Mika's operation guard stopped the task."
-                "guard_warning" -> "Mika's operation guard flagged this action; it was not run."
                 "confirmation_required" -> "this step spends money (${hit?.matched})"
                 "confirmation_mismatch" -> "this payment step (${hit?.matched}) does not match what the user approved ($reason)"
-                "approval_unavailable" -> "this step spends money and this run cannot get the user's approval; the action was not run"
+                "approval_unavailable" -> "this step spends money (or cannot be done for a task started from here) and this run cannot get the user's approval; the action was not run"
                 "target_unresolved" -> "that ref is not on the latest snapshot; call mika.snapshot() again"
                 OWN_APP -> Feedback["own_app"]
                 else -> error("unknown refusal $code")
@@ -83,7 +83,7 @@ internal object Refusals {
         RefusalStyle.Code -> notRun(code, code)
     }
 
-    /** 要用户同意的一步(不在屏上、工具声明要问的),这次运行却问不到人。 */
+    /** 要用户同意的一步(不在屏上、工具声明要问的:拨号、重置清空),这次运行却问不到人。 */
     fun unavailable(): JsonObject = buildJsonObject {
         put("ok", false); put("error", "approval_unavailable"); put("message", Feedback["approval.unavailable"])
         put("executed", false); put("recoverable", false); put("counts_as_failure", false)

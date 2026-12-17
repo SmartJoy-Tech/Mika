@@ -213,4 +213,41 @@ class ManualControlTest {
         assertEquals(ManualControl.State.Manual, control.state.value)
         control.end()
     }
+
+    /** 小窗在排队等接管时收起:这次申请作废,控制权留在自动这边,任务的动作照常进行。 */
+    @Test fun aCancelledQueuedRequestNeverTakesControl() = runTest {
+        val control = ManualControl()
+        val finish = CompletableDeferred<Unit>()
+        val action = launch { control.automatic { finish.await() } }
+        runCurrent()
+        val session = ManualControl.Session()
+        val take = async { control.begin(session = session) }
+        runCurrent()
+        assertEquals(ManualControl.State.Requesting, control.state.value)
+        session.cancel()
+        assertFalse(take.await())
+        assertEquals(ManualControl.State.Automatic, control.state.value)
+        finish.complete(Unit)
+        action.join()
+        assertNull(control.currentSession)
+    }
+
+    /** 交还只交还自己这次取得的控制权;旧申请的触点也不会送进后来的接管。 */
+    @Test fun onlyTheSessionHoldingControlCanUseOrReturnIt() = runTest {
+        val control = ManualControl()
+        val old = ManualControl.Session()
+        assertTrue(control.begin(session = old))
+        control.end(old)
+        val current = ManualControl.Session()
+        assertTrue(control.begin(session = current))
+
+        control.end(old)
+        assertEquals(ManualControl.State.Manual, control.state.value)
+        assertNull(control.userInput(old) { "touch" })
+        assertEquals("touch", control.userInput(current) { "touch" })
+
+        control.end(current)
+        assertEquals(ManualControl.State.Automatic, control.state.value)
+        assertNull(control.userInput(current) { "touch" })
+    }
 }

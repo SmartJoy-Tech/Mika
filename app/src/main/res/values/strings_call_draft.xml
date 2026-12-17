@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">WeChat follow-up draft</string>
+    <string name="calls_draft_title">Follow-up message draft</string>
     <string name="calls_draft_edit">Edit</string>
     <string name="calls_draft_copy">Copy</string>
     <string name="calls_draft_copied">Copied</string>

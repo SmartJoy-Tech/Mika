@@ -25,10 +25,11 @@ class LinkPolicyTest {
         assertNull(ShellLinks.refuse(null, "https://example.com", "com.example.app"))
     }
 
-    @Test fun unknownSettingsActionRejected() {
-        assertEquals(invalid, ShellLinks.refuse("android.settings.SOME_VENDOR_PAGE", null, null))
+    @Test fun onlyAndroidSettingsActionsAllowed() {
+        assertEquals(invalid, ShellLinks.refuse("com.vendor.settings.PAGE", null, null))
         assertEquals(invalid, ShellLinks.refuse("android.intent.action.CALL", "tel:1", null))
         assertNull(ShellLinks.refuse("android.settings.WIFI_SETTINGS", null, null))
+        assertNull(ShellLinks.refuse("android.settings.SOME_VENDOR_PAGE", null, null))
     }
 
     @Test fun appDetailsNeedsPackageUri() {

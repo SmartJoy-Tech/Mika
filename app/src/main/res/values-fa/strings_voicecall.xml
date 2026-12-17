@@ -62,11 +62,11 @@
     <string name="voicecall_log_end_idle">تماس پایان یافت · %1$s · سکوت طولانی</string>
     <string name="voicecall_log_silent">تماس صوتی · %1$s · چیزی گفته نشد</string>
     <string name="voicecall_log_live">در تماس</string>
-    <string name="voicecall_records">سابقه تماس‌ها</string>
+    <string name="voicecall_records">سابقه گفت‌وگوی صوتی</string>
     <string name="voicecall_records_hint">روی یکی بزنید تا آن را در گفتگو ببینید</string>
-    <string name="voicecall_records_empty">هنوز تماسی در این گفتگو نیست</string>
+    <string name="voicecall_records_empty">هنوز گفت‌وگوی صوتی در این گفتگو نیست</string>
     <string name="voicecall_records_silent">چیزی گفته نشد</string>
-    <string name="voicecall_settings">تنظیمات تماس</string>
+    <string name="voicecall_settings">تنظیمات گفت‌وگوی صوتی</string>
     <string name="voicecall_bar">در تماس · بازگشت به تماس</string>
     <string name="voicecall_last_call">آخرین تماس · %1$s</string>
 </resources>

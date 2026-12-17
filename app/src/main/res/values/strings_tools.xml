@@ -22,6 +22,7 @@
     <string name="tool_phone_run">Several phone actions</string>
     <string name="tool_list_device_files">Browse device files</string>
     <string name="tool_copy_device_file">Copy device file</string>
+    <string name="tool_copy_media">Copy photos and files</string>
     <string name="tool_process_files">Work with files</string>
     <string name="tool_run_script">Run built-in script</string>
     <string name="tool_read_file">Read file</string>
@@ -33,7 +34,7 @@
     <string name="tool_job_status">Check background command</string>
     <string name="tool_job_output">Read background output</string>
     <string name="tool_job_stop">Stop background command</string>
-    <string name="tool_export_file">Export file</string>
+    <string name="tool_hand_over_file">Hand over file</string>
     <string name="tool_open_page">Open web page</string>
     <string name="tool_switch_tab">Switch tab</string>
     <string name="tool_switch_version">Switch page version</string>
@@ -54,6 +55,7 @@
     <string name="tool_list_settings">Read settings</string>
     <string name="tool_set_setting">Change a setting</string>
     <string name="tool_save_skill">Save skill</string>
+    <string name="tool_import_skill">Import skills</string>
     <string name="tool_memory_search">Search memory</string>
     <string name="tool_memory_save">Write to memory</string>
     <string name="tool_memory_edit">Edit memory</string>
@@ -85,10 +87,27 @@
     <string name="tool_mika_login_site">Sign in to a site</string>
     <string name="tool_mika_confirm_login">Confirm sign-in</string>
     <string name="tool_mika_favorites">Frequently used sites</string>
-    <string name="tool_wechat_owner">Send to my WeChat</string>
+    <string name="tool_channel_owner">Send to my chat</string>
     <string name="tool_phone_data_read">Read phone data</string>
     <string name="tool_phone_data_write">Change phone data</string>
     <string name="tool_sms_send">Send text message</string>
     <string name="tool_take_user_app">Take over the app on your screen</string>
     <string name="tool_present_to_user">Put the app back on your screen</string>
+    <string name="tool_open_link">Open link</string>
+    <string name="tool_spawn_agent">Start a subtask to research</string>
+    <string name="tool_schedule_task">Manage scheduled tasks</string>
+    <string name="tool_profile_edit">Edit “About you”</string>
+    <string name="tool_do_each">Repeat for each item</string>
+    <string name="tool_history_read">Look back at this conversation</string>
+    <string name="tool_notices_read">Read notifications</string>
+    <string name="tool_view_user_screen">Look at the screen you sent</string>
+    <string name="tool_view_past_screens">Look back at earlier screens</string>
+    <string name="tool_describe_screen">Read screen from image</string>
+    <string name="tool_find_visually">Find on screen from image</string>
+    <string name="tool_web_script">Run page script</string>
+    <string name="tool_web_interact">Mouse or keyboard action</string>
+    <string name="tool_task_memory_search">Search past tasks</string>
+    <string name="tool_task_memory_timeline">Read a past task’s steps</string>
+    <string name="tool_task_memory_step">Read a step of a past task</string>
+    <string name="tool_update_directory_description">Update folder description</string>
 </resources>

@@ -59,7 +59,16 @@ data class McpToolDescriptor(
     val estimatedCostUnits: Long = 0,
 )
 
-data class McpResult(val text: String, val isError: Boolean = false, val costUnits: Long = 0)
+data class McpResult(
+    val text: String,
+    val isError: Boolean = false,
+    val costUnits: Long = 0,
+    /** 结果里的图片、音频、二进制资源;[text] 里对应位置是「attachment N」占位。 */
+    val attachments: List<McpAttachment> = emptyList(),
+)
+
+/** [kind] 是 image / audio / file。 */
+class McpAttachment(val kind: String, val mimeType: String, val bytes: ByteArray)
 
 /** resources/list 的一项;v1 只用 uri/name/description 给模型看。 */
 data class McpResourceDescriptor(
@@ -85,8 +94,17 @@ data class McpPromptArgument(
 /** 每个服务独立配置；Restricted 不采信服务自称的只读注解。 */
 enum class McpTrust { Restricted, TrustAnnotations }
 
-/** 长结果的完整文本由宿主保存；返回的引用只含文件路径或资源 ID。 */
-fun interface McpResultStore { fun save(serverId: String, toolName: String, content: String): String }
+/** 长结果的完整文本和结果里的二进制由宿主保存；返回的引用只含文件路径或资源 ID。 */
+fun interface McpResultStore {
+    fun save(serverId: String, toolName: String, content: String): String
+
+    /** 存一份二进制(图片、音频、文件);不支持返回 null,结果里只留占位。 */
+    fun saveBytes(serverId: String, toolName: String, bytes: ByteArray, mimeType: String): String? = null
+}
+
+/** 主循环看图通道收的格式;别的图片只落盘给路径。 */
+private val MODEL_IMAGE_TYPES = setOf("image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif")
+private const val MODEL_IMAGE_MAX = 5L * 1024 * 1024
 
 /** 挂着 MCP 连接器时给模型的查询风格段落(prompts/capabilities/mcp-lookup.md)。 */
 internal const val MCP_LOOKUP_SECTION = "mcp-lookup"
@@ -436,16 +454,36 @@ private suspend fun mcpExecution(
     } finally {
         finish?.invoke()
     }
-    val long = result.text.length > previewChars
-    val ref = if (long) resultStore?.save(serverId, storeName, result.text) else null
+    // 二进制写进任务工作区,结果里给路径和 mime;能看图的模型同时直接看到图片
+    val files = result.attachments.mapIndexed { i, a ->
+        val path = runCatching { resultStore?.saveBytes(serverId, storeName, a.bytes, a.mimeType) }.getOrNull()
+        Triple(i + 1, a, path)
+    }
+    val images = if (!context.config.visionEnabled) emptyList() else result.attachments.filter {
+        it.kind == "image" && mcpMediaType(it.mimeType) in MODEL_IMAGE_TYPES && it.bytes.size <= MODEL_IMAGE_MAX
+    }.map { it.bytes }
+    val text = if (files.isEmpty()) result.text else result.text + files.joinToString("") { (n, a, path) ->
+        "\n[attachment $n: ${a.mimeType}, ${a.bytes.size} bytes, " + (path?.let { "saved to $it" } ?: "not saved") + "]"
+    }
+    val long = text.length > previewChars
+    val ref = if (long) resultStore?.save(serverId, storeName, text) else null
     if (long && ref == null) return ToolExecution(buildJsonObject {
         put("ok", false); put("error", "mcp_result_too_large")
     })
-    val preview = if (long) result.text.take(previewChars) else result.text
+    val preview = if (long) text.take(previewChars) else text
     return ToolExecution(buildJsonObject {
         put("ok", !result.isError)
         put("text", Untrusted.wrap(preview))
         ref?.let { put("fullResult", it) }
         if (long) put("truncated", true)
-    }, observations = listOf(Observation(ObsKind.Output, preview, source = capability, trust = Trust.Untrusted)))
+        if (files.isNotEmpty()) put("files", JsonArray(files.map { (n, a, path) ->
+            buildJsonObject {
+                put("attachment", n)
+                put("kind", a.kind)
+                put("mimeType", a.mimeType)
+                put("bytes", a.bytes.size)
+                path?.let { put("path", it) }
+            }
+        }))
+    }, images = images, observations = listOf(Observation(ObsKind.Output, preview, source = capability, trust = Trust.Untrusted)))
 }

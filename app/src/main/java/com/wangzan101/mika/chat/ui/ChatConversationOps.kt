@@ -41,7 +41,9 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
     /**
      * 切到某个对话(任务在跑也能切):载入它的历史;它有任务在跑就让服务显示那个任务,并接上它此刻的状态。
      */
-    fun switchTo(conversationId: String) {
+    fun switchTo(requested: String) {
+        // 子对话不给用户看:不管从哪里来的编号,都换成它所属的那条聊天
+        val conversationId = store.shownConversation(requested)
         if (conversationId == _ui.value.conversationId) return
         if (_ui.value.conversationId == null) vm.clearUnnumberedMainChoice()
         vm.drafting.cancelPendingSharedDraft()
@@ -58,32 +60,12 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
         vm.live.follow(conversationId, vm.live.unpark(conversationId))
     }
 
-    /** 打开个人助手或工作流拥有的对话:只切换展示,不启动另一项工作,并保留用户草稿。 */
-    fun openWorkflowConversation(conversationId: String) {
-        if (conversationId == _ui.value.conversationId) { vm.live.refresh(); return }
-        if (_ui.value.conversationId == null) vm.clearUnnumberedMainChoice()
-        vm.drafting.cancelPendingSharedDraft()
-        session.keepDraft()
-        lingerJob?.cancel()
-        vm.live.parkLive()
-        val past = session.saved(conversationId)
-        liveIndex = -1
-        _ui.update { session.restoreDraft(it.rebuildForConversation(conversationId = conversationId, exchanges = past, projectId = session.projectFor(conversationId))) }
-        vm.refreshMainModel()
-        session.markCurrent(CurrentChat.Open(conversationId))
-        if (conversationId !in activeConversations.value) { vm.live.unpark(conversationId); return }
-        vm.live.follow(conversationId, vm.live.unpark(conversationId))
-    }
-
-    fun openPersonalTask(conversationId: String) {
-        openWorkflowConversation(conversationId)
-    }
-
     /**
      * 打开某个对话并跳到指定消息。已经在这个对话里时只设跳转,不重新载入;
      * 打不开时(比如对话正在删)跳转也不会留下,调用方可以用 [ChatUi.conversationId] 判断是否成功。
      */
-    fun openConversationAt(id: String, target: ChatTarget) {
+    fun openConversationAt(requested: String, target: ChatTarget) {
+        val id = store.shownConversation(requested)
         if (_ui.value.conversationId != id) openConversation(id)
         if (_ui.value.conversationId == id) _jump.value = ChatJump(id, target, ++jumpSerial)
     }
@@ -103,7 +85,7 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
 
     /** 删除项目及其全部成员对话和共享工作区 `p-<projectId>`。 */
     fun deleteProject(projectId: String) {
-        val members = store.list(includeArchived = true).filter { it.projectId == projectId }.map { it.id }
+        val members = store.projectConversationIds(projectId, activeConversations.value)
         val draftMembers = drafts.value.filterValues { it.projectId == projectId }.keys
         val openMember = _ui.value.conversationId?.takeIf {
             _ui.value.projectId == projectId || store.projectId(it) == projectId
@@ -133,10 +115,10 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
         }
     }
 
-    /** 切到某个对话;Mika 办事用的子对话换成它所属的那条聊天。 */
+    /** 切到某个对话;任务子对话的前台对话还在时,打开它所属的那条聊天。 */
     fun openConversation(requested: String) {
         // Mika 办一件事用的子对话不给用户看(通知、小画面、旧链接都可能指向它):打开它所属的那条聊天
-        val id = store.deskParent(requested) ?: requested
+        val id = store.shownConversation(requested)
         if (_ui.value.conversationId == id) return
         if (_ui.value.conversationId == null) vm.clearUnnumberedMainChoice()
         switchTo(id)

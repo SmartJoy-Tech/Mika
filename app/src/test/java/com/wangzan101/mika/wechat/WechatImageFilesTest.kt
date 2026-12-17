@@ -72,7 +72,7 @@ class WechatImageFilesTest {
         val failure = runCatching { files.receive(peer, listOf(WechatImage()).map(::DownloadWechatImage)) { throw IOException("disk full") } }.exceptionOrNull()
         assertTrue(failure is IOException)
         assertEquals(0, File(workspace, "inbox").listFiles()!!.size)
-        assertTrue(runCatching { files.receive(peer, List(WechatImages.MAX_IMAGES + 1) { DownloadWechatImage(WechatImage()) }) { true } }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { files.receive(peer, List(com.wangzan101.mika.channel.ChannelImagePolicy.MAX_IMAGES + 1) { DownloadWechatImage(WechatImage()) }) { true } }.exceptionOrNull() is IOException)
         assertEquals(1, downloads)
     }
 
@@ -87,6 +87,13 @@ class WechatImageFilesTest {
             assertTrue(runCatching { readWechatExport(image.copy(uri = uri)) { fail("Must reject before opening"); null } }.exceptionOrNull() is IOException)
         }
         assertTrue(runCatching { readWechatExport(image) { null } }.exceptionOrNull() is IOException)
+        // 放在对话里的文件(没存到手机)也能发;同一个提供方的别的目录不行
+        val kept = image.copy(uri = "content://pkg.attachfiles/kept/conv/abc/shot.png")
+        assertArrayEquals(png, readWechatExport(kept, "pkg.attachfiles") { ByteArrayInputStream(png) })
+        for (uri in listOf("content://pkg.attachfiles/viewing/shot.png", "content://pkg.attachfiles/kept/../viewing/shot.png")) {
+            assertTrue(runCatching { readWechatExport(image.copy(uri = uri), "pkg.attachfiles") { fail("Must reject before opening"); null } }.exceptionOrNull() is IOException)
+        }
+        assertTrue(runCatching { readWechatExport(kept) { fail("Must reject before opening"); null } }.exceptionOrNull() is IOException)
     }
 
     @Test fun cancellationDuringSecondDownloadRemovesStagingAndNeverImportsOrJournals() = runBlocking {

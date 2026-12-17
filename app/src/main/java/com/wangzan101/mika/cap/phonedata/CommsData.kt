@@ -18,7 +18,9 @@ import android.provider.Telephony
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
 import com.wangzan101.mika.core.device.shell.PermissionCommands
+import com.wangzan101.mika.core.cap.phonedata.VerificationCode
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -42,7 +44,7 @@ internal class CommsData(private val context: Context, private val shell: ShellB
 
     private fun range(args: JsonObject, col: String, sel: MutableList<String>, vals: MutableList<String>) {
         parseTime(args.s("from"))?.let { sel += "$col >= ?"; vals += it.toString() }
-        parseTime(args.s("to"))?.let { sel += "$col <= ?"; vals += it.toString() }
+        parseTimeEnd(args.s("to"))?.let { sel += "$col <= ?"; vals += it.toString() }
     }
 
     // ---- 短信 ----
@@ -72,6 +74,43 @@ internal class CommsData(private val context: Context, private val shell: ShellB
         val limit = args.limit()
         val items = query(Telephony.Sms.CONTENT_URI, smsCols, sel, vals, "${Telephony.Sms.DATE} DESC", limit, ::smsJson)
         return okResult { put("count", items.size); put("messages", JsonArray(items)) }
+    }
+
+    /**
+     * 等验证码短信:先看最近 2 分钟(或 from 之后)收到的,没有就每秒看一次,最多等 seconds 秒(默认 60)。
+     * 返回最新一条带验证码的短信里的码、发件人和原文;query 只看正文或发件人里有这几个字的。
+     */
+    suspend fun smsCode(args: JsonObject): JsonObject {
+        val wait = (args.i("seconds") ?: 60).coerceIn(1, 600)
+        val since = parseTime(args.s("from")) ?: (System.currentTimeMillis() - 120_000)
+        val query = args.s("query")
+        val deadline = System.currentTimeMillis() + wait * 1000L
+        while (true) {
+            latestCode(since, query)?.let { return it }
+            if (System.currentTimeMillis() >= deadline) {
+                return failResult("no_code", "No SMS with a verification code arrived within $wait seconds. Check that the app sent one (tap its send button again if it allows), then read sms_code again.")
+            }
+            delay(1000)
+        }
+    }
+
+    private fun latestCode(since: Long, query: String?): JsonObject? {
+        val sel = mutableListOf("${Telephony.Sms.TYPE} = 1", "${Telephony.Sms.DATE} >= ?")
+        val vals = mutableListOf(since.toString())
+        query?.let { sel += "(${Telephony.Sms.BODY} LIKE ? OR ${Telephony.Sms.ADDRESS} LIKE ?)"; vals += "%$it%"; vals += "%$it%" }
+        val recent = query(Telephony.Sms.CONTENT_URI, smsCols, sel, vals, "${Telephony.Sms.DATE} DESC", 10, ::smsJson)
+        for (m in recent) {
+            val body = (m["body"] as? JsonPrimitive)?.contentOrNull ?: continue
+            val code = VerificationCode.find(body) ?: continue
+            return okResult {
+                put("code", code)
+                m["address"]?.let { put("from", it) }
+                put("body", body)
+                m["date"]?.let { put("date", it) }
+                m["id"]?.let { put("id", it) }
+            }
+        }
+        return null
     }
 
     fun thread(args: JsonObject): JsonObject {
@@ -129,9 +168,14 @@ internal class CommsData(private val context: Context, private val shell: ShellB
     }
 
     suspend fun send(to: String, text: String, sim: String?): JsonObject {
-        val manager = run {
-            val base = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
-            sim?.toIntOrNull()?.let { base.createForSubscriptionId(it) } ?: base
+        val subId = sim?.toIntOrNull()
+        // createForSubscriptionId 是安卓 12 才有的;安卓 10、11 用同样作用的 getSmsManagerForSubscriptionId。
+        val manager = if (Build.VERSION.SDK_INT >= 31) {
+            val base = context.getSystemService(SmsManager::class.java)
+            subId?.let { base.createForSubscriptionId(it) } ?: base
+        } else {
+            @Suppress("DEPRECATION")
+            subId?.let { SmsManager.getSmsManagerForSubscriptionId(it) } ?: SmsManager.getDefault()
         }
         val parts = manager.divideMessage(text)
         val action = "com.wangzan101.mika.SMS_SENT.${seq.incrementAndGet()}"

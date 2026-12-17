@@ -38,7 +38,7 @@ internal fun AndroidScreen.inputText(node: AccessibilityNodeInfo, text: String):
         if (before.isEmpty()) return AsciiTextKeys.DISPATCHED
         if (!selectAll()) return AsciiTextKeys.NOT_SENT
         if (!node.refresh() || !visibleInputTarget(node)) return AsciiTextKeys.NOT_SENT
-        return if (shell.injectKey(displayId, KeyEvent.KEYCODE_DEL)) AsciiTextKeys.DISPATCHED else AsciiTextKeys.UNCONFIRMED
+        return if (injectKey(KeyEvent.KEYCODE_DEL)) AsciiTextKeys.DISPATCHED else AsciiTextKeys.UNCONFIRMED
     }
     return withClipboardText(text) {
         if (!selectAll()) return@withClipboardText AsciiTextKeys.NOT_SENT

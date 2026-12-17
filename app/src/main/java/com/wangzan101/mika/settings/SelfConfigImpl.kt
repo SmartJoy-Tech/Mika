@@ -15,25 +15,13 @@ class SelfConfigImpl(
 ) : SelfConfig {
     override fun options(): List<SelfConfig.Option> = listOf(
         SelfConfig.Option(KEY_PACE, "操作节奏", flags.operatingPace().name.lowercase(), listOf("fast", "standard", "human")),
-        SelfConfig.Option(KEY_MUTE, "干活时把被操作的 App 静音", onOff(flags.muteTarget()), ON_OFF),
         SelfConfig.Option(KEY_THEME, "外观", flags.themeMode().name.lowercase(), listOf("system", "light", "dark")),
         SelfConfig.Option(KEY_ACCENT, "强调色", flags.themeAccent().name.lowercase(), ACCENTS),
         SelfConfig.Option(KEY_CAPSULE, "悬浮胶囊", flags.capsuleMode().name.lowercase(), listOf("off", "duringtasks", "always")),
-        SelfConfig.Option(KEY_KEEP_ON, "干活时屏幕常亮", onOff(flags.keepScreenOn()), ON_OFF),
     )
 
     override fun set(key: String, value: String): String? {
         val v = value.trim().lowercase()
-        fun onOff(): Boolean? = when (v) {
-            "on", "true", "yes" -> true
-            "off", "false", "no" -> false
-            else -> null
-        }
-        fun bool(write: (Boolean) -> Unit): String? {
-            val on = onOff() ?: return ON_OFF_HINT
-            write(on)
-            return null
-        }
         return when (key) {
             KEY_PACE -> {
                 val pace = OperatingPace.entries.firstOrNull { it.name.equals(v, true) }
@@ -41,7 +29,6 @@ class SelfConfigImpl(
                 flags.setOperatingPace(pace)
                 null
             }
-            KEY_MUTE -> bool { flags.setMuteTarget(it) }
             KEY_THEME -> {
                 val mode = ThemeMode.entries.firstOrNull { it.name.equals(v, true) }
                     ?: return "appearance is one of system, light, dark"
@@ -60,22 +47,15 @@ class SelfConfigImpl(
                 flags.setCapsuleMode(mode)
                 null
             }
-            KEY_KEEP_ON -> bool { flags.setKeepScreenOn(it) }
             else -> "there is no such setting"
         }
     }
 
-    private fun onOff(b: Boolean) = if (b) "on" else "off"
-
     private companion object {
-        val ON_OFF = listOf("on", "off")
-        const val ON_OFF_HINT = "value is on or off"
         const val KEY_PACE = "operating_pace"
-        const val KEY_MUTE = "mute_apps"
         const val KEY_THEME = "appearance"
         const val KEY_ACCENT = "accent_color"
         val ACCENTS = ThemeAccent.entries.map { it.name.lowercase() }
         const val KEY_CAPSULE = "capsule"
-        const val KEY_KEEP_ON = "keep_screen_on"
     }
 }

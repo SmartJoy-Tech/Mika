@@ -73,7 +73,11 @@ class WechatImagesTest {
         assertNull(message.copy(messageId = null).userContent())
         assertNull(message.copy(fromUserId = "").userContent())
         assertEquals("", message.copy(items = listOf(WechatItem(type = 2))).userContent()!!.text)
-        assertNull(message.copy(items = listOf(WechatItem(type = 3))).userContent())
+        // 语音、文件、视频不丢:交出来让渠道回一句不支持
+        assertTrue(content.unsupported)
+        assertTrue(message.copy(items = listOf(WechatItem(type = 3))).userContent()!!.unsupported)
+        assertTrue(message.copy(items = listOf(WechatItem(type = 4))).userContent()!!.unsupported)
+        assertFalse(message.copy(items = listOf(WechatItem(type = 1, textItem = WechatText("hi")))).userContent()!!.unsupported)
         assertEquals(9, message.copy(items = List(9) { WechatItem(type = 2) }).userContent()!!.images.size)
     }
 

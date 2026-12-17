@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task.ui
 
+import com.wangzan101.mika.i18n.ClockFormat
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
@@ -133,14 +134,14 @@ internal fun QuickTimeChips(zone: ZoneId, use24Hour: Boolean, locale: Locale, on
             onPick(now().plusHours(1).toLocalDateTime())
         }
         if (showTonight) {
-            Chip(tr(R.string.plans_quick_tonight, PlanTimeFormat.formatTime(tonight, use24Hour, locale)), tag = "plan-quick-tonight") {
+            Chip(tr(R.string.plans_quick_tonight, ClockFormat.formatTime(tonight, use24Hour, locale)), tag = "plan-quick-tonight") {
                 val at = now()
                 // 编辑器开着过了 21 点再点:改成明晚,不给出一个已经过去的时间
                 val day = if (at.toLocalTime().isBefore(tonight)) at.toLocalDate() else at.toLocalDate().plusDays(1)
                 onPick(day.atTime(tonight))
             }
         }
-        Chip(tr(R.string.plans_quick_tomorrow_morning, PlanTimeFormat.formatTime(morning, use24Hour, locale)), tag = "plan-quick-tomorrow") {
+        Chip(tr(R.string.plans_quick_tomorrow_morning, ClockFormat.formatTime(morning, use24Hour, locale)), tag = "plan-quick-tomorrow") {
             onPick(now().toLocalDate().plusDays(1).atTime(morning))
         }
     }
@@ -174,7 +175,7 @@ internal fun ClockChips(
                 ) {
                     Icon(MikaIcons.Clock, null, Modifier.size(14.dp), tint = c.ink3)
                     Spacer(Modifier.width(6.dp))
-                    Text(PlanTimeFormat.formatTime(time, use24Hour, locale), style = MikaType.Body, color = c.ink2)
+                    Text(ClockFormat.formatTime(time, use24Hour, locale), style = MikaType.Body, color = c.ink2)
                 }
                 Box(
                     Modifier.fillMaxHeight().width(48.dp).clickable(role = Role.Button) { onRemove(index) }

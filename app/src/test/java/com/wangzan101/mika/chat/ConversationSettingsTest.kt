@@ -76,11 +76,9 @@ class ConversationSettingsTest {
         val id = s.newConversation()
         s.setSettings(id, ConversationSettings(ModelChoice.Model("cfg-1")))
         assertTrue(s.list().isEmpty())
-        assertTrue(s.autoArchiveCandidates().isEmpty())
         assertTrue(s.allRecords().conversations.isEmpty())
         s.append(id, Turn("查天气", "晴", "succeeded"))
         assertEquals(listOf(id), s.list().map { it.id })
-        assertEquals(listOf(id), s.autoArchiveCandidates().map { it.id })
         assertEquals(listOf(id), s.allRecords().conversations.map { it.first })
     }
 

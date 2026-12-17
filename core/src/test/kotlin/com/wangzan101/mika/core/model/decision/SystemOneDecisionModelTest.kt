@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.model.decision
 
+import com.wangzan101.mika.core.model.KeyLedger
 import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.core.model.Usage
 import com.wangzan101.mika.core.model.usage.RunUsageTally
@@ -156,6 +157,8 @@ class SystemOneDecisionModelTest {
             when (status) {
                 401, 403 -> assertTrue(error is ModelError.Auth)
                 402 -> assertTrue(error is ModelError.QuotaExceeded)
+                // 和 Google 决策模型一样把限流交给密钥池:换一把或冷却这把
+                429 -> assertTrue(error is ModelError.RateLimited)
                 else -> assertEquals(status, (error as DecisionError.Http).status)
             }
             noSecrets(error)
@@ -244,5 +247,25 @@ class SystemOneDecisionModelTest {
         val error = failure { model().choose(JsonPrimitive("hello"), "Choose", emptyMap(), null) }
         assertTrue(error is DecisionError.InvalidRequest)
         assertEquals(0, server.requestCount)
+    }
+
+    /** 填了几把 Key 时和 Google 一样按池轮换:被拒(401/403 耗尽、429 冷却)换下一把重发,用成功的那把报给池。 */
+    @Test fun rotatesThroughThePoolAndReportsEachKey() = runBlocking {
+        enqueue("{}", status = 401)
+        enqueue("{}", status = 429)
+        enqueue(response())
+        val keys = ArrayDeque(listOf("k1", "k2", "k3"))
+        val outcomes = mutableListOf<String>()
+        val http = OkHttpClient().also(clients::add)
+        val decision = SystemOneDecisionModel(server.url("/v1/systemone").toString(), key, "jev-1.14.0", http,
+            keySupplier = keys::removeFirstOrNull,
+            keyLedger = object : KeyLedger {
+                override fun rejected(key: String, retryAfterMs: Long?, status: Int) { outcomes += "$key:$status" }
+                override fun accepted(key: String) { outcomes += "$key:ok" }
+            })
+
+        assertEquals("open", decision.choose(state, "Choose", options, null).choice)
+        assertEquals(listOf("k1:401", "k2:429", "k3:ok"), outcomes)
+        assertEquals(listOf("Bearer k1", "Bearer k2", "Bearer k3"), (1..3).map { server.takeRequest().getHeader("Authorization") })
     }
 }

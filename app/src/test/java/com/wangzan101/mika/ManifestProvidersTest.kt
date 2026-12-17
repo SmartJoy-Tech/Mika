@@ -162,6 +162,11 @@ class ManifestProvidersTest {
         assertEquals("", a.getAttributeNS(androidNs, "taskAffinity"))
     }
 
+    /** 能力层按组件名打开主界面,这个名字和主界面的类一致。 */
+    @Test fun mainPageClassNameMatchesMainActivity() {
+        assertEquals(com.wangzan101.mika.ui.MainActivity::class.java.name, com.wangzan101.mika.cap.phone.shell.SystemIntents.MAIN_PAGE_CLASS)
+    }
+
     @Test fun capsuleTileIsBoundOnlyByAndroidQuickSettings() {
         val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
             .newDocumentBuilder().parse(File("src/main/AndroidManifest.xml"))

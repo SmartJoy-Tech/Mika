@@ -52,5 +52,6 @@
   "android.permission.health.WRITE_DISTANCE",
   "android.permission.health.WRITE_STEPS",
   "android.permission.health.WRITE_WEIGHT",
-  "com.android.alarm.permission.SET_ALARM"
+  "com.android.alarm.permission.SET_ALARM",
+  "com.android.permission.GET_INSTALLED_APPS"
 ]

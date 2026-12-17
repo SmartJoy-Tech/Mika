@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task.ui
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.font.FontStyle
@@ -64,8 +65,10 @@ object TaskReportExport {
         }
     }
 
+    /** 复制、分享、存文件都从这里出:目标去掉小应用页面值的标记(见 [PageValues]),拿出 App 的是原字。 */
     fun markdown(report: TaskReport): String = buildString {
-        append("# ").append(report.header.goal.replace('\n', ' ')).append("\n\n")
+        val goal = PageValues.plain(report.header.goal)
+        append("# ").append(goal.replace('\n', ' ')).append("\n\n")
         append(report.header.outcome)
         report.header.duration?.let { append(" · ").append(it) }
         append("\n\n")
@@ -73,7 +76,7 @@ object TaskReportExport {
             report.header.criteria.forEach { append("- ").append(it).append('\n') }
             append('\n')
         }
-        append(displayMarkdown(report.answer, report.header.goal)).append('\n')
+        append(displayMarkdown(report.answer, goal)).append('\n')
     }
 
     /** 纯文本正文:去掉 Markdown 标记,供复制和分享直接粘贴到聊天、邮件和笔记。 */

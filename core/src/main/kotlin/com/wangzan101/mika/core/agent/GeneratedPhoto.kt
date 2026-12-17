@@ -5,6 +5,7 @@ package com.wangzan101.mika.core.agent
  * [width]/[height] 读不出来时为 0；[prompt] 是当时给模型的提示词（只给界面看）；[atMs] 是生成时刻。
  * 只记路径，不把图片字节存进对话文件。
  */
+@kotlinx.serialization.Serializable
 data class GeneratedPhoto(
     val path: String,
     val width: Int = 0,

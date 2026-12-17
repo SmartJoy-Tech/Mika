@@ -31,6 +31,11 @@ class FrontMatterTest {
         assertEquals("前\"引号\"后", m["note"])
     }
 
+    @Test fun apostropheInsideAListItemDoesNotSwallowTheNextComma() {
+        val (m, _) = FrontMatter.parse("---\naliases: [McDonald's, 麦当劳, \"Joe's, Inc\", 'a, b']\n---\n正文")
+        assertEquals(listOf("McDonald's", "麦当劳", "Joe's, Inc", "a, b"), m["aliases"])
+    }
+
     @Test fun unterminatedHeaderIsAllBodyAndBlankKeysAreSkipped() {
         val (m, body) = FrontMatter.parse("---\nname: demo\n正文没有结束标记")
         assertEquals(emptyMap<String, Any>(), m)

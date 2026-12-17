@@ -3,6 +3,8 @@ package com.wangzan101.mika.cap.sandbox
 import android.content.Context
 import com.wangzan101.mika.core.workspace.WorkspaceFileGate
 import java.io.File
+import java.io.IOException
+import java.nio.file.StandardCopyOption
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.security.MessageDigest
@@ -32,6 +34,8 @@ class SandboxDirs internal constructor(
     val procStandIns: File get() = File(root, "proc")
     /** 各工作区共享、沙箱可写的 MCP 包缓存(装好的 npm/pypi 包,非用户数据)。 */
     val mcpCache: File get() = File(root, "mcp-cache")
+    /** 用户家目录(沙箱里的 /root):放在根文件系统之外,换运行环境时不动;重置时随 `files/sandbox/` 一起删。 */
+    val home: File get() = File(root, "home")
 
     /** 一个工作区对应一个目录:项目为 `p-<ID>`,对话为 `c-<ID>` 或 `h-<哈希>`(与 `p-` 永不撞名)。 */
     fun workspace(key: WorkspaceKey): File = File(work, dirName(key))
@@ -66,6 +70,26 @@ class SandboxDirs internal constructor(
      */
     fun ensureBindSources(workspace: File) {
         for (d in listOf(workspace, skills, tmp, mcpCache)) d.mkdirs()
+        ensureHome()
+    }
+
+    /**
+     * 还没有 [home] 时建出来:根文件系统里原有的 /root 整个搬过去(同一分区改名,只搬这一次),原处留一个空目录作挂载点。
+     * 搬不动就保留原状、不挡命令:[home] 不存在时 [ProcRunner.argv] 不绑,命令照旧用根文件系统里的 /root。
+     */
+    internal fun ensureHome() {
+        if (Files.isDirectory(home.toPath(), LinkOption.NOFOLLOW_LINKS) || !rootfs.isDirectory) return
+        val inRootfs = File(rootfs, "root").toPath()
+        try {
+            if (Files.isDirectory(inRootfs, LinkOption.NOFOLLOW_LINKS)) {
+                Files.move(inRootfs, home.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                Files.createDirectory(inRootfs)
+            } else {
+                Files.createDirectory(home.toPath())
+            }
+        } catch (_: IOException) {
+            // 并发的另一条命令先搬了,或者搬不动:都按当时盘上的样子走
+        }
     }
 
     private fun dirName(key: WorkspaceKey): String = when (key) {

@@ -183,9 +183,9 @@ class AgentLoopGateTest {
         val r = m.result(4)
         assertEquals("confirmation_mismatch", r.s("error"))
         assertTrue(r.s("message"), "call request_confirmation again" in r.s("message"))
-        // 第二次同意后先点了标题(放行执行),同意作废,再点发送又要确认
-        assertEquals("confirmation_required", m.result(7).s("error"))
-        assertEquals(1, s.taps.size)
+        // 第二次同意后先点了标题(放行执行),同意不作废,再点发送照样放行
+        assertEquals(null, m.result(7)["error"])
+        assertEquals(2, s.taps.size)
     }
 
     @Test fun declinedReturnsErrorAndModelStops() = runTest {

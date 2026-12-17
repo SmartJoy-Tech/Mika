@@ -4,6 +4,8 @@ import android.content.Context
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.core.model.decision.DecisionConfig
 import com.wangzan101.mika.core.model.decision.DecisionModel
+import com.wangzan101.mika.core.miniapp.PageValues
+import com.wangzan101.mika.core.model.KeyPoolManager
 import com.wangzan101.mika.core.model.decision.DecisionProtocol
 import com.wangzan101.mika.core.model.decision.GoogleDecisionModel
 import com.wangzan101.mika.core.model.decision.SystemOneDecisionModel
@@ -11,9 +13,11 @@ import com.wangzan101.mika.core.model.usage.UsagePurpose
 import com.wangzan101.mika.core.model.usage.UsageSink
 import com.wangzan101.mika.core.model.usage.UsageSource
 import com.wangzan101.mika.core.workspace.AtomicFiles
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -27,6 +31,8 @@ class DecisionSettings(
     private val dir: File,
     private val cipher: KeyCipher,
     private val usage: UsageSink = UsageSink { _, _ -> },
+    /** 借用 Gemini 服务商密钥池时:现取一把、被拒记账换下一把;没接池的(自己填的 Key)为 null。 */
+    private val geminiKeyRotation: () -> ProviderKeyRotation? = { null },
     private val geminiKeyProvider: () -> String? = { null },
 ) {
     private val file = File(dir, "decision-model.bin")
@@ -67,6 +73,8 @@ class DecisionSettings(
         try {
             AtomicFiles.write(file, cipher.encrypt(bytes), durable = false, temp = tmp)
             mutable.value = next
+            // 和服务商重新保存 Key 一样:换掉的 Key 不再挂着状态,新添的从可用开始
+            KeyPoolManager.shared.register(EXPLICIT_KEY_POOL, KeyPoolManager.shared.parseKeys(key))
         } finally { bytes.fill(0); tmp.delete() }
     }
 
@@ -79,8 +87,13 @@ class DecisionSettings(
         return runCatching { testModel(config, key) }.getOrNull()
     }
 
-    /** Unsaved synthetic probes use the same client and accounting, without enabling the service. */
-    internal fun testModel(config: DecisionConfig, apiKey: String): DecisionModel {
+    /**
+     * Unsaved synthetic probes use the same client and accounting, without enabling the service.
+     * 两种决策模型都在这里建,外面套 [PageValues.rendering]:小应用页面填进目标的值发出去前包成不可信数据,和 [buildModel] 一样。
+     */
+    internal fun testModel(config: DecisionConfig, apiKey: String): DecisionModel = PageValues.rendering(adapter(config, apiKey))
+
+    private fun adapter(config: DecisionConfig, apiKey: String): DecisionModel {
         val resolvedKey = effectiveApiKey(config, apiKey)
         val protocol = if (config.protocol == DecisionProtocol.Google) {
             DecisionProtocol.Google
@@ -91,19 +104,54 @@ class DecisionSettings(
         require(valid(normalized, resolvedKey)) { "Invalid decision model configuration" }
         val endpoint = normalized.endpoint.trim()
         val model = normalized.model.trim()
+        // 自己填的 Key 也可能是逗号/分号连起来的几把:只发其中一把,按池轮换,两种协议一样;
+        // 这个池和服务商的池同一套记账(被拒标出来、用成功恢复、可在设置页重新启用)。Google 没自己填就借 Gemini 服务商的密钥池
+        val explicitKeys = KeyPoolManager.shared.parseKeys(apiKey)
+        val key = explicitKeys.firstOrNull() ?: resolvedKey
+        val pool = when {
+            explicitKeys.isNotEmpty() -> explicitKeyRotation(explicitKeys)
+            protocol == DecisionProtocol.Google -> geminiKeyRotation()
+            else -> null
+        }
         return when (protocol) {
             DecisionProtocol.Google -> {
                 val source = UsageSource("google-decision", "Google", model, UsagePurpose.Other)
-                GoogleDecisionModel(endpoint, resolvedKey, model,
-                    onUsage = { tokens, attempts -> usage.record(source, tokens, attempts) })
+                GoogleDecisionModel(endpoint, key, model,
+                    onUsage = { tokens, attempts -> usage.record(source, tokens, attempts) },
+                    keySupplier = pool?.nextKey, keyLedger = pool?.keyLedger)
             }
             DecisionProtocol.SystemOne -> {
                 val source = UsageSource("jev-decision", "Jev", model, UsagePurpose.Other)
-                SystemOneDecisionModel(endpoint, resolvedKey, model,
-                    onUsage = { tokens, attempts -> usage.record(source, tokens, attempts) })
+                SystemOneDecisionModel(endpoint, key, model,
+                    onUsage = { tokens, attempts -> usage.record(source, tokens, attempts) },
+                    keySupplier = pool?.nextKey, keyLedger = pool?.keyLedger)
             }
         }
     }
+
+    /**
+     * 自己填的 Key 单独成一个池,和服务商的池同一套记账:现取一把,被拒(429 冷却、401/403 耗尽)换下一把,用成功了恢复可用;
+     * 池里没有可用的就落回第一把如实报错。
+     */
+    private fun explicitKeyRotation(keys: List<String>): ProviderKeyRotation {
+        KeyPoolManager.shared.register(EXPLICIT_KEY_POOL, keys)
+        return ProviderKeyRotation(
+            nextKey = { KeyPoolManager.shared.getActiveKey(EXPLICIT_KEY_POOL) ?: keys.first() },
+            keyLedger = KeyPoolManager.shared.ledger(EXPLICIT_KEY_POOL),
+        )
+    }
+
+    /** 存着的自己填的 Key(几把时逐把列出);借用 Gemini 服务商密钥时为空。 */
+    fun explicitKeys(): List<String> = KeyPoolManager.shared.parseKeys(apiKey())
+
+    /**
+     * 自己填的 Key 里被上游拒绝过(401/403)、这次运行里不再参与轮换的那几把,和服务商详情同一个来源([KeyPoolManager.rejected]);
+     * 借用 Gemini 服务商密钥时被拒的标在那家服务商详情里。
+     */
+    val rejectedKeys: Flow<Set<String>> = KeyPoolManager.shared.rejected.map { it[EXPLICIT_KEY_POOL].orEmpty() }
+
+    /** 让自己填的 Key 里被拒绝过的重新参与轮换,和服务商详情的「重新启用」一样。 */
+    fun reactivateKeys() = KeyPoolManager.shared.reactivate(EXPLICIT_KEY_POOL)
 
     private fun read(): Pair<DecisionConfig, String>? {
         if (!file.isFile) return null
@@ -126,6 +174,7 @@ class DecisionSettings(
 
     companion object {
         @Volatile private var instance: DecisionSettings? = null
+        private const val EXPLICIT_KEY_POOL = "decision-explicit-keys"
 
         fun get(context: Context): DecisionSettings = instance ?: synchronized(this) {
             val app = context.applicationContext
@@ -133,6 +182,7 @@ class DecisionSettings(
                 File(app.filesDir, "settings"),
                 KeystoreKeyCipher("mika-decision-key"),
                 (app as? MikaApp)?.usage ?: UsageSink { _, _ -> },
+                geminiKeyRotation = { ProviderStore.get(app).geminiDeveloperKeyRotation() },
                 geminiKeyProvider = { ProviderStore.get(app).geminiDeveloperApiKey() },
             ).also { instance = it }
         }

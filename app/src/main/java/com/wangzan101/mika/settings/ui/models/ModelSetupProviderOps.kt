@@ -3,6 +3,7 @@ package com.wangzan101.mika.settings.ui.models
 import com.wangzan101.mika.core.model.ListFailure
 import com.wangzan101.mika.core.model.ListedModel
 import com.wangzan101.mika.core.model.ModelListResult
+import com.wangzan101.mika.settings.BaseUrlUpdate
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.accountSession
@@ -11,11 +12,13 @@ import com.wangzan101.mika.settings.chatGptSession
 import com.wangzan101.mika.settings.hasKey
 import com.wangzan101.mika.settings.listModels
 import com.wangzan101.mika.settings.rememberModels
+import com.wangzan101.mika.settings.reactivateProviderKeys
 import com.wangzan101.mika.settings.removeProvider
 import com.wangzan101.mika.settings.removeProviderKey
 import com.wangzan101.mika.settings.setProviderNickname
 import com.wangzan101.mika.settings.signOutAccount
 import com.wangzan101.mika.settings.signOutChatGpt
+import com.wangzan101.mika.settings.updateProviderBaseUrl
 import com.wangzan101.mika.settings.updateProviderKey
 import com.wangzan101.mika.voice.model.VoiceModelRef
 import kotlinx.coroutines.CancellationException
@@ -29,6 +32,17 @@ import com.wangzan101.mika.chat.ui.isActive
 fun ModelSetupViewModel.renameProvider(providerId: String, nickname: String?) {
     store.setProviderNickname(providerId, nickname)
     sync()
+}
+
+/** 就地修改这家的接口地址；改好后取消旧的列表请求并按新地址重新拉取。 */
+fun ModelSetupViewModel.updateBaseUrl(providerId: String, baseUrl: String): BaseUrlUpdate {
+    val result = store.updateProviderBaseUrl(providerId, baseUrl)
+    if (result == BaseUrlUpdate.Updated) {
+        refreshJobs.remove(providerId)?.cancel()
+        sync()
+        refresh(providerId)
+    }
+    return result
 }
 
 /** 重新列一次这个服务商的模型并记下;失败时记下原因。 */
@@ -113,6 +127,12 @@ fun ModelSetupViewModel.removeProviderKey(providerId: String, keyToRemove: Strin
         refresh(providerId)
         sync()
     }
+}
+
+/** 让这家被上游拒绝过的 Key 重新参与轮换:不马上发请求,轮到它们时再试;池里的状态变了,界面跟着更新。 */
+fun ModelSetupViewModel.reactivateProviderKeys(providerId: String) {
+    store.reactivateProviderKeys(providerId)
+    sync()
 }
 
 /** 删服务商前预览它名下的语音模型能力引用;删除面板靠它说清影响。 */

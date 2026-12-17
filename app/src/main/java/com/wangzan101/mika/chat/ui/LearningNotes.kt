@@ -25,10 +25,7 @@ internal fun LazyListScope.learningNotes(index: Int, ex: Exchange, vm: ChatViewM
         Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp).testTag("learning-notes")) {
             ex.memoryNotes.forEach { n ->
                 NoteLine(vm.noteText(n)) {
-                    if (n.pendingId != null) {
-                        Link(stringResource(R.string.ok_yes)) { vm.approveNote(runId, n) }
-                        Link(stringResource(R.string.no_thanks)) { vm.rejectNote(runId, n) }
-                    } else if (n.undoToken != null) Link(stringResource(R.string.undo)) { vm.undoNote(runId, n) }
+                    if (n.undoToken != null) Link(stringResource(R.string.undo)) { vm.undoNote(runId, n) }
                 }
             }
             ex.skillNotes.forEach { n ->

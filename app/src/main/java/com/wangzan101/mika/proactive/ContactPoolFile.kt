@@ -7,7 +7,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * 归纳出来的联系人,整份加密成 `proactive/contacts.bin`(AES-GCM,正式用 `KeystoreKeyCipher("mika-proactive-contacts")`),
+ * 归纳出来的联系人,整份存成 `proactive/contacts.bin`(明文,正式用 `PlainData.codec("mika-proactive-contacts")`),
  * 和话题池([TopicPoolFile])分开放、各用各的密钥。里面有别人的显示名(通知标题)、类型和关系的票、日子、连着的话题 id,
  * 还有删掉后「不再记录」的身份 id;没有消息原文。照 [com.wangzan101.mika.memory.EncryptedMemoryFile] 的做法:
  * 写临时文件后原子改名;确实坏了就改名另存,从空开始;这会儿读不了的(密钥库忙、取钥出错)照常抛出,文件不动(哪些算坏见 [StoreCodec])。

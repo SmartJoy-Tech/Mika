@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="calls_voice_service">Gerçek zamanlı ses hizmeti</string>
-    <string name="calls_voice_profiles_intro">Birden çok gerçek zamanlı ses yapılandırması kaydedin. Gelen ve giden aramalar varsayılanı kullanır; tek bir giden arama başka birini kullanabilir. Bağlantı testi ve cihaz içi arama sesi doğrulaması ayrıdır.</string>
-    <string name="calls_voice_profile_subtitle">%1$s · %2$s</string>
-    <string name="calls_voice_audio_verified">Telefon sesi doğrulandı</string>
-    <string name="calls_voice_audio_unverified">Telefon sesi doğrulanmadı</string>
+    <string name="calls_voice_profiles_intro">Birden çok gerçek zamanlı ses yapılandırması kaydedin. Gelen ve giden aramalar varsayılanı kullanır; tek bir giden arama başka birini kullanabilir.</string>
     <string name="calls_voice_selected">Varsayılan yapılandırma</string>
     <string name="calls_voice_status_untested">Bağlantı testi gerekir</string>
     <string name="calls_voice_status_tested">Bağlantı test edildi</string>
@@ -15,7 +12,6 @@
     <string name="calls_voice_testing">Test ediliyor…</string>
     <string name="calls_voice_add">Gerçek zamanlı ses yapılandırması ekle</string>
     <string name="calls_voice_edit">Gerçek zamanlı ses yapılandırmasını düzenle</string>
-    <string name="calls_voice_test_note">Başarılı bir bağlantı testi, iki yönlü operatör arama sesini doğrulamaz. Otomatik yanıtı etkinleştirmeden önce gerçek bir test araması yapın.</string>
     <string name="calls_voice_name">Yapılandırma adı</string>
     <string name="calls_voice_endpoint">Uç nokta (wss)</string>
     <string name="calls_voice_model">Gerçek zamanlı diyalog modeli</string>

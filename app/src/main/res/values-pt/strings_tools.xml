@@ -22,6 +22,7 @@
     <string name="tool_phone_run">Várias ações no celular</string>
     <string name="tool_list_device_files">Explorar arquivos do dispositivo</string>
     <string name="tool_copy_device_file">Copiar arquivo do dispositivo</string>
+    <string name="tool_copy_media">Copiar fotos e arquivos</string>
     <string name="tool_process_files">Trabalhar com arquivos</string>
     <string name="tool_run_script">Executar script integrado</string>
     <string name="tool_read_file">Ler arquivo</string>
@@ -33,7 +34,7 @@
     <string name="tool_job_status">Ver comando em segundo plano</string>
     <string name="tool_job_output">Ler saída em segundo plano</string>
     <string name="tool_job_stop">Parar comando em segundo plano</string>
-    <string name="tool_export_file">Exportar arquivo</string>
+    <string name="tool_hand_over_file">Entregar arquivo</string>
     <string name="tool_open_page">Abrir página da web</string>
     <string name="tool_switch_tab">Trocar de aba</string>
     <string name="tool_switch_version">Trocar a versão da página</string>
@@ -54,6 +55,7 @@
     <string name="tool_list_settings">Ler configurações</string>
     <string name="tool_set_setting">Alterar uma configuração</string>
     <string name="tool_save_skill">Salvar habilidade</string>
+    <string name="tool_import_skill">Importar habilidades</string>
     <string name="tool_memory_search">Pesquisar na memória</string>
     <string name="tool_memory_save">Gravar na memória</string>
     <string name="tool_memory_edit">Editar a memória</string>
@@ -85,10 +87,27 @@
     <string name="tool_mika_login_site">Entrar em um site</string>
     <string name="tool_mika_confirm_login">Confirmar login</string>
     <string name="tool_mika_favorites">Sites frequentes</string>
-    <string name="tool_wechat_owner">Enviar para o meu WeChat</string>
+    <string name="tool_channel_owner">Enviar para o meu chat</string>
     <string name="tool_phone_data_read">Ler dados do telefone</string>
     <string name="tool_phone_data_write">Alterar dados do telefone</string>
     <string name="tool_sms_send">Enviar SMS</string>
     <string name="tool_take_user_app">Assumir o app da sua tela</string>
     <string name="tool_present_to_user">Devolver o app à sua tela</string>
+    <string name="tool_open_link">Abrir link</string>
+    <string name="tool_spawn_agent">Iniciar uma subtarefa para pesquisar</string>
+    <string name="tool_schedule_task">Gerenciar tarefas agendadas</string>
+    <string name="tool_profile_edit">Editar “Sobre você”</string>
+    <string name="tool_do_each">Repetir em cada item</string>
+    <string name="tool_history_read">Rever esta conversa</string>
+    <string name="tool_notices_read">Ler notificações</string>
+    <string name="tool_view_user_screen">Ver a tela que você enviou</string>
+    <string name="tool_view_past_screens">Rever telas anteriores</string>
+    <string name="tool_describe_screen">Ler a tela por imagem</string>
+    <string name="tool_find_visually">Procurar na tela por imagem</string>
+    <string name="tool_web_script">Executar script na página</string>
+    <string name="tool_web_interact">Ação de mouse ou teclado</string>
+    <string name="tool_task_memory_search">Pesquisar tarefas anteriores</string>
+    <string name="tool_task_memory_timeline">Ler as etapas de uma tarefa anterior</string>
+    <string name="tool_task_memory_step">Ler uma etapa de uma tarefa anterior</string>
+    <string name="tool_update_directory_description">Atualizar descrição da pasta</string>
 </resources>

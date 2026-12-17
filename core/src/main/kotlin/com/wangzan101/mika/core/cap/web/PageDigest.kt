@@ -1,5 +1,7 @@
 package com.wangzan101.mika.core.cap.web
 
+import com.wangzan101.mika.core.model.takeWhole
+import com.wangzan101.mika.core.model.wholeEnd
 import com.wangzan101.mika.core.screen.uistate.ScreenCheck
 import com.wangzan101.mika.core.screen.uistate.ScreenDiagnosis
 import com.wangzan101.mika.core.screen.uistate.ScreenFacts
@@ -24,6 +26,23 @@ data class PageRead(
     /** 读之前滚一遍触发懒加载、等正文稳定;核查取证时为 false,只读不动页面。 */
     val lazy: Boolean = true,
 )
+
+/** 分段读出的正文:[text] 是这一段,[nextOffset] 是下一段的起点,读完为 null。 */
+data class PageSegment(val text: String, val nextOffset: Int?) {
+    /** 这一段后面还有字。 */
+    val truncated: Boolean get() = nextOffset != null
+}
+
+/**
+ * 整页正文里这一次要的那一段:从 [PageRead.offset] 起、至多 [PageRead.maxChars] 个 UTF-16 单元。
+ * 切点落在一对代理中间时退一格,整个 emoji 留给下一段——不然这一段以半个字符结尾、下一段从另外半个开始,两段里它都是乱码,
+ * 而 nextOffset 正指在它中间,哪一段都读不到完整的它。
+ */
+fun PageRead.segment(text: String): PageSegment {
+    val start = offset.coerceIn(0, text.length)
+    val end = text.wholeEnd(start, maxChars)
+    return PageSegment(text.substring(start, end), end.takeIf { it < text.length })
+}
 
 /** 这页读出来怎么样:正文够不够、要不要先登录、被不被拒、内容是不是主要在图里。[wire] 是给模型的写法。 */
 enum class ReadVerdict(val wire: String) {
@@ -246,8 +265,8 @@ object PageDigest {
     }
 
     private fun collapsed(g: Part.Group): String {
-        val name = g.kind + (g.label.takeIf { it.isNotBlank() }?.let { " \"${it.take(60)}\"" } ?: "")
-        val sample = g.lines.take(PREVIEW_ITEMS).joinToString(" | ").let { if (it.length > PREVIEW_CHARS) it.take(PREVIEW_CHARS) + "…" else it }
+        val name = g.kind + (g.label.takeIf { it.isNotBlank() }?.let { " \"${it.takeWhole(60)}\"" } ?: "")
+        val sample = g.lines.take(PREVIEW_ITEMS).joinToString(" | ").let { if (it.length > PREVIEW_CHARS) it.takeWhole(PREVIEW_CHARS) + "…" else it }
         val count = if (g.links > 0) "${g.links} links" else "${g.lines.size} lines"
         return "<<collapsed $name · $count · $sample>>"
     }

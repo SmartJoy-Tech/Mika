@@ -112,7 +112,7 @@ internal fun ConversationMenu(
     ) { LiftedRow(item) }
 }
 
-/** 长按侧栏项目分组头后的菜单:在项目里新对话、重命名、打开终端、删除项目。 */
+/** 长按侧栏项目分组头后的菜单:在项目里新对话、重命名、环境变量、打开终端、删除项目。 */
 @Composable
 internal fun ProjectMenu(
     project: Project,
@@ -120,6 +120,7 @@ internal fun ProjectMenu(
     progress: () -> Float,
     onNewChat: () -> Unit,
     onRename: () -> Unit,
+    onEnv: () -> Unit,
     onTerminal: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -130,6 +131,7 @@ internal fun ProjectMenu(
         entries = listOf(
             MenuEntry(stringResource(R.string.drawer_project_new_chat), MikaIcons.New, "project-menu-new-chat", onClick = onNewChat),
             MenuEntry(stringResource(R.string.drawer_project_rename_title), MikaIcons.Edit, "project-menu-rename", onClick = onRename),
+            MenuEntry(stringResource(R.string.drawer_project_env), MikaIcons.Key, "project-menu-env", onClick = onEnv),
             MenuEntry(stringResource(R.string.terminal_open), MikaIcons.Terminal, "project-menu-terminal", onClick = onTerminal),
             MenuEntry(stringResource(R.string.confirm_delete), MikaIcons.Trash, "project-menu-delete", c.bad, onDelete),
         ),

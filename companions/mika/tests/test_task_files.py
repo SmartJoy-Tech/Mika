@@ -146,3 +146,48 @@ class TaskFilesTest(unittest.TestCase):
                 self.assertEqual(400, request(url, {"action": "run", "goal": "", "attachments": ["../x"]})[0])
                 self.assertEqual(403, request(url, {}, path="/desk/upload", headers={"Origin": "http://elsewhere"})[0])
             self.assertFalse(any(method == "POST" for method, _, _ in phone.calls))
+
+    def test_a_result_file_over_the_download_limit_names_the_cli_limit(self):
+        def oversized(method, path, body):
+            response = self.respond(method, path, body)
+            if path == "/api/v1/tasks/t1":
+                response[1]["files"][0]["size"] = 150 * 1024 * 1024
+            return response
+        with api(oversized) as phone:
+            out = self.directory / "too-big.csv"
+            rc, error = self.invoke("task", "download", "t1", "export", "--output", str(out), server=phone)
+            self.assertEqual(2, rc.returncode)
+            self.assertEqual("file_too_large", error["error"]["code"])
+            self.assertEqual("The result file is 150 MiB; the CLI downloads at most 100 MiB.",
+                             error["error"]["message"])
+            self.assertFalse(out.exists())
+            self.assertFalse(any("/files/export" in path for _, path, _ in phone.calls))
+
+    def test_one_byte_over_the_download_limit_is_refused_too(self):
+        def over(method, path, body):
+            response = self.respond(method, path, body)
+            if path == "/api/v1/tasks/t1":
+                response[1]["files"][0]["size"] = 100 * 1024 * 1024 + 1
+            return response
+        with api(over) as phone:
+            out = self.directory / "one-byte-over.csv"
+            rc, error = self.invoke("task", "download", "t1", "export", "--output", str(out), server=phone)
+            self.assertEqual("file_too_large", error["error"]["code"])
+            self.assertIn("at most 100 MiB", error["error"]["message"])
+            self.assertFalse(out.exists())
+
+    def test_a_size_the_phone_could_not_have_sent_stays_a_protocol_error(self):
+        for size in (-1, True, "1048576", None):
+            with self.subTest(size=size):
+                def malformed(method, path, body, size=size):
+                    response = self.respond(method, path, body)
+                    if path == "/api/v1/tasks/t1":
+                        response[1]["files"][0]["size"] = size
+                    return response
+                with api(malformed) as phone:
+                    out = self.directory / "malformed.csv"
+                    rc, error = self.invoke("task", "download", "t1", "export", "--output", str(out), server=phone)
+                    self.assertEqual(2, rc.returncode)
+                    self.assertEqual("protocol", error["error"]["code"])
+                    self.assertEqual("Invalid result file size.", error["error"]["message"])
+                    self.assertFalse(out.exists())

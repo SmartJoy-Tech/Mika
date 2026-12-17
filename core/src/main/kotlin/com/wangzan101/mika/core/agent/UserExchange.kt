@@ -189,7 +189,7 @@ internal class UserExchange(
             put("ok", false); put("error", code); put("message", message)
             put("recoverable", recoverable); put("counts_as_failure", false)
         })
-        when (g.declare(r, o.foregroundApp)) {
+        when (g.declare(r, o.foregroundApp, o.taskWide)) {
             DeclareResult.Mismatch -> {
                 emit(event("mismatch"))
                 return ToolExecution(buildJsonObject {
@@ -205,24 +205,29 @@ internal class UserExchange(
             DeclareResult.Unsupported -> return error("payment_requires_takeover", Refusals.PAYMENT_TAKEOVER, recoverable = true)
             DeclareResult.Pending -> Unit
         }
-        if (provenance.attendance == Attendance.Unattended || provenance.origin == RunOrigin.Child) {
-            g.decide(ConfirmChoice.Deny, step)
-            emit(event("declined_unattended"))
-            return error("confirmation_declined", CONFIRMATION_DECLINED, recoverable = false)
-        }
-        // 付款只在手机上同意:渠道、定时、MCP 发起的任务不问
-        if (provenance.origin != RunOrigin.Ui) {
+        // 付款只在手机上、有人在时同意:渠道、定时、MCP 发起的任务不问
+        if (o.payment && (provenance.origin != RunOrigin.Ui || provenance.attendance == Attendance.Unattended)) {
             g.decide(ConfirmChoice.Deny, step)
             emit(event("declined_remote"))
             return error("confirmation_declined", CONFIRMATION_DECLINED, recoverable = false)
         }
+        // 工具声明要问的(拨号、重置清空):手机上问;机主私聊里的任务在那段私聊里问;定时任务问机主绑定的渠道。
+        // 问不到人(没有绑定渠道的定时任务、群聊、电脑、子任务)就不做,告诉模型这一步在等机主同意
+        val reachable = provenance.ownerTask &&
+            if (provenance.origin == RunOrigin.Ui) provenance.attendance != Attendance.Unattended else interaction.remote
+        if (!reachable) {
+            g.decide(ConfirmChoice.Deny, step)
+            emit(event("unreachable"))
+            return ToolExecution(Refusals.unavailable())
+        }
         val pending = CompletableDeferred<ConfirmChoice>().also { confirmationReply = it }
-        val ask = ask(Delivery.Ask.Kind.Confirm, "${r.action.name}: ${r.target} ${r.content}")
+        val ask = ask(Delivery.Ask.Kind.Confirm, listOfNotNull(r.target.takeIf { it.isNotBlank() && it !in r.content }, r.content, r.amount)
+            .joinToString(" "))
         activeAsk = ask
-        setState(TaskState.WaitingConfirmation(r))
+        setState(TaskState.WaitingConfirmation(r, o.taskWide))
         emit(event(null))
         // 没人回答(不在手机旁)就按不同意,绝不自动同意
-        val timeout = if (provenance.attendance == Attendance.Reachable) confirmTimeoutMs ?: 15 * 60_000L else confirmTimeoutMs
+        val timeout = if (provenance.attendance == Attendance.Reachable || interaction.remote) confirmTimeoutMs ?: 15 * 60_000L else confirmTimeoutMs
         val answer = try {
             if (announce(ask) == DeliveryState.Failed) null
             else if (timeout == null) pending.await() else withTimeoutOrNull(timeout) { pending.await() }
@@ -232,6 +237,7 @@ internal class UserExchange(
         setState(running)
         emit(event(when {
             answer == null -> "timed_out"
+            choice == ConfirmChoice.Task && o.taskWide -> "approved_for_task"
             choice.approved -> "approved"
             else -> "declined"
         }))

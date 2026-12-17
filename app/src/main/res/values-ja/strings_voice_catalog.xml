@@ -20,7 +20,7 @@
     <string name="voice_catalog_access_key">アクセスキー</string>
     <string name="voice_catalog_service_name">サービス名</string>
     <string name="voice_catalog_model_id">モデル ID</string>
-    <string name="voice_catalog_model_id_hint">例：gpt-4o-transcribe または任意の識別子</string>
+    <string name="voice_catalog_model_id_hint">例：gpt-transcribe または任意の識別子</string>
     <string name="voice_catalog_display_name">表示名</string>
     <string name="voice_catalog_capabilities">能力</string>
     <string name="voice_catalog_cap_stt">音声認識</string>
@@ -43,7 +43,6 @@
     <string name="voice_catalog_testing">テスト中…</string>
     <string name="voice_catalog_listening">聞き取り中です。話しかけてください…</string>
     <string name="voice_catalog_no_speech">音声が検出されませんでした</string>
-    <string name="voice_catalog_incomplete">先にアカウント情報を入力してください</string>
     <string name="voice_catalog_protocol_stt_android_system">Android システム</string>
     <string name="voice_catalog_protocol_stt_audio_transcriptions">音声文字起こし</string>
     <string name="voice_catalog_protocol_stt_chat_input_audio">チャット音声入力</string>
@@ -56,7 +55,21 @@
     <string name="voice_catalog_system_tts_name">Android システム音声合成</string>
     <string name="voice_catalog_protocol_tts_openai_speech">OpenAI 音声</string>
     <string name="voice_catalog_protocol_tts_gemini_tts">Gemini TTS</string>
+    <string name="voice_catalog_protocol_tts_chat_completions_audio">Chat Completions 音声</string>
     <string name="voice_catalog_protocol_realtime_volc_duplex">Volc 双方向</string>
     <string name="voice_catalog_protocol_realtime_openai_realtime">OpenAI リアルタイム</string>
     <string name="voice_catalog_tts_sample">こんにちは、これは音声テストです。</string>
+    <string name="voice_catalog_provider_id_placeholder">例：openai-main</string>
+    <string name="voice_catalog_account_owned_placeholder">例：Volc リアルタイム音声</string>
+    <string name="voice_catalog_api_key_placeholder">sk-…</string>
+    <string name="voice_catalog_app_id_placeholder">例：123456789</string>
+    <string name="voice_catalog_access_key_placeholder">アクセスキーを入力</string>
+    <string name="voice_catalog_service_name_placeholder">例：ローカル Whisper</string>
+    <string name="voice_catalog_display_name_placeholder">モデル一覧に表示する名前（省略可）</string>
+    <string name="voice_catalog_endpoint_placeholder">https:// または wss:// のアドレス</string>
+    <string name="voice_catalog_provider_id_required">プロバイダー ID を入力してください</string>
+    <string name="voice_catalog_account_name_required">アカウント名を入力してください</string>
+    <string name="voice_catalog_service_name_required">サービス名を入力してください</string>
+    <string name="voice_catalog_model_id_required">モデル ID を入力してください</string>
+    <string name="voice_catalog_delete_model_body">「%1$s」とそのすべての機能をこの端末から削除します。元に戻せません。</string>
 </resources>

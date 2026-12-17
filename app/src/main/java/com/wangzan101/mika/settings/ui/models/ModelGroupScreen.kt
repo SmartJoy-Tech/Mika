@@ -1,20 +1,25 @@
 package com.wangzan101.mika.settings.ui.models
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,33 +29,48 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.core.model.GroupLimits
 import com.wangzan101.mika.core.model.GroupMember
 import com.wangzan101.mika.core.model.GroupStrategy
 import com.wangzan101.mika.core.model.ModelGroup
+import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.settings.ModelContextSettings
+import com.wangzan101.mika.settings.ModelOption
+import com.wangzan101.mika.settings.Provider
+import com.wangzan101.mika.ui.components.BarIconButton
 import com.wangzan101.mika.ui.components.ButtonKind
 import com.wangzan101.mika.ui.components.ButtonSize
+import com.wangzan101.mika.ui.components.EmptyNote
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.Hairline
 import com.wangzan101.mika.ui.components.InputRow
 import com.wangzan101.mika.ui.components.ListRow
+import com.wangzan101.mika.ui.components.LocalPlainList
 import com.wangzan101.mika.ui.components.MikaButton
+import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaSwitch
+import com.wangzan101.mika.ui.components.PageIntro
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
+import com.wangzan101.mika.ui.components.SearchField
 import com.wangzan101.mika.ui.components.TileTone
-import com.wangzan101.mika.ui.components.ValueTone
 import com.wangzan101.mika.ui.theme.MikaIcons
+import com.wangzan101.mika.ui.theme.MikaShapes
+import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import kotlinx.coroutines.launch
@@ -82,37 +102,49 @@ private val GroupMembersSaver = listSaver<List<GroupMember>, String>(
 )
 
 /** 模型组列表:名称、成员数、用于哪些用途。点一行编辑。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelGroupsScreen(
     ui: ModelSetupUi, onBack: () -> Unit, onNew: () -> Unit, onEdit: (String) -> Unit,
 ) {
     val c = MikaTheme.colors
     Page(ModelsCopy.GROUPS, onBack) {
-        Text(ModelsCopy.groupLead, Modifier.padding(top = 4.dp, bottom = 12.dp), fontSize = 14.5.sp, lineHeight = 22.sp, color = c.ink2)
+        PageIntro(ModelsCopy.groupLead)
         if (ui.groups.isEmpty()) {
-            FooterNote(ModelsCopy.groupEmpty)
+            GroupCard(note = ModelsCopy.groupFooter) {
+                EmptyNote(ModelsCopy.groupEmpty, Modifier.testTag("groups-empty"))
+                Hairline(start = 16.dp)
+                ListRow(
+                    MikaIcons.Plus, ModelsCopy.NEW_GROUP, first = true,
+                    titleColor = c.ink, tone = TileTone.Accent,
+                    modifier = Modifier.testTag("groups-new"), onClick = onNew,
+                )
+            }
         } else {
             GroupCard {
                 ui.groups.forEachIndexed { i, g ->
-                    ListRow(null, g.name, first = i == 0, onClick = { onEdit(g.id) }) {
+                    val roles = remember(g.id, ui.roles) { ModelsCopy.groupRoles(ui.roles, g.id) }
+                    ListRow(
+                        icon = null,
+                        title = g.name,
+                        subtitle = roles.ifEmpty { null },
+                        first = i == 0,
+                        titleMaxLines = 1,
+                        modifier = Modifier.testTag("group-row-${g.id}"),
+                        onClick = { onEdit(g.id) },
+                    ) {
                         RowValue(ModelsCopy.groupCount(g.enabledMembers.size))
                         RowChevron()
                     }
-                    val roles = androidx.compose.runtime.remember(g.id, ui.roles) { ModelsCopy.groupRoles(ui.roles, g.id) }
-                    if (roles.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
-                            Text(roles, style = MikaType.Caption, color = c.ink3)
-                        }
-                    }
-                    if (i != ui.groups.lastIndex) Hairline()
                 }
             }
+            GroupCard(note = ModelsCopy.groupFooter) {
+                ListRow(
+                    MikaIcons.Plus, ModelsCopy.NEW_GROUP, first = true,
+                    titleColor = c.ink, tone = TileTone.Accent,
+                    modifier = Modifier.testTag("groups-new"), onClick = onNew,
+                )
+            }
         }
-        GroupCard(Modifier.padding(top = 8.dp)) {
-            ListRow(MikaIcons.Plus, ModelsCopy.NEW_GROUP, first = true, titleColor = c.accent, tone = TileTone.Accent, onClick = onNew)
-        }
-        FooterNote(ModelsCopy.groupFooter)
     }
 }
 
@@ -120,7 +152,6 @@ fun ModelGroupsScreen(
  * 组编辑页。[groupId] 为 null 是新建。保存失败(成员配置没了、主模型组不满足全员支持工具)时留在页上说明;
  * 删除是另一个确认按钮,删完返回列表。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelGroupEditorScreen(
     ui: ModelSetupUi, groupId: String?, onBack: () -> Unit,
@@ -151,57 +182,71 @@ fun ModelGroupEditorScreen(
         raceReadOnly = existing?.raceReadOnly ?: false,
         limits = existing?.limits ?: GroupLimits(),
     )
-    val validMain = group.usableFor(com.wangzan101.mika.core.model.ModelRole.Main) { id -> ui.configOf(id)?.capabilities }
-    val validVision = group.usableFor(com.wangzan101.mika.core.model.ModelRole.Vision) { id -> ui.configOf(id)?.capabilities }
+    val validMain = group.usableFor(ModelRole.Main) { id -> ui.configOf(id)?.capabilities }
+    val validVision = group.usableFor(ModelRole.Vision) { id -> ui.configOf(id)?.capabilities }
     // 已经用做主模型的组不能失去工具支持;看图/轻量组不受这条限制
-    val usedForMain = existing != null && ui.roles.resolveGroup(com.wangzan101.mika.core.model.ModelRole.Main) == existing.id
+    val usedForMain = existing != null && ui.roles.resolveGroup(ModelRole.Main) == existing.id
     val canSave = name.isNotBlank() && members.isNotEmpty() && !saving && (!usedForMain || validMain)
 
     Page(if (existing == null) ModelsCopy.NEW_GROUP else ModelsCopy.editGroup(name.ifBlank { existing.name }), onBack) {
-        InputRow(ModelsCopy.GROUP_NAME, name, { name = it; error = null }, ModelsCopy.GROUP_NAME_HINT, first = true)
-        GroupLabel(ModelsCopy.GROUP_STRATEGY, Modifier.padding(top = 8.dp))
+        GroupCard {
+            InputRow(
+                label = ModelsCopy.GROUP_NAME,
+                value = name,
+                onChange = { name = it; error = null },
+                placeholder = ModelsCopy.GROUP_NAME_HINT,
+                first = true,
+                modifier = Modifier.testTag("group-name"),
+                onClear = { name = ""; error = null },
+                clearDescription = stringResource(R.string.clear),
+                clearModifier = Modifier.testTag("group-name-clear"),
+            )
+        }
+        GroupLabel(ModelsCopy.GROUP_STRATEGY)
         GroupCard {
             // 费用档位还没有编辑界面,v1 先不露出 cost-first;文件和核心已经能读
             GroupStrategy.entries.filter { it != GroupStrategy.CostFirst }.forEachIndexed { i, s ->
                 RadioRow(ModelsCopy.strategyTitle(s), selected = strategy == s.wire, onClick = { strategy = s.wire }, first = i == 0, subtitle = ModelsCopy.strategyNote(s))
             }
         }
-        GroupCard(Modifier.padding(top = 8.dp)) {
+        GroupCard(note = ModelsCopy.GROUP_STICKY_NOTE) {
             ListRow(null, ModelsCopy.GROUP_STICKY, first = true) {
                 MikaSwitch(sticky, { sticky = it })
             }
         }
-        FooterNote(ModelsCopy.GROUP_STICKY_NOTE)
 
-        GroupLabel(ModelsCopy.GROUP_MEMBERS, Modifier.padding(top = 8.dp))
-        if (members.isEmpty()) FooterNote(ModelsCopy.GROUP_NO_MEMBERS)
-        GroupCard {
-            members.forEachIndexed { i, m ->
-                val cfg = ui.configOf(m.configId)
-                val p = cfg?.let { ui.providerOf(it) }
-                ListRow(null, cfg?.model ?: m.configId, first = i == 0) {
-                    RowValue(p?.let(ModelsCopy::providerName).orEmpty())
-                    MikaSwitch(m.enabled, { on -> members = members.toMutableList().also { it[i] = m.copy(enabled = on) } })
-                }
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(ModelsCopy.groupPriority(i + 1), style = MikaType.Caption, color = c.ink3, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { members = members.swapped(i, i - 1) }, enabled = i > 0, modifier = Modifier.testTag("group-up-$i")) { Text(ModelsCopy.GROUP_UP) }
-                    TextButton(onClick = { members = members.swapped(i, i + 1) }, enabled = i < members.lastIndex, modifier = Modifier.testTag("group-down-$i")) { Text(ModelsCopy.GROUP_DOWN) }
-                    TextButton(onClick = { contextFor = m.configId }, modifier = Modifier.testTag("group-context-$i")) {
-                        Text(ModelsCopy.GROUP_CONTEXT)
-                    }
-                    TextButton(onClick = { members = members.filterIndexed { j, _ -> j != i } }, modifier = Modifier.testTag("group-remove-$i")) {
-                        Text(ModelsCopy.GROUP_REMOVE, color = c.bad)
-                    }
+        GroupLabel(ModelsCopy.GROUP_MEMBERS)
+        GroupCard(note = ModelsCopy.GROUP_PRIVACY) {
+            if (members.isEmpty()) {
+                EmptyNote(ModelsCopy.GROUP_NO_MEMBERS, Modifier.testTag("group-members-empty"))
+            } else {
+                members.forEachIndexed { i, m ->
+                    val cfg = ui.configOf(m.configId)
+                    val p = cfg?.let { ui.providerOf(it) }
+                    GroupMemberRow(
+                        index = i,
+                        total = members.size,
+                        member = m,
+                        modelName = cfg?.model ?: m.configId,
+                        providerName = p?.let(ModelsCopy::providerName),
+                        canEditContext = cfg != null,
+                        onToggle = { on -> members = members.toMutableList().also { it[i] = m.copy(enabled = on) } },
+                        onMoveUp = { members = members.swapped(i, i - 1) },
+                        onMoveDown = { members = members.swapped(i, i + 1) },
+                        onContext = { contextFor = m.configId },
+                        onRemove = { members = members.filterIndexed { j, _ -> j != i } },
+                    )
                 }
             }
-        }
-        GroupCard(Modifier.padding(top = 8.dp)) {
-            ListRow(MikaIcons.Plus, ModelsCopy.GROUP_ADD_MEMBER, first = true, titleColor = c.accent, tone = TileTone.Accent, onClick = { adding = true })
+            Hairline(start = 16.dp)
+            ListRow(
+                MikaIcons.Plus, ModelsCopy.GROUP_ADD_MEMBER, first = true,
+                titleColor = c.ink, tone = TileTone.Accent,
+                modifier = Modifier.testTag("group-add-member"), onClick = { adding = true },
+            )
         }
         if (!validMain && members.isNotEmpty()) FooterNote(ModelsCopy.GROUP_MAIN_NEEDS_TOOLS, color = c.bad)
         if (!validVision && members.isNotEmpty()) FooterNote(ModelsCopy.GROUP_VISION_NEEDS_EYES, color = c.warn)
-        FooterNote(ModelsCopy.GROUP_PRIVACY)
         error?.let { FooterNote(it, Modifier.testTag("group-error"), color = c.bad) }
 
         MikaButton(
@@ -215,12 +260,16 @@ fun ModelGroupEditorScreen(
                     if (ok) onBack() else error = ModelsCopy.GROUP_SAVE_FAILED
                 }
             },
-            Modifier.fillMaxWidth().padding(top = 8.dp).testTag("group-save"),
+            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp).testTag("group-save"),
             kind = ButtonKind.Primary, size = ButtonSize.Medium, enabled = canSave,
         )
         if (existing != null) {
-            GroupCard(Modifier.padding(top = 8.dp)) {
-                ListRow(MikaIcons.Trash, ModelsCopy.GROUP_DELETE, titleColor = c.bad, tone = TileTone.Bad, first = true, onClick = { confirmDelete = true })
+            GroupCard {
+                ListRow(
+                    MikaIcons.Trash, ModelsCopy.GROUP_DELETE,
+                    titleColor = c.bad, tone = TileTone.Bad, first = true,
+                    modifier = Modifier.testTag("group-delete"), onClick = { confirmDelete = true },
+                )
             }
         }
     }
@@ -246,49 +295,235 @@ fun ModelGroupEditorScreen(
         }
     }
     if (confirmDelete && existing != null) {
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(ModelsCopy.groupDeleteTitle(existing.name)) },
             text = { Text(ModelsCopy.GROUP_DELETE_BODY) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    scope.launch { onDelete(existing.id); onBack() }
-                }) { Text(ModelsCopy.GROUP_DELETE, color = c.bad) }
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        scope.launch { onDelete(existing.id); onBack() }
+                    },
+                    modifier = Modifier.testTag("group-confirm-delete"),
+                ) { Text(ModelsCopy.DELETE_CONFIRM, color = c.bad) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(ModelsCopy.CANCEL) } },
         )
     }
 }
 
-private fun List<GroupMember>.swapped(i: Int, j: Int): List<GroupMember> {
+@Composable
+private fun GroupMemberRow(
+    index: Int,
+    total: Int,
+    member: GroupMember,
+    modelName: String,
+    providerName: String?,
+    canEditContext: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onContext: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val c = MikaTheme.colors
+    val moveUpLabel = ModelsCopy.GROUP_UP
+    val moveDownLabel = ModelsCopy.GROUP_DOWN
+    val contextLabel = ModelsCopy.GROUP_CONTEXT
+    val removeLabel = ModelsCopy.GROUP_REMOVE
+    val priorityLabel = ModelsCopy.groupPriority(index + 1)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag("group-member-$index")
+            .semantics {
+                customActions = buildList {
+                    if (index > 0) add(CustomAccessibilityAction(moveUpLabel) { onMoveUp(); true })
+                    if (index < total - 1) add(CustomAccessibilityAction(moveDownLabel) { onMoveDown(); true })
+                    if (canEditContext) add(CustomAccessibilityAction(contextLabel) { onContext(); true })
+                    add(CustomAccessibilityAction(removeLabel) { onRemove(); true })
+                }
+            },
+    ) {
+        if (index > 0) Hairline(start = 16.dp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .background(c.fill, MikaShapes.Tile)
+                    .semantics { contentDescription = priorityLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${index + 1}",
+                    style = MikaType.Caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (member.enabled) c.ink2 else c.ink3,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    modelName,
+                    style = ModelIdStyle,
+                    color = if (member.enabled) c.ink else c.ink3,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!providerName.isNullOrEmpty()) {
+                    Text(
+                        providerName,
+                        Modifier.padding(top = 2.dp),
+                        style = MikaType.Caption,
+                        color = c.ink3,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            MikaSwitch(member.enabled, onToggle, Modifier.testTag("group-member-toggle-$index"))
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 56.dp, end = 6.dp, top = 2.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (canEditContext) {
+                    MikaButton(contextLabel, onContext, Modifier.testTag("group-context-$index"),
+                        kind = ButtonKind.Tonal, size = ButtonSize.Small)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (total > 1) {
+                    BarIconButton(MikaIcons.Up, moveUpLabel, onMoveUp, enabled = index > 0,
+                        modifier = Modifier.testTag("group-up-$index"), tint = c.ink2, iconSize = MikaSize.SmallIcon)
+                    BarIconButton(MikaIcons.Down, moveDownLabel, onMoveDown, enabled = index < total - 1,
+                        modifier = Modifier.testTag("group-down-$index"), tint = c.ink2, iconSize = MikaSize.SmallIcon)
+                    Box(Modifier.padding(horizontal = 4.dp).width(0.5.dp).height(16.dp).background(c.hair))
+                }
+                BarIconButton(MikaIcons.Trash, removeLabel, onRemove,
+                    modifier = Modifier.testTag("group-remove-$index"), tint = c.bad, iconSize = MikaSize.SmallIcon)
+            }
+        }
+    }
+}
+
+internal fun List<GroupMember>.swapped(i: Int, j: Int): List<GroupMember> {
     if (i !in indices || j !in indices) return this
     return toMutableList().also { it[i] = this[j]; it[j] = this[i] }
 }
 
-/** 添加成员:列出所有服务商的模型,已经在组里的不再列。 */
+internal fun availableGroupMemberOptions(
+    ui: ModelSetupUi,
+    existing: List<GroupMember>,
+    query: String = "",
+): List<Pair<Provider, List<ModelOption>>> {
+    val q = query.trim()
+    return ui.providers.mapNotNull { p ->
+        val pName = ModelsCopy.providerName(p)
+        val providerMatches = q.isNotEmpty() && pName.contains(q, ignoreCase = true)
+        val opts = ui.options(p).filter { o ->
+            val used = existing.any { m -> ui.configOf(m.configId)?.let { it.providerId == p.id && it.model == o.id } == true }
+            !used && (q.isEmpty() || providerMatches || o.id.contains(q, ignoreCase = true))
+        }
+        if (opts.isEmpty()) null else p to opts
+    }
+}
+
+private const val ADD_MEMBER_FILTER_FROM = 8
+
+/** 添加成员:列出还没进组的可用模型,按服务商分块展示;超过一定数量时可搜索。 */
 @Composable
 private fun AddMemberDialog(
     ui: ModelSetupUi, existing: List<GroupMember>, onDismiss: () -> Unit, onAdd: (String, String) -> Unit,
 ) {
     val c = MikaTheme.colors
-    AlertDialog(
+    val available = remember(ui.providers, ui.configs, existing) { availableGroupMemberOptions(ui, existing) }
+    val hasListedModels = remember(ui.providers, ui.configs) { ui.providers.any { ui.options(it).isNotEmpty() } }
+    val showFilter = available.sumOf { it.second.size } > ADD_MEMBER_FILTER_FROM
+    var filter by rememberSaveable { mutableStateOf("") }
+    val shown = remember(available, filter, ui.providers, ui.configs, existing) {
+        if (filter.isBlank()) available else availableGroupMemberOptions(ui, existing, filter)
+    }
+
+    MikaDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.imePadding(),
         title = { Text(ModelsCopy.GROUP_ADD_MEMBER) },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                if (ui.providers.isEmpty()) FooterNote(ModelsCopy.ROLE_EMPTY)
-                for (p in ui.providers) {
-                    GroupLabel(ModelsCopy.providerName(p))
-                    for (o in ui.options(p)) {
-                        val used = existing.any { m -> ui.configOf(m.configId)?.let { it.providerId == p.id && it.model == o.id } == true }
-                        if (used) continue
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onAdd(p.id, o.id) }.padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(o.id, style = MikaType.Body.copy(fontFamily = FontFamily.Monospace), color = c.ink, modifier = Modifier.weight(1f))
-                            Text(ModelsCopy.ADD, color = c.accent, fontSize = 13.sp)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (showFilter) {
+                    // 列表在 MikaDialog 的 surface 上,需要回退到 fill 才看得出搜索框轮廓
+                    CompositionLocalProvider(LocalPlainList provides false) {
+                        SearchField(
+                            filter, { filter = it }, ModelsCopy.FILTER_HINT,
+                            Modifier.testTag("group-member-filter"),
+                            onClear = { filter = "" }, clearTag = "group-member-filter-clear",
+                        )
+                    }
+                }
+                when {
+                    available.isEmpty() && (ui.providers.isEmpty() || !hasListedModels) -> EmptyNote(ModelsCopy.ROLE_EMPTY)
+                    available.isEmpty() -> EmptyNote(ModelsCopy.GROUP_ALL_MEMBERS_ADDED, Modifier.testTag("group-member-all-added"))
+                    shown.isEmpty() -> EmptyNote(ModelsCopy.NO_MATCH, Modifier.testTag("group-member-no-match"))
+                    else -> Column(
+                        Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        shown.forEach { (p, opts) ->
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(
+                                    ModelsCopy.providerName(p),
+                                    Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                    style = MikaType.Label,
+                                    color = c.ink3,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Column(Modifier.fillMaxWidth().clip(MikaShapes.Button).background(c.fill)) {
+                                    opts.forEachIndexed { idx, o ->
+                                        if (idx > 0) Hairline(start = 14.dp)
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onAdd(p.id, o.id) }
+                                                .testTag("group-add-option-${p.id}-${o.id}")
+                                                .heightIn(min = 48.dp)
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    o.id,
+                                                    style = ModelIdStyle,
+                                                    color = c.ink,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Box(Modifier.padding(top = 4.dp)) {
+                                                    Tags(o, accent = false)
+                                                }
+                                            }
+                                            Icon(
+                                                MikaIcons.Plus,
+                                                contentDescription = ModelsCopy.ADD,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = c.accent,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

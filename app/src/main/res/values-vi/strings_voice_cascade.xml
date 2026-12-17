@@ -64,7 +64,7 @@
     <string name="call_mode_idle_dialog_title">Cúp máy sau</string>
     <string name="call_mode_idle_dialog_hint">1 đến 120 phút</string>
     <string name="call_think_backups_badge">+%1$d dự phòng</string>
-    <string name="call_think_lead">Chọn mô hình trò chuyện suy nghĩ và trả lời trong cuộc gọi thoại, cuộc gọi AI và tóm tắt cuộc gọi.</string>
+    <string name="call_think_lead">Chọn mô hình trò chuyện suy nghĩ và trả lời trong cuộc gọi thoại và cuộc gọi AI.</string>
     <string name="call_think_source_label">Nguồn mô hình</string>
     <string name="call_think_source_own">Mô hình riêng</string>
     <string name="call_think_source_main">Dùng mô hình Chính</string>

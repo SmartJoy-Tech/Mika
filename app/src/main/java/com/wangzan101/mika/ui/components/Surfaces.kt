@@ -8,14 +8,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,11 +44,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.ui.theme.MikaColors
+import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -118,28 +128,76 @@ fun MikaCard(modifier: Modifier = Modifier, shape: Shape = if (LocalPlainList.cu
 }
 
 /**
- * 分组卡片:一组 [ListRow]。下面自带 12dp 间距,和下一组的 [GroupLabel](上 8)合起来是分组之间的 20。
+ * 分组卡片:一组 [ListRow]。下面自带 8dp 间距,和下一组的 [GroupLabel](上 6、字高 18、下 8)合起来,两张卡片之间是 40。
  * 行与行的分隔线由行自己画,从文字处开始。
+ * [note] 非空时在卡片底部内嵌一条说明带,和卡片圆角、描边融为一体。
  */
 @Composable
-fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun GroupCard(
+    modifier: Modifier = Modifier,
+    note: String? = null,
+    noteColor: Color = Color.Unspecified,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     if (!LocalPlainList.current) {
-        MikaCard(modifier.padding(bottom = 12.dp), content = content)
+        MikaCard(modifier.padding(bottom = 8.dp)) {
+            content()
+            if (!note.isNullOrBlank()) AttachedCardNote(note, noteColor)
+        }
         return
     }
-    // 简约列表:行的说明([ListRow] / [RadioRow] 的 note)不进行里,收到卡片下面当脚注
+    // 简约列表:各行(ListRow / RadioRow)的说明收进 CardNotes,和 GroupCard 自己的 note 一起画在卡片底部。
+    // 各行是在 SideEffect 里交的,组合到这里时这一帧的还没到:脚注放到测量时再组合,第一帧就在,卡片不会下一帧再长高。
     val notes = remember { CardNotes() }
-    Column(modifier.padding(bottom = 12.dp)) {
-        CompositionLocalProvider(LocalCardNotes provides notes) { MikaCard(content = content) }
-        val text = notes.footnote()
-        if (text != null) {
-            Text(text, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                style = MikaType.Hint, color = MikaTheme.colors.ink3)
+    MikaCard(modifier.padding(bottom = 8.dp)) {
+        CompositionLocalProvider(LocalCardNotes provides notes) {
+            content()
+        }
+        ComposedAfterRows {
+            val rowNote = notes.footnote()?.takeIf { it.isNotBlank() }
+            val cardNote = note?.takeIf { it.isNotBlank() }
+            when {
+                rowNote != null && cardNote != null && rowNote != cardNote -> {
+                    AttachedCardNote(rowNote)
+                    AttachedCardNote(cardNote, noteColor)
+                }
+                cardNote != null -> AttachedCardNote(cardNote, noteColor)
+                rowNote != null -> AttachedCardNote(rowNote)
+            }
         }
     }
 }
 
-/** 一张卡片里各行交上来的说明。 */
+/**
+ * 测量时才组合 [content]:这时同一帧前面各行在 SideEffect 里交给 [CardNotes] 的东西都到了。
+ * 按各行交上来的东西定的卡片内容放在这里组合,第一帧就是定下来的样子。
+ */
+@Composable
+private fun ComposedAfterRows(content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
+        val p = subcompose(Unit) { Column(Modifier.fillMaxWidth(), content = content) }.single().measure(constraints)
+        layout(p.width, p.height) { p.place(0, 0) }
+    }
+}
+
+@Composable
+private fun AttachedCardNote(note: String, color: Color = Color.Unspecified) {
+    val c = MikaTheme.colors
+    Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.hair))
+    Box(
+        Modifier.fillMaxWidth()
+            .background(c.fill)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Text(note, style = MikaType.Hint, color = color.takeOrElse { c.ink3 })
+    }
+}
+
+/**
+ * 一张卡片里各行交上来的说明和图标。各行在 SideEffect 里交,同一帧组合的时候还没到齐:
+ * 按它们定的东西(脚注、整组图标去留)只在测量、绘制时读(脚注见 [ComposedAfterRows],图标见 [rememberCardIcon]),
+ * 不在组合里读,否则第一帧是没交齐时的样子,下一帧再变(图标闪一下、卡片突然长高)。
+ */
 class CardNotes {
     internal class Note(val title: String, val text: String, val selected: Boolean?)
     internal val items = androidx.compose.runtime.mutableStateMapOf<Any, Note>()
@@ -204,12 +262,55 @@ fun StateCard(
             } else Box(Modifier.size(36.dp).background(bg, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(20.dp), tint = fg)
             }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MikaType.BodyStrong, color = c.ink)
                 if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MikaType.Caption, color = c.ink3)
             }
             trailing()
         }
+    }
+}
+
+/** 页面顶部的说明:一行灰字,和页脚说明同一个样子,不另画底色、图标、竖条。 */
+@Composable
+fun PageIntro(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text,
+        modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
+        style = MikaType.Caption,
+        color = MikaTheme.colors.ink3,
+    )
+}
+
+/**
+ * 状态横幅:浅色底 + 图标 + 一段文字,默认是红底的出错提示(保存失败、加载失败)。
+ * [tone] 换成 [TileTone.Warn] / [TileTone.Ok] 就是提醒和完成。文字可以多行,图标对齐第一行。
+ * 出现时读屏会念出来。不自带外边距,放在页面里时由调用方加(通常是 `padding(bottom = 12.dp)`)。
+ */
+@Composable
+fun NoticeBanner(
+    text: String,
+    modifier: Modifier = Modifier,
+    tone: TileTone = TileTone.Bad,
+    icon: ImageVector = if (tone == TileTone.Ok) MikaIcons.Check else MikaIcons.Exclaim,
+) {
+    val (bg, fg) = tone.colors(MikaTheme.colors)
+    val shape = if (LocalPlainList.current) PlainCardShape else MikaShapes.Card
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(bg, shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, null, Modifier.padding(top = 1.dp).size(16.dp), tint = fg)
+        Text(text, Modifier.weight(1f), style = MikaType.Caption, color = fg)
     }
 }
 
@@ -333,12 +434,17 @@ fun PlainListTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** 交上这一行的图标,返回这一行实际该画的图标(所在组决定不放图标时为 null)。 */
+/**
+ * 交上这一行的图标,返回「所在组让不让画图标」。组里的取舍([CardNotes.hideIcons])要等各行都交上来,
+ * 返回的函数只在测量、绘制时调用;在组合里调用会先画出来、下一帧再整组收起。
+ */
 @Composable
-internal fun rememberCardIcon(icon: androidx.compose.ui.graphics.vector.ImageVector?): androidx.compose.ui.graphics.vector.ImageVector? {
-    val sink = LocalCardNotes.current ?: return icon
+internal fun rememberCardIcon(icon: androidx.compose.ui.graphics.vector.ImageVector?): () -> Boolean {
+    val sink = LocalCardNotes.current ?: return AlwaysShowIcon
     val key = remember { Any() }
     androidx.compose.runtime.DisposableEffect(sink, key) { onDispose { sink.icons.remove(key) } }
     androidx.compose.runtime.SideEffect { sink.icons[key] = icon }
-    return if (sink.hideIcons) null else icon
+    return remember(sink) { { !sink.hideIcons } }
 }
+
+internal val AlwaysShowIcon: () -> Boolean = { true }

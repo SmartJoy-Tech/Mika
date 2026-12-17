@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.learn.memory
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import java.text.Normalizer
 
 /**
@@ -15,11 +16,15 @@ internal object NumberText {
     private val SEPARATED = Regex("\\d(?:[\\s\\-.,]*\\d)+")
     private const val MIN_SEPARATED = 3
 
+    /**
+     * 小应用页面值的标记（见 [PageValues]）不挡数字：按原字找、在带标记的字里换，换完的字还要交给模型时页面值照样标着
+     * （NFKC 不动这两个格式字符）。
+     */
     fun collapse(s: String): String {
-        val t = CN_RUN.replace(asciiDigits(Normalizer.normalize(s, Normalizer.Form.NFKC))) { m ->
+        val t = PageValues.replace(asciiDigits(Normalizer.normalize(s, Normalizer.Form.NFKC)), CN_RUN) { m ->
             m.value.mapNotNull { CN_DIGIT[it] }.joinToString("").ifEmpty { m.value }
         }
-        return SEPARATED.replace(t) { m ->
+        return PageValues.replace(t, SEPARATED) { m ->
             val digits = m.value.filter(Char::isDigit)
             if (digits.length >= MIN_SEPARATED) digits else m.value
         }

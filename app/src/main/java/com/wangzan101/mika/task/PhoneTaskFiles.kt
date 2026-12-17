@@ -7,7 +7,7 @@ import com.wangzan101.mika.cap.sandbox.AndroidSandbox
 import com.wangzan101.mika.cap.sandbox.Attachments
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.cap.sandbox.SandboxState
-import com.wangzan101.mika.chat.SharedFile
+import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.chat.WorkspaceResolver
 import com.wangzan101.mika.core.agent.AttachmentLines
 import com.wangzan101.mika.core.remote.PendingUploads
@@ -35,13 +35,13 @@ internal class PhoneTaskFiles(private val context: Context, private val exported
         val sandbox = AndroidSandbox(context, SandboxState.get(context))
         val key = WorkspaceResolver.resolveFor(context, conversation)
         val bytes = files.sumOf { it.size }
-        // 电脑传输不在存储档位范围内:电脑端 RemoteTaskFiles 也是固定 200 MB,这里保持同一定额
-        if (sandbox.freeBytes() - bytes < Attachments.MIN_FREE || sandbox.workspaceBytes(key) + bytes > Attachments.WORKSPACE_MAX)
+        // 单文件定额不跟档位(电脑端 RemoteTaskFiles 固定 200 MB);工作区余量跟设置里的单个工作区上限
+        if (!sandbox.hasRoom(key, bytes))
             throw IOException("Not enough space for attachments")
         return runBlocking(Dispatchers.IO) {
             try {
                 Attachments.withTaskFiles(files.map { it.name to it.path }, dirs.workspace(key), dirs.gate, dirs.tree,
-                    { sandbox.freeBytes() >= Attachments.MIN_FREE && sandbox.workspaceBytes(key) <= Attachments.WORKSPACE_MAX }) { stored ->
+                    { sandbox.hasRoom(key) }) { stored ->
                     launch(AttachmentLines.composeBytes(goal, stored))
                 }
             } catch (e: SandboxError) { throw IOException("Cannot import into this workspace", e) }

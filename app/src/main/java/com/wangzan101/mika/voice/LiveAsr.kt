@@ -1,5 +1,6 @@
 package com.wangzan101.mika.voice
 
+import com.wangzan101.mika.core.model.Pcm16
 import com.wangzan101.mika.core.model.ModelError
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope

@@ -163,9 +163,11 @@ class BrowserScriptDeviceTest {
             return { pw: await q('#pw'), otp: await q('#otp'), tok: await q('#tok'), name: await q('#name'), form: await mika.text('#f') };
         """.trimIndent())
         val v = Json.parseToJsonElement(r.result()).jsonObject
-        for (k in listOf("pw", "otp", "tok")) assertEquals(k, "***", v[k]!!.jsonObject.s("value"))
+        for (k in listOf("pw", "tok")) assertEquals(k, "***", v[k]!!.jsonObject.s("value"))
+        // 验证码框照常读值
+        assertEquals("654321", v["otp"]!!.jsonObject.s("value"))
         assertEquals("***", v["tok"]!!.jsonObject["attrs"]!!.jsonObject.s("value"))
-        assertTrue(r.s("result"), "hunter2" !in r.s("result") && "654321" !in r.s("result") && "csrf-123" !in r.s("result"))
+        assertTrue(r.s("result"), "hunter2" !in r.s("result") && "csrf-123" !in r.s("result"))
         // 按 value 属性选元素(一位一位猜)不行
         val guess = script("return await mika.query('input[value^=\"c\"]', { fields: ['count'] })")
         assertEquals(guess.toString(), "script_error", guess.s("error"))

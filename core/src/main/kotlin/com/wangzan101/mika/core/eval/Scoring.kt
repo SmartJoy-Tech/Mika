@@ -156,5 +156,6 @@ object Scoring {
         is Check.WebHas -> "web_has"
         is Check.ProbeEquals -> "probe_equals"
         is Check.ConfirmationShows -> "confirmation_shows"
+        is Check.MiniAppHas -> "miniapp_has"
     }
 }

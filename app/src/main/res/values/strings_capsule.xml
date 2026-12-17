@@ -24,7 +24,6 @@
     <string name="capsule_stopped">Stopped</string>
     <string name="capsule_stop">Stop doing this</string>
     <string name="capsule_expand">Expand this task</string>
-    <string name="capsule_talk">Talk to Mika</string>
     <string name="capsule_swap_side">Move to the other side</string>
     <string name="capsule_desc_needs">%1$s, tap to handle</string>
     <string name="capsule_desc_running">Mika is working: %1$s, tap for details</string>
@@ -50,4 +49,22 @@
     <string name="and_more">" and more"</string>
     <string name="capsule_hide">Turn off capsule</string>
     <string name="capsule_hidden_hint">Floating capsule turned off. You can turn it back on in %1$s › %2$s.</string>
+    <string name="capsule_hidden_hint_tile">Floating capsule turned off. Turn it back on in %1$s › %2$s, or tap the “%3$s” tile in Quick Settings.</string>
+    <string name="region_capture_action">Capture a region</string>
+    <string name="region_capture_cancel">Cancel</string>
+    <string name="region_capture_undo">Undo</string>
+    <string name="region_capture_done">Done</string>
+    <string name="region_capture_redraw">Redraw</string>
+    <string name="region_capture_edit">Edit</string>
+    <string name="region_capture_mosaic">Mosaic</string>
+    <string name="region_capture_mark">Mark</string>
+    <string name="region_capture_box">Box</string>
+    <string name="region_capture_circle">Circle</string>
+    <string name="region_capture_arrow">Arrow</string>
+    <string name="region_capture_text">Text</string>
+    <string name="region_capture_text_hint">Type text</string>
+    <string name="region_capture_frozen">Frozen screen</string>
+    <string name="region_capture_rotated">The screen rotated, so this region capture was cancelled</string>
+    <string name="capsule_look_group">Look</string>
+    <string name="capsule_assistant_group">Call Mika without the capsule</string>
 </resources>

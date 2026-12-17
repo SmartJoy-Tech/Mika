@@ -85,6 +85,23 @@ class PageScriptTest {
     }
 
     @Test
+    fun readsBlobUrlsTheSiteAlreadyRevoked() = runBlocking<Unit> {
+        open("files.html")
+        // 网页常见的做法:生成网址、点下载、马上 revoke;下载监听交来网址时用网址已读不出
+        suspend fun revokedUrl(text: String) = Json.parseToJsonElement(js(
+            "(function(){var u=URL.createObjectURL(new Blob(['$text'],{type:'text/csv'}));URL.revokeObjectURL(u);return u;})()",
+        )).jsonPrimitive.content
+        val first = page.readBlob(revokedUrl("a,b"), 1024) as PageScript.Blob.Ok
+        assertEquals("a,b", String(first.bytes))
+        assertEquals("text/csv", first.mime)
+        // 只装下载部分的脚本(用户浏览器用的)与读屏脚本同在一页时,也读得到
+        val downloadsOnly = PageScript(tab, useDocumentStart = false, downloadsOnly = true)
+        downloadsOnly.install()
+        val second = downloadsOnly.readBlob(revokedUrl("c,d"), 1024) as PageScript.Blob.Ok
+        assertEquals("c,d", String(second.bytes))
+    }
+
+    @Test
     fun rolesAndAccessibleNames() = runBlocking<Unit> {
         open("elements.html")
         val expected = mapOf(
@@ -201,6 +218,29 @@ class PageScriptTest {
     }
 
     @Test
+    fun statesAndLinkTargetsCarried() = runBlocking<Unit> {
+        open("elements.html")
+        js("document.getElementById('c10').checked=true;document.getElementById('b7').disabled=true;" +
+            "document.getElementById('b1').setAttribute('aria-expanded','true')")
+        val els = tree().els().associateBy { it.str("id") }
+        assertEquals("checked", els["c10"]!!.str("st"))
+        assertEquals("disabled", els["b7"]!!.str("st"))
+        assertEquals("expanded", els["b1"]!!.str("st"))
+        assertNull(els["b2"]!!.str("st"))
+        // 别的网站的链接写全址;同一来源的只写路径
+        assertEquals("https://example.com/x", els["a8"]!!.str("u"))
+        val own = tree().els().first { it.str("n") == "正文链接" }
+        assertEquals("/assets/web-fixtures/long.html", own.str("u"))
+    }
+
+    @Test
+    fun wholePageReadIncludesTextOutsideMain() = runBlocking<Unit> {
+        open("elements.html")
+        val text = Json.parseToJsonElement(page.readPage(12_000, 0, scroll = false, whole = true)).jsonObject.str("text")!!
+        assertTrue(text, text.contains("导航链接") && text.contains("页脚文字") && text.contains("正文第一段"))
+    }
+
+    @Test
     fun readPageMainContentAndHeadings() = runBlocking<Unit> {
         open("elements.html")
         val p = Json.parseToJsonElement(page.readPage(12_000, 0)).jsonObject
@@ -292,8 +332,12 @@ class PageScriptTest {
         assertTrue(d.dialogs[0].joinToString(" ").contains("We use cookies"))
         val r = com.wangzan101.mika.core.cap.web.PageDigest.render(d, unfold = false)
         assertTrue(r.text, r.text.contains("# Rain expected tomorrow"))
-        assertTrue(r.text, r.text.contains("<<collapsed"))
-        assertFalse(r.text, r.text.contains("Story four"))
+        // 列表块折成一行(那一行里的预览照常带前几项);别的行里没有它的条目。展开时每项各占一行
+        val lines = r.text.lines()
+        assertTrue(r.text, lines.any { it.startsWith("<<collapsed") && it.contains("More stories") })
+        assertFalse(r.text, lines.any { !it.startsWith("<<collapsed") && it.contains("Story four") })
+        val open = com.wangzan101.mika.core.cap.web.PageDigest.render(d, unfold = true).text.lines()
+        assertTrue(open.toString(), "Story four" in open && open.none { it.startsWith("<<collapsed") })
         assertTrue(r.links.any { it.second == "https://agency.example.org/report" })
         val (published, updated) = com.wangzan101.mika.core.cap.web.PageDigest.dates(d.signals)
         assertEquals("2026-10-20T08:30:00+08:00", published)
@@ -330,22 +374,14 @@ class PageScriptTest {
     }
 
     @Test
-    fun cardAndCodeValuesNeverExposed() = runBlocking<Unit> {
+    fun cardValuesNeverExposedButCodesAreRead() = runBlocking<Unit> {
         open("export.html")
         val raw = page.tree()
         assertFalse(raw.contains("card-secret-6"))
-        assertFalse(raw.contains("otp-secret-4"))
         assertEquals("已填 13 位", byId("card")!!.str("n"))
-        assertEquals("已填 12 位", byId("otp")!!.str("n"))
-        // textarea 里的字就是它的值:名字、读页、摘要里都不带(包着它的 label 没有别的字)
-        assertFalse(raw.contains("otp-area-secret-9"))
-        assertEquals("已填 17 位", byId("otparea")!!.str("n"))
-        val read = page.readPage(12_000, 0, scroll = false)
-        assertTrue(read, read.contains("正文一段"))
-        assertFalse(read, read.contains("otp-area-secret-9"))
-        val digest = page.digest()!!.toString()
-        assertTrue(digest, digest.contains("正文一段"))
-        assertFalse(digest, digest.contains("otp-area-secret-9"))
+        // 验证码框照常读值
+        assertTrue(raw.contains("otp-secret-4"))
+        assertTrue(raw.contains("otp-area-secret-9"))
         // 打字后的核对照旧读值比对(只在 App 里,不交给模型)
         assertEquals(FieldValue.Text("card-secret-6"), page.fieldValue(refOf("card")))
     }

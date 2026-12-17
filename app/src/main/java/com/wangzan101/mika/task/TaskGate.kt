@@ -4,18 +4,21 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.core.agent.GateReason
 import com.wangzan101.mika.core.agent.TaskState
+import com.wangzan101.mika.core.run.Attendance
 import com.wangzan101.mika.core.safety.gate.TargetAppRestoreFailed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * AgentLoop 在每个会改动屏幕的工具之前调用 [pass]。按先后检查:
  * 1. 手机操作助手不可用 → 暂停,等它恢复且用户点「继续」;
  * 2. 任务被挪到主屏(用户在主屏打开了这个 App)→ 暂停,用户点「继续」后才把它挪回虚拟屏;
- *    Mika 不自己判断用户是否用完,避免在用户眼前把 App 抽走;
+ *    Mika 不自己判断用户是否用完,避免在用户眼前把 App 抽走。定时任务这类无人在场的运行没有人在等「继续」:
+ *    最多等 [resumeTimeoutMs](见 [resumeTimeoutFor]),到点以 [UnattendedPauseException] 收尾;
  * 3. 屏幕熄灭或锁屏 → 定时任务及另行授权的微信任务尝试唤醒/解锁，其他任务等待解锁；亮屏并解锁后自动继续。
  * 这三条只在这一步用的是手机(phone 为 true)时才查:网页、沙箱上的步骤不需要助手,不会被挪到主屏,
  * 也不碰主屏(网页在 App 自己的私有虚拟屏上),熄屏、锁屏时照常开始和继续。
@@ -29,11 +32,19 @@ class TaskGate(
     private val refreshLocked: (() -> Unit)? = null,
     /** 无人值守任务遇到锁屏时调用;返回解锁状态,返回前必须按系统状态刷新 [locked]。 */
     private val unattendedUnlock: (suspend () -> String)? = null,
-    private val unlockFailureMessage: () -> String = { tr(R.string.trigger_unlock_failed) },
+    /** 解锁失败给用户看的一句;参数是解锁流程的状态码(不含凭据)。 */
+    private val unlockFailureMessage: (String) -> String = { tr(R.string.device_local_unlock_failed) },
     /** 本地授权(本机存着的解锁授权)的任务:解锁失败后允许转为等用户手动解锁,而不是失败收尾。 */
     private val recoverUnlockFailure: () -> Boolean = { false },
     /** 转为等用户手动解锁时告知一句(带不含凭据的状态码),好发提醒。 */
     private val onRecoveryFailure: (String) -> Unit = {},
+    /** 等「继续」最多等多久(见 [resumeTimeoutFor]);null 不限。 */
+    private val resumeTimeoutMs: Long? = null,
+    /**
+     * 这一步虽用了手机、但只读写 Mika 的隐藏虚拟屏、不碰主屏时,允许在手机锁着时照常进行(不唤醒、不物理解锁)。
+     * 开了「锁屏时在虚拟屏上办」开关(所有来源)才放行;默认 false(锁屏仍要等解锁)。
+     */
+    private val allowVirtualDisplayWhileLocked: () -> Boolean = { false },
     private val moveBack: suspend () -> Boolean,
 ) {
     private val movedAway = MutableStateFlow(false)
@@ -85,9 +96,11 @@ class TaskGate(
                     pauseUntilResume(SHELL_DOWN, setWaiting)
                 }
                 onPhone && movedAway.value -> {
-                    pauseUntilResume(MOVED_AWAY, setWaiting, seen = resumesAtMove)
+                    if (!pauseUntilResume(MOVED_AWAY, setWaiting, seen = resumesAtMove)) throw UnattendedPauseException(gaveUp())
                     try {
-                        while (shellAvailable.value && !moveBack()) pauseUntilResume(MOVE_BACK_FAILED, setWaiting)
+                        while (shellAvailable.value && !moveBack()) {
+                            if (!pauseUntilResume(MOVE_BACK_FAILED, setWaiting)) throw UnattendedPauseException(gaveUp())
+                        }
                     } catch (e: TargetAppRestoreFailed) {
                         movedAway.value = false
                         setWaiting(null)
@@ -95,7 +108,7 @@ class TaskGate(
                     }
                     if (shellAvailable.value) movedAway.value = false
                 }
-                onPhone && locked.value -> {
+                onPhone && locked.value && !allowVirtualDisplayWhileLocked() -> {
                     recoveredMidRun = recoveredMidRun || hasPassed
                     setWaiting(TaskState.Held(LOCKED))
                     if (unattendedUnlock == null) {
@@ -107,7 +120,7 @@ class TaskGate(
                         // 无人值守时不能无限等用户来解锁；只认刷新后的系统状态，不认流程自称成功。
                         if (locked.value) {
                             // 已开始的本地授权任务不杀、也不重复注入凭据:转为等用户手动解锁
-                            if (!hasPassed || !recoverUnlockFailure()) throw UnattendedLockException(unlockFailureMessage(), status)
+                            if (!hasPassed || !recoverUnlockFailure()) throw UnattendedLockException(unlockFailureMessage(status), status)
                             onRecoveryFailure(status)
                             locked.first { !it }
                         }
@@ -129,11 +142,19 @@ class TaskGate(
         resumes.first { it != seen }
     }
 
-    /** [seen]:从这个点击计数之后的「继续」才算;默认取当前值(先记下再显示暂停,显示后立刻点的也算)。 */
-    private suspend fun pauseUntilResume(why: String, setWaiting: (TaskState?) -> Unit, seen: Int = resumes.value) {
+    /**
+     * [seen]:从这个点击计数之后的「继续」才算;默认取当前值(先记下再显示暂停,显示后立刻点的也算)。
+     * 返回 false 表示等到上限也没人点「继续」(只有设了上限的运行会这样,见 [resumeTimeoutFor])。
+     */
+    private suspend fun pauseUntilResume(why: String, setWaiting: (TaskState?) -> Unit, seen: Int = resumes.value): Boolean {
         setWaiting(TaskState.Held(paused(why)))
-        resumes.first { it != seen }
+        suspend fun continued() = resumes.first { it != seen }
+        val limit = resumeTimeoutMs ?: run { continued(); return true }
+        return withTimeoutOrNull(limit) { continued() } != null
     }
+
+    /** 等到上限的原因,分钟数按这次的上限算(不足一分钟按一分钟)。 */
+    private fun gaveUp() = tr(R.string.gate_moved_away_gave_up, ((resumeTimeoutMs ?: 0L) + 59_999) / 60_000)
 
     companion object {
         /** 锁屏或熄屏:解锁后自动继续(运行记录里记成 waiting_unlock)。 */
@@ -156,8 +177,18 @@ class TaskGate(
         val SHELL_DOWN: String get() = tr(R.string.gate_shell_down)
         /** 用户在浏览器页上亲手操作借给任务的页面时暂停的原因(界面据此认出这种暂停)。 */
         val USER_ON_PAGE: String get() = tr(R.string.gate_user_on_page)
+
+        /** 无人在场的运行等用户点「继续」最多这么久。 */
+        const val UNATTENDED_RESUME_TIMEOUT_MS = 10 * 60_000L
+
+        /** 只有无人在场的运行(定时任务、子任务)等「继续」有上限;用户在场、只联系得上的不限。 */
+        fun resumeTimeoutFor(attendance: Attendance): Long? =
+            if (attendance == Attendance.Unattended) UNATTENDED_RESUME_TIMEOUT_MS else null
     }
 }
+
+/** 无人在场的运行停下来等用户,等到上限也没人来;由任务服务转成有结果的失败终态。 */
+internal class UnattendedPauseException(message: String) : Exception(message)
 
 /** 无人值守任务无法通过系统锁屏；保留不含凭据的状态码,由任务服务转成有结果通知的失败终态。 */
 internal class UnattendedLockException(message: String, val status: String) : Exception("$message [$status]")

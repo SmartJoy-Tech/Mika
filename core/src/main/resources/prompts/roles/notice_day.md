@@ -20,8 +20,9 @@ Rules:
   anything the notes do not say, and do not guess what the user will do.
 - Keep where it happened: "in the X group on QQ, ...". Claims other people
   make about the user stay claims, never facts about the user.
-- Never include passwords, verification codes, card numbers, identity
-  numbers, precise addresses, links or long reference numbers.
+- Never include passwords, verification codes, card numbers or identity
+  numbers. Tracking numbers, phone numbers, links and addresses may stay when
+  they matter.
 - Write in the language named on the first line of the input. Each line is
   one to three full sentences, at most 300 characters; at most 15 lines. An
   empty list is right only when the notes say nothing worth telling.

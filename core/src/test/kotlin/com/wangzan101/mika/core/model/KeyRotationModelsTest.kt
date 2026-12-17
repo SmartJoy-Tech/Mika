@@ -27,13 +27,13 @@ class KeyRotationModelsTest {
                 val keys = mutableListOf("keyA", "keyB", "keyC")
                 val rejected = mutableListOf<String>()
                 val next = { keys.firstOrNull() }
-                val reject: (String, Long?, Int) -> Unit = { key, _, _ ->
+                val reject = KeyLedger { key, _, _ ->
                     rejected += key
                     keys.remove(key)
                 }
                 val model: StreamingChatModel = if (gemini)
-                    GeminiModel(server.url("/").toString(), "", "m", caps, OkHttpClient(), keySupplier = next, onKeyRejected = reject)
-                else OpenAiCompatModel(server.url("/v1").toString(), null, "m", caps, OkHttpClient(), keySupplier = next, onKeyRejected = reject)
+                    GeminiModel(server.url("/").toString(), "", "m", caps, OkHttpClient(), keySupplier = next, keyLedger = reject)
+                else OpenAiCompatModel(server.url("/v1").toString(), null, "m", caps, OkHttpClient(), keySupplier = next, keyLedger = reject)
                 val chunks = mutableListOf<String>()
                 val reply = if (streaming) model.completeStreaming("s", emptyList(), emptyList(), chunks::add)
                     else model.complete("s", emptyList(), emptyList())
@@ -54,7 +54,8 @@ class KeyRotationModelsTest {
         var pick = 0
         val response = requestWithKeyRotation(
             nextKey = { listOf("A", "B", "A")[pick++] },
-            rejected = { key, _, _ -> rejected += key },
+            ledger = { key, _, _ -> rejected += key },
+            mapError = { _, _, _ -> ModelError.Auth() },
         ) { key -> attempted += key; RawResponse(401, null, "{}") }
         assertEquals(401, response.status)
         assertEquals(listOf("A", "B"), attempted)

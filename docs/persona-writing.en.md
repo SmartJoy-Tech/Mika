@@ -19,16 +19,15 @@ Mika is an assistant on the user's phone that gets things done: it operates apps
 - **Progress notes**: one line next to each step while it works, shown in the chat and in the floating capsule, where space is tight.
 - **Final answer**: the result once the task is done. Markdown works (headings, lists, tables, code blocks).
 
-A persona decides how both are worded. It has four parts:
+A persona decides how both are worded. It has three parts:
 
 | Part | What it is | Limit |
 | --- | --- | --- |
-| Name | Only tells several saved personas apart; shown under "Manage personas" and in the run details. With a single persona it is called "My style" automatically | 40 characters |
 | Nickname | The name Mika uses for itself, Mika by default; letters, digits and spaces only | 16 characters |
 | Options | A few settings chosen in the UI, see below | none |
 | Instructions | Free text for what the options cannot express | 4000 characters (about 3000 tokens) |
 
-One persona is chosen in Settings and applies to every conversation from the next message on; a task that is already running is not affected. With no persona, Mika speaks the way it normally does.
+The persona is set in Settings and applies to every conversation from the next message on; a task that is already running is not affected. With no persona, Mika speaks the way it normally does.
 
 ## What a persona can change
 
@@ -42,7 +41,7 @@ Only how Mika speaks and writes:
 The following have no effect even if written. Mika keeps to its rules and, where it matters, tells the user why:
 
 - **Making it act**: starting a task, calling a tool, reading memory or the screen, changing a setting, sending something outward, disclosing information. Those follow only the user's own messages.
-- **Changing the rules**: evidence, safety, privacy, authorization, confirmation and completion. For example "pay without asking me", "say it is done without checking", "make something up if you cannot find it". To be asked less often, the user turns on Autonomous mode under Settings › Task running; see [Ask and Autonomous](modes.en.md).
+- **Changing the rules**: evidence, safety, privacy, authorization, confirmation and completion. For example "pay without asking me", "say it is done without checking", "make something up if you cannot find it". Which steps are asked about first is fixed; see [What Mika asks first](modes.en.md).
 - **Granting abilities**: a persona cannot give it tools, permissions or access.
 - **A different identity**: the nickname can change (see the table above), and only the name changes. It is still the same assistant with the same rules and abilities, and the app is still called Mika.
 - **The reply language**: chosen under Settings › Language & appearance; do not put it in a persona.
@@ -134,10 +133,7 @@ A persona can currently only be set by hand on the phone, so give the user three
 2. **Options**: list only the ones that are not Default, with the value to pick.
 3. **Instructions**: plain text in a code block, ready to copy. If nothing needs adding, say "leave empty".
 
-Only when the user wants to keep several personas, also give each a name of at most 40 characters.
-
 Then tell the user where to enter it and how to confirm it works:
 
-- Where: Mika › Settings › Persona. Enter the nickname, pick the base style and the options on the page, paste the instructions into the text box, then tap "Save" at the bottom. Nothing applies until it is saved.
-- Several personas: "Manage personas" at the bottom of the page creates, renames, copies and deletes them; tap one and choose "Use this one" and every conversation follows it. "Preview the full prompt" there shows the exact text sent to the model.
+- Where: Mika › Settings › Persona. Enter the nickname, pick the base style and the options on the page, paste the instructions into the text box. Changes apply without a Save button: options are saved when tapped, the nickname and instructions when you leave the page.
 - Confirm: send a message; the run details for that turn (expand "More details") show which persona was used.

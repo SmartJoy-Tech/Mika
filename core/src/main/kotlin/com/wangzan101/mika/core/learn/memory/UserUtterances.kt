@@ -3,12 +3,14 @@ package com.wangzan101.mika.core.learn.memory
 import java.text.Normalizer
 
 /**
- * 用户本人在这次任务里说的话:开局、插话和追问的回答里他自己的话(带的屏幕、浏览器页的页面说明、引的 Mika 的回答和附件行不算,
- * 引的他自己说过的话算)、接管交回时的备注。
- * 记忆的 `quote` 必须是其中某句的子串(全半角统一、去首尾空白后比较)——屏幕、网页、工具结果里的字不算。
+ * 用户本人说的话:这次任务里开局、插话和追问的回答里他自己的话(带的屏幕、浏览器页的页面说明、引的 Mika 的回答和附件行不算,
+ * 引的他自己说过的话算)、接管交回时的备注;再加上同一个对话之前几轮里他自己的话([addEarlier])。
+ * 记忆、技能的 `quote` 和具体值必须出自其中(全半角统一、去首尾空白后比较)——屏幕、网页、工具结果里的字不算。
  */
 class UserUtterances {
     private val texts = mutableListOf<String>()
+    /** 同一个对话之前几轮里用户自己的话:「记住刚才的地址」时可以引;不进 [all],自动提取和任务摘要不重复收。 */
+    private val earlier = mutableListOf<String>()
     /** 唯一可跨轮引用的原话:上一轮用户明确确认了再上一轮助手的建议/提问。 */
     private var previousConfirmation: String? = null
 
@@ -16,25 +18,32 @@ class UserUtterances {
         if (text.isNotBlank()) texts += text
     }
 
-    /** 本轮用户的话;自动提取也只用它,不把上一轮确认当成这轮又说了一遍。 */
+    @Synchronized fun addEarlier(text: String) {
+        if (text.isNotBlank()) earlier += text
+    }
+
+    private fun said(): List<String> = texts + earlier
+
+    /** 本轮用户的话;自动提取也只用它,不把之前几轮和上一轮确认当成这轮又说了一遍。 */
     val all: List<String> @Synchronized get() = texts.toList()
 
     /**
      * 登记仅有的跨轮例外。[confirmation] 是上一轮用户自己的话,[proposal] 是紧挨着它之前那轮助手的回答。
-     * 建议/提问与明确肯定都要由原文看出来;否定、纠错、普通陈述和更早轮次一律不登记。
+     * 建议/提问与明确肯定都要由原文看出来(各界面语言的说法见 [MemoryConfirmations]);否定、纠错、普通陈述和更早轮次一律不登记。
      */
     @Synchronized fun addPreviousConfirmation(confirmation: String, proposal: String, proposalStatus: String) {
         previousConfirmation = null
         if (proposalStatus != "succeeded" && proposalStatus != "unverified") return
-        if (!proposal.contains('?') && !proposal.contains('？') && !PROPOSAL.containsMatchIn(proposal)) return
+        if (!MemoryConfirmations.isProposal(proposal)) return
         val text = confirmation.trim()
-        if (text.isEmpty() || NEGATION.containsMatchIn(text) || !CONFIRMATION.containsMatchIn(text)) return
+        if (text.isEmpty() || MemoryConfirmations.negates(text) || !MemoryConfirmations.confirms(text)) return
         previousConfirmation = text
     }
 
     /** 每次任务开始清空:上一个任务里说的话不算这次的,跨轮确认也必须按本次上文重新登记。 */
     @Synchronized fun clear() {
         texts.clear()
+        earlier.clear()
         previousConfirmation = null
     }
 
@@ -49,18 +58,19 @@ class UserUtterances {
      * 局限:没加引号的中文人名、无标志字的地名认不出来(「发给王小明」);这类靠提示词和结果卡片上用户过目。
      */
     @Synchronized fun unsupportedSpecifics(content: String, quote: String): List<String> =
-        unsupportedSpecifics(content, quote, texts)
+        unsupportedSpecifics(content, quote, said())
 
     /**
      * 改一条记忆时用:同 [unsupportedSpecifics],另外把 [known](那一条原来的内容和关键词)里有的也算数——
      * 原样带过来的具体值不是新补的。「把那条改得简洁一点」时用户不会把里面的地址、数字再说一遍。
      */
     @Synchronized fun unsupportedEditSpecifics(content: String, quote: String, known: List<String>): List<String> =
-        unsupportedSpecifics(content, quote, texts + known)
+        unsupportedSpecifics(content, quote, said() + known)
 
-    /** memory_save 只有引文本身来自上一轮确认时才让那段话参与具体值核对;普通本轮写入保持原校验。 */
+    /** memory_save 只有引文本身来自上一轮确认时才让那段话参与具体值核对;其余按用户说过的话核对。 */
     @Synchronized fun unsupportedMemorySpecifics(content: String, quote: String): List<String> {
-        val sources = if (matches(quote, texts)) texts else texts + listOfNotNull(previousConfirmation)
+        val base = said()
+        val sources = if (matches(quote, base)) base else base + listOfNotNull(previousConfirmation)
         return unsupportedSpecifics(content, quote, sources)
     }
 
@@ -89,7 +99,7 @@ class UserUtterances {
     }
 
     /** 不足 2 个字的引文不算数:一两个字在哪句话里都找得到。普通写入只认本轮。 */
-    @Synchronized fun contains(quote: String): Boolean = matches(quote, texts)
+    @Synchronized fun contains(quote: String): Boolean = matches(quote, said())
 
     /** 改删记忆时用完整原话检查引文的上下文，例如引文前的否定。 */
     @Synchronized internal fun matchingCurrentMessages(quote: String): List<String> =
@@ -102,7 +112,7 @@ class UserUtterances {
     @Synchronized internal fun quotedClauses(quote: String): List<List<String>> {
         val q = norm(quote)
         if (q.length < MIN_QUOTE) return emptyList()
-        return texts.map(::norm).mapNotNull { m ->
+        return said().map(::norm).mapNotNull { m ->
             val hits = generateSequence(m.indexOf(q)) { at -> m.indexOf(q, at + 1) }.takeWhile { it >= 0 }.toList()
             if (hits.isEmpty()) null
             else clauses(m).filter { c -> hits.any { at -> c.first < at + q.length && at <= c.last } }.map { m.substring(it.first, it.last + 1) }
@@ -122,7 +132,7 @@ class UserUtterances {
 
     /** memory_save 另认已登记的上一轮明确确认;助手建议本身永远不是可引用的用户原话。 */
     @Synchronized fun containsMemoryQuote(quote: String): Boolean =
-        matches(quote, texts + listOfNotNull(previousConfirmation))
+        matches(quote, said() + listOfNotNull(previousConfirmation))
 
     private fun matches(quote: String, sources: List<String>): Boolean = matchingMessages(quote, sources).any()
 
@@ -138,9 +148,6 @@ class UserUtterances {
         const val MIN_QUOTE = 2
         // 句读(含日文逗号、阿拉伯文逗号和问号);英文句号只在后面是空白或结尾时算(3.5、example.com 里的点不算)
         val CLAUSE_END = Regex("[,،、。;；!！?？؟\\n]|\\.(?=\\s|$)")
-        val CONFIRMATION = Regex("""^(?:(?:嗯+|恩+|呃|哦|噢|啊)[\s,，。.!！~～]*)?(?:好的?|好呀|好嘞|行|可以|对的?|是的?|没错|同意|就这样|就这么|ok(?:ay)?|yes|yeah|yep|sure|correct|exactly|agreed|sounds\s+good|go\s+ahead)(?=$|[\s,，。.!！:：;；~～])""", RegexOption.IGNORE_CASE)
-        val NEGATION = Regex("""不|别|算了|取消|但是|不过|\b(?:no|not|don't|do\s+not|stop|cancel|wrong|but)\b""", RegexOption.IGNORE_CASE)
-        val PROPOSAL = Regex("""建议|推荐|可以叫|叫我|命名为|起名|名字|要不要|不如|我可以|你觉得|怎么样|suggest|recommend|how\s+about|would\s+you\s+like|shall\s+(?:i|we)|you\s+can\s+call|i\s+(?:can|could)|let['’]s""", RegexOption.IGNORE_CASE)
         val QUOTED = Regex("[「『“\"]([^「」『』“”\"\n]+)[」』”\"]")
         val DIGITS = Regex("\\d+")
         val LATIN = Regex("[A-Za-z][A-Za-z0-9._-]{2,}")

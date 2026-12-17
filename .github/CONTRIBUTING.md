@@ -27,11 +27,7 @@ Requires JDK 17 and the Android SDK (`sdk.dir` in `local.properties`, or the `AN
 ```bash
 ./gradlew :app:assembleDebug                  # debug build
 ./gradlew :app:assemblePerf                   # build for judging smoothness: precompiled and non-debuggable like release, debug-signed, installs over the debug build
-./gradlew :core:test :core:cliTest :app:testDebugUnitTest   # unit tests
-python3 -m unittest discover -s tools/i18n -v              # translation tool tests (no JDK/Android SDK)
-python3 tools/i18n/translations.py check                  # lightweight translation resource checks
-python3 -m unittest discover -s tools -p 'test_pull_logs.py' -v   # log export tool tests (adb is mocked; no phone needed)
-python3 -m unittest discover -s tools/voice-models -v      # voice pack tool tests
+tools/check.sh                                # everything CI runs; or one part: tools/check.sh core|cli|app|relay
 ./gradlew updateReadme                        # regenerate the built-in knowledge and provider lists in the READMEs
 ```
 
@@ -39,22 +35,18 @@ The debug build is not precompiled and its UI is several times slower; use the p
 
 - The repository has two modules: `:core` is pure Kotlin and holds the main loop, tools, prompts and knowledge, and can be run on a computer with unit tests and a fake model; `:app` is the Android host.
 - README sections between the `generated` markers are produced by `./gradlew updateReadme`; don't edit them by hand. Unit tests check that they are up to date.
-- The README comes in several languages. The English `README.md` at the repository root is the original; the translations are in `docs/readme/`. `README.zh-CN.md` (Simplified Chinese) has the same generated sections as `README.md`; in `README.zh-Hant.md`, `README.ja.md`, `README.ko.md` and `README.es.md` the generated sections are replaced by one sentence pointing to the English or Simplified Chinese README. `README.en.md` at the root only points to `README.md`, kept so old links still work. Each translation starts with `<!-- translated-from: README.md @ <fingerprint> -->`, where the fingerprint is the first 12 hex digits of the SHA-256 of the root README.md with the generated sections removed. After you change README.md, `ReadmeTranslationsTest` lists the stale translations and prints the new fingerprint: update the translations to match, then replace the fingerprint at the top. Translations must also keep the same number of `## ` sections and the same local images as README.md. Native speakers are welcome to improve a translation with a PR.
+- The README comes in several languages: the English `README.md` at the root is the original and the translations are in `docs/readme/`. When README.md changes, `ReadmeTranslationsTest` lists the stale translations and prints the new fingerprint to put at their top. Native speakers are welcome to improve a translation with a PR.
 - The sandbox's native binaries and bundled runtime are checked into the repository; to rebuild them see [`tools/sandbox/README.md`](../tools/sandbox/README.md).
-- For translation key checks and a multi-language reference CSV without a JDK or Android SDK, see [`tools/i18n/README.md`](../tools/i18n/README.md). These lightweight checks cover all 11 current UI languages, including Arabic and Persian, but do not replace the JVM `StringResourcesTest` checks for exact placeholders, CLDR plural rules and language registration.
+- For translation key checks and a multi-language reference CSV without a JDK or Android SDK, see [`tools/i18n/README.md`](../tools/i18n/README.md). These lightweight checks cover every UI language the resource folders define — Arabic and Persian among them — and report how many they discovered, but do not replace the JVM `StringResourcesTest` checks for exact placeholders, CLDR plural rules and language registration.
 - For on-device evaluation see [`eval/README.md`](../eval/README.md).
 
 ### CI
 
-Pull requests and pushes to `main` run on GitHub Actions ([`ci.yml`](workflows/ci.yml)); no secrets are required:
+Pull requests and pushes to `main` run on GitHub Actions ([`ci.yml`](workflows/ci.yml)); no secrets are required. The `core`, `cli`, `app` and `relay` jobs each run the matching part of [`tools/check.sh`](../tools/check.sh), so `tools/check.sh` reproduces CI locally. Repository rules that can be checked mechanically (where new pages and packages go, manifest component names, vendor lists, provider presets, third-party notices) live in `RepoRulesTest`; its failure messages say what to change.
 
-- `core (JVM)`: `./gradlew :core:test`
-- `cli (Python)`: `./gradlew :core:cliTest`, plus `tools/i18n` unit tests, translation resource checks and unit tests for the log export tool `tools/pull-logs.py` and the voice pack tools in `tools/voice-models` (Python 3.10+; CI uses 3.12)
-- `app (Android)`: `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:compileDebugAndroidTestKotlin` (device tests are compiled, not run)
-- `relay (Go)`: `go test ./...` in `companions/relay`, then `./gradlew :core:relayTest`
 - `maintainer edits allowed` ([`pr-maintainer-edits.yml`](workflows/pr-maintainer-edits.yml)): PRs from a fork fail until "Allow edits by maintainers" is checked; ticking it doesn't start a new run, so push a commit or ask a maintainer to re-run it. Organization-owned forks, where GitHub doesn't offer the option, only get a warning.
 
-Reproduce locally with the commands above. The repository pins text files to LF in `.gitattributes`: goldens, prompts and the README are compared byte-for-byte, so line endings that vary by platform (for example an old Windows checkout with `core.autocrlf=true`) make tests and goldens disagree. If your working tree is not LF, re-checkout or convert it back to LF before running the tests or `-PupdateSnapshots`.
+The repository pins text files to LF in `.gitattributes`: goldens, prompts and the README are compared byte-for-byte, so line endings that vary by platform (for example an old Windows checkout with `core.autocrlf=true`) make tests and goldens disagree. If your working tree is not LF, re-checkout or convert it back to LF before running the tests or `-PupdateSnapshots`.
 
 ### Model configuration details
 
@@ -76,6 +68,6 @@ The developer docs index and reading order are in [`docs/dev/README.en.md`](../d
 ### Releases and updates (maintainers)
 
 - Releases are published on GitHub Releases with tags `vX.Y.Z`, with the APK attached to the release.
-- Releases are built from the `perf` build type, which is signed with the project's release key. Each release carries two APKs with the same version and signature: `./gradlew :app:assemblePerf` writes `app-universal-perf.apk` (all architectures) and `app-arm64-v8a-perf.apk` (arm64-v8a native libraries only, smaller) to `app/build/outputs/apk/perf/`. Upload **`app-universal-perf.apk` first**, renamed to `Mika-vX.Y.Z.apk`, then `app-arm64-v8a-perf.apk` renamed to `Mika-vX.Y.Z-arm64.apk`: older app versions take the first `.apk` asset. Current versions take `-arm64.apk` on devices that support arm64-v8a and the all-architecture APK elsewhere. Keep the all-architecture name unchanged; the install-by-computer guide and older app versions look for it.
+- Releases are built from the `release` build type and signed with the release key plus the key-rotation lineage (see [`docs/dev/release.md`](../docs/dev/release.md)). Cut a release with `python3 tools/release/release.py`: `prepare` bumps the version, builds and verifies, `publish` pushes, tags and uploads. Each release carries two APKs with the same version and signature: `Mika-vX.Y.Z.apk` (all architectures) and `Mika-vX.Y.Z-arm64.apk` (arm64-v8a native libraries only, smaller); **upload the all-architecture APK first**. Older app versions take the first `.apk` asset. Current versions take `-arm64.apk` on devices that support arm64-v8a and the all-architecture APK elsewhere. Keep the all-architecture name unchanged; the install-by-computer guide and older app versions look for it.
 - Update checks: each time you open the app it queries `https://api.github.com/repos/wangzan101/Mika/releases/latest` and no other address.
 - After you tap "Download update" on the About page, the system download service fetches the APK in the background; you can watch progress, delete the download or retry after a failure, and it is still there after reopening the app. When it finishes, tap "Install update", allow Mika to install unknown apps the first time, then confirm on the system installer. Before installing, Mika checks the APK size, the SHA-256 published with the release asset, the package name, the version and the signing certificate, and the system installer verifies the signature again; a build you compiled and signed yourself cannot be installed over the official one without uninstalling first. If a release has no APK, the release page is opened instead.

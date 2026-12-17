@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.screen.user
 
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.screen.observation.Untrusted
 import com.wangzan101.mika.core.prompt.Feedback
 import java.time.Instant
@@ -62,7 +63,7 @@ object UserScreenPrompt {
     /** 屏上开头的几个字(跳过很短的零碎),给之前几轮那一行用;没有字为 null。 */
     fun gist(screen: UserScreen): String? {
         val text = screen.lines.map { it.text }.filter { it.length >= 2 }.joinToString(" ").ifEmpty { return null }
-        return if (text.length <= GIST_CHARS) text else text.take(GIST_CHARS) + "…"
+        return if (text.length <= GIST_CHARS) text else text.takeWhole(GIST_CHARS) + "…"
     }
 
     /** 之前一轮里用户说的话:屏幕那一行换成 [earlier],附言接在后面(一行)。不带屏幕的原样返回。 */

@@ -49,6 +49,20 @@ class GeminiModelTest {
         assertEquals("gk", req.getHeader("x-goog-api-key"))
     }
 
+    @Test fun baseUrlEndingInV1betaIsNotDoubled() = runTest {
+        server.enqueue(ok(cand("""[{"text":"ok"}]""")))
+        GeminiModel(server.url("/google/v1beta/").toString(), "gk", "gemini-x", Capabilities(true, false, 1000000, false), OkHttpClient())
+            .complete("s", user, emptyList())
+        assertEquals("/google/v1beta/models/gemini-x:generateContent", server.takeRequest().path)
+    }
+
+    @Test fun streamingBaseUrlEndingInV1betaIsNotDoubled() = runTest {
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: " + cand("""[{"text":"ok"}]""") + "\n\n"))
+        GeminiModel(server.url("/google/v1beta/").toString(), "gk", "gemini-x", Capabilities(true, false, 1000000, false), OkHttpClient())
+            .completeStreaming("s", user, emptyList()) {}
+        assertEquals("/google/v1beta/models/gemini-x:streamGenerateContent?alt=sse", server.takeRequest().path)
+    }
+
     /** 密钥被拒的回调要带上 HTTP 状态码(接线处据此区分 429 冷却与 401/403 耗尽),并就地换下一把 key 重试。 */
     @Test fun keyRejectionCallbackCarriesStatusAndRotates() = runTest {
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":{"message":"permission denied"}}"""))
@@ -59,7 +73,7 @@ class GeminiModelTest {
             server.url("/").toString().trimEnd('/'), "gk-static", "gemini-x",
             Capabilities(true, false, 1000000, false), OkHttpClient(),
             keySupplier = { keys.removeFirstOrNull() },
-            onKeyRejected = { key, retryMs, status -> rejected += Triple(key, retryMs, status) },
+            keyLedger = { key, retryMs, status -> rejected += Triple(key, retryMs, status) },
         )
         val r = m.complete("s", user, emptyList())
         assertEquals(listOf(Triple("gk-bad", null, 403)), rejected)
@@ -195,7 +209,20 @@ class GeminiModelTest {
         assertTrue(errorOf(404, err(404, "NOT_FOUND", "Gemini x is no longer available.")) is ModelError.ModelNotAvailable)
         assertEquals("models/x not found", (errorOf(404, err(404, "NOT_FOUND", "models/x not found")) as ModelError.ModelNotFound).detail)
         assertTrue(errorOf(403, err(403, "PERMISSION_DENIED", "Your project does not have access to model x")) is ModelError.ModelNotAvailable)
+        // 失效的 Key:400 + API_KEY_INVALID,按鉴权失败处理(坏 Key 才会被耗尽)
+        assertTrue(errorOf(400, err(400, "INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.")) is ModelError.Auth)
         assertEquals(503, (errorOf(503, err(503, "UNAVAILABLE", "busy")) as ModelError.Server).status)
+    }
+
+    @Test fun onlyGeminiInvalidKeyBodiesCountAsInvalidKeys() {
+        val keyed = """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID"}]}}"""
+        assertTrue(ModelHttp.isGeminiInvalidKey(400, keyed))
+        assertTrue(ModelHttp.isGeminiInvalidKey(400, """{"error":{"message":"API key not valid."}}"""))
+        // 别的 400、别的状态码都不算
+        assertFalse(ModelHttp.isGeminiInvalidKey(400, """{"error":{"code":400,"message":"Invalid value at 'contents'","status":"INVALID_ARGUMENT"}}"""))
+        assertFalse(ModelHttp.isGeminiInvalidKey(400, "Bad Request"))
+        assertFalse(ModelHttp.isGeminiInvalidKey(401, keyed))
+        assertFalse(ModelHttp.isGeminiInvalidKey(403, keyed))
     }
 
     @Test fun usage() = runTest {
@@ -207,7 +234,7 @@ class GeminiModelTest {
         server.enqueue(ok(cand("""[{"text":"x"}]""", "MAX_TOKENS")))
         assertEquals(StopReason.MaxTokens, model().complete("s", user, emptyList()).stopReason)
         server.enqueue(ok(cand("""[{"text":"x"}]""", "SAFETY")))
-        assertEquals(StopReason.Other, model().complete("s", user, emptyList()).stopReason)
+        try { model().complete("s", user, emptyList()); fail() } catch (e: ModelError) { assertTrue(e is ModelError.ContentRefused) }
         server.enqueue(ok("""{"candidates":[{"finishReason":"SAFETY"}]}"""))
         try { model().complete("s", user, emptyList()); fail() } catch (e: ModelError) { assertTrue(e is ModelError.ContentRefused) }
         server.enqueue(ok("""{"promptFeedback":{"blockReason":"SAFETY"}}"""))

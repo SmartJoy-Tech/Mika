@@ -17,7 +17,11 @@ import io.github.smartjoytech.tinyfox.a11y.TinyFoxAccessibilityService
 /** 真机测试共用:shell 连接、无障碍服务、虚拟屏上的 AndroidScreen。需要内置助手在运行(已配对、无线调试开着)且 Mika 无障碍服务已开启。 */
 object DeviceSupport {
     const val SETTINGS = "com.android.settings"
-    const val TEST_PACKAGE = "com.wangzan101.mika.test"
+    /**
+     * 测试 APK 自己的包名,按实际装上的算:`-PdevInstall` 并排装的那份是 com.wangzan101.mika.dev.test。
+     * 测试里凡是指向测试包的(组件名、链接、包名)都从这里来,别再写死,不然两份测试包同时装着时会对错包。
+     */
+    val TEST_PACKAGE: String get() = InstrumentationRegistry.getInstrumentation().context.packageName
     private var connection: ShellBinding? = null
     private val phone get() = PhoneServices.of(InstrumentationRegistry.getInstrumentation().targetContext)
 

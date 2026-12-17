@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">WeChat 후속 메시지 초안</string>
+    <string name="calls_draft_title">후속 메시지 초안</string>
     <string name="calls_draft_edit">편집</string>
     <string name="calls_draft_copy">복사</string>
     <string name="calls_draft_copied">복사됨</string>

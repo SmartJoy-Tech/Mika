@@ -25,6 +25,8 @@ class RemoteTaskApi(
     private val device: DeviceAccess? = null,
     private val history: RemoteHistory? = null,
     private val companion: Boolean = false,
+    /** 亮屏/解锁、通话、小应用:和 MCP 同一份工具([PhoneTools.HTTP_ROUTES])。 */
+    private val phone: PhoneTools? = null,
 ) {
     fun handle(req: HttpRequest): HttpResponse = try {
         req.header("accept")?.lowercase()?.let {
@@ -35,6 +37,8 @@ class RemoteTaskApi(
         route(req)
     } catch (e: ApiError) {
         error(e.status, e.code, e.message.orEmpty(), e.headers)
+    } catch (e: RemoteToolError) {
+        error(400, "invalid_argument", e.message.orEmpty())
     } catch (e: RemoteTaskError) {
         val status = when (e.code) {
             RemoteTaskError.Code.INVALID_ARGUMENT -> 400
@@ -43,7 +47,7 @@ class RemoteTaskApi(
             RemoteTaskError.Code.CONFLICT -> 409
             RemoteTaskError.Code.UNAVAILABLE -> 503
         }
-        error(status, e.code.name.lowercase(), e.message.orEmpty())
+        error(status, (e as? RemoteTaskError.General)?.apiCode ?: e.code.name.lowercase(), e.message.orEmpty())
     }
 
     private fun route(req: HttpRequest): HttpResponse {
@@ -57,12 +61,7 @@ class RemoteTaskApi(
             if (query.keys != setOf("offset")) invalid("An offset is required")
             val offset = query["offset"]?.toLongOrNull() ?: invalid("Invalid file offset")
             val (taskId, fileId) = match.destructured
-            val access = fileAccess()
-            val file = service.get(taskId).files.find { it.id == fileId }
-                ?: throw ApiError(404, "file_not_found", "No such file in this task")
-            if (offset !in 0..file.size) invalid("Invalid file offset")
-            val bytes = fileIO { access.read(taskId, file, offset) }
-            return ok(buildJsonObject { put("offset", offset); put("data", Base64.getEncoder().encodeToString(bytes)) })
+            return ok(fileChunk(service.readFile(taskId, fileId, offset)))
         }
         if (req.path.startsWith("$ROOT/history/")) return history(req, query)
         if (req.path != "$ROOT/tasks" && !EXPORT_PATH.matches(req.path) && query.isNotEmpty()) invalid("This endpoint accepts no query parameters")
@@ -73,12 +72,17 @@ class RemoteTaskApi(
                 putJsonArray("capabilities") {
                     add("tasks"); add("task_steer"); add("task_recovery")
                     if (device != null) add("device_state")
+                    if (phone?.has(DeviceTools.WAKE) == true) add("device_control")
+                    if (phone?.has(CallTools.STATE) == true) add("calls")
+                    if (phone?.has(MiniAppTools.LIST) == true) add("miniapps")
+                    if (phone?.has(MiniAppTools.IMPORT) == true) add("miniapp_import")
                     if (service.fileAccess != null) add("task_files")
-                    if (service.exportEnabled) add("run_export")
+                    if (service.exportEnabled) { add("run_export"); add("run_export_chunks") }
                     if (history != null) add("history")
                     if (companion) { add("conversations"); add("running") }
                 }
-                if (history != null) put("history_enabled", history.enabled)
+                // 历史一直开着;字段留着给旧版电脑端看
+                if (history != null) put("history_enabled", true)
                 putJsonObject("limits") {
                     put("max_wait_s", RemoteTaskService.MAX_WAIT_S)
                     put("max_goal", RemoteTaskService.MAX_GOAL)
@@ -86,6 +90,12 @@ class RemoteTaskApi(
                     put("max_steer", RemoteTaskService.MAX_STEER)
                 }
             })
+        }
+        PhoneTools.HTTP_ROUTES[req.path.removePrefix(ROOT)]?.let { (verb, tool) ->
+            val tools = phone?.takeIf { it.has(tool) } ?: throw ApiError(404, "not_found", "No such endpoint")
+            method(req, verb)
+            val args = if (verb == "GET") JsonObject(emptyMap()) else body(req, null)
+            return ok(runBlocking { tools.call(tool, args) })
         }
         if (req.path == "$ROOT/device") {
             method(req, "GET")
@@ -113,7 +123,7 @@ class RemoteTaskApi(
                         } ?: invalid("attachments must be an array")
                     }.orEmpty()
                     val requestId = if ("request_id" in b) string(b, "request_id").orEmpty() else null
-                    val task = fileIO { service.start(string(b, "goal").orEmpty(), string(b, "conversation"), requestId, ids) }
+                    val task = service.start(string(b, "goal").orEmpty(), string(b, "conversation"), requestId, ids)
                     ok(RemoteStatus.describe(task), 201)
                 }
                 else -> wrongMethod("GET, POST")
@@ -166,48 +176,44 @@ class RemoteTaskApi(
     private fun export(req: HttpRequest, id: String, query: Map<String, String>): HttpResponse {
         if (!service.exportEnabled) throw ApiError(404, "not_found", "No such endpoint")
         method(req, "GET")
-        if (query.keys.any { it != "events" }) invalid("Only events is supported")
+        if (query.keys.any { it != "events" && it != "offset" }) invalid("Only events and offset are supported")
         val jsonl = when (query["events"]) {
             null -> false
             "jsonl" -> true
             else -> invalid("events must be jsonl")
+        }
+        query["offset"]?.let {
+            val offset = it.toLongOrNull() ?: invalid("Invalid export offset")
+            return ok(exportChunk(service.exportChunk(id, jsonl, offset)))
         }
         val payload = service.export(id)
         return if (!jsonl) ok(payload.json)
         else HttpResponse.json(200, payload.jsonl, mapOf("Content-Type" to "application/x-ndjson; charset=utf-8"))
     }
 
-    private fun fileAccess() = service.fileAccess ?: throw ApiError(404, "unsupported", "Task files are unavailable")
-
     private fun upload(req: HttpRequest, id: String, action: String): HttpResponse {
         method(req, "POST")
-        val uploads = fileAccess().uploads
         if (id.isEmpty()) {
             val b = body(req, setOf("name", "size"))
             val name = string(b, "name") ?: invalid("A file name is required")
             val size = integer(b, "size") ?: invalid("A file size is required")
-            return ok(buildJsonObject { put("upload_id", fileIO { uploads.create(name, size.toLong()) }) }, 201)
+            return ok(buildJsonObject { put("upload_id", service.createUpload(name, size.toLong())) }, 201)
         }
         if (action.isNotEmpty()) {
             body(req, emptySet())
-            uploads.discard(id)
+            service.discardUpload(id)
             return ok(buildJsonObject { put("discarded", true) })
         }
         val b = body(req, setOf("offset", "data"))
         val offset = integer(b, "offset") ?: invalid("An offset is required")
         val encoded = string(b, "data") ?: invalid("A file chunk is required")
         val bytes = try { Base64.getDecoder().decode(encoded) } catch (_: IllegalArgumentException) { invalid("Invalid file chunk") }
-        val next = fileIO { uploads.append(id, offset.toLong(), bytes) }
-        return ok(buildJsonObject { put("next_offset", next) })
+        return ok(buildJsonObject { put("next_offset", service.appendUpload(id, offset.toLong(), bytes)) })
     }
-
-    private fun <T> fileIO(block: () -> T): T = try { block() }
-        catch (_: IOException) { throw ApiError(409, "file_unavailable", "The file could not be read or stored on the phone") }
 
     private fun history(req: HttpRequest, query: Map<String, String>): HttpResponse {
         method(req, "GET")
         val source = history ?: throw ApiError(404, "not_found", "History is not supported by this phone")
-        if (!source.enabled) throw ApiError(403, "history_disabled", "Allow history viewing in Connect a computer on the phone")
         if (query.keys.any { it !in setOf("offset", "limit") }) invalid("Only offset and limit are supported")
         val parts = req.path.removePrefix("$ROOT/history/").split('/')
         if (parts.firstOrNull() != "conversations" || parts.drop(1).any { !HISTORY_ID.matches(it) })
@@ -228,16 +234,16 @@ class RemoteTaskApi(
         } catch (_: IOException) {
             throw ApiError(503, "history_unavailable", "This record could not be read; try again")
         } ?: throw ApiError(404, "not_found", "The conversation, run or request is no longer available")
-        if (!source.enabled) throw ApiError(403, "history_disabled", "History viewing was turned off on the phone")
         return ok(result)
     }
 
-    private fun body(req: HttpRequest, allowed: Set<String>): JsonObject {
+    /** [allowed] 为 null:字段交给后面的工具自己核对(手机工具,和 MCP 同一套)。 */
+    private fun body(req: HttpRequest, allowed: Set<String>?): JsonObject {
         if (req.header("content-type")?.substringBefore(';')?.trim()?.lowercase() != "application/json")
             throw ApiError(415, "unsupported_media_type", "Content-Type must be application/json")
         val b = runCatching { Json.parseToJsonElement(req.body.toString(Charsets.UTF_8)) }.getOrNull() as? JsonObject
             ?: invalid("Body must be a JSON object")
-        if (b.keys.any { it !in allowed }) invalid("Unsupported request fields")
+        if (allowed != null && b.keys.any { it !in allowed }) invalid("Unsupported request fields")
         return b
     }
 
@@ -279,6 +285,17 @@ class RemoteTaskApi(
         private val RESULT = Regex("$ROOT/tasks/($ID)/files/($ID)")
         private val HISTORY_ID = Regex("[A-Za-z0-9_-]{1,80}")
         private val SPAN_ID = Regex("[a-f0-9]{16}")
+
+        /** 结果文件的一块:HTTP 和 MCP mika_download_file 同样的字段。 */
+        fun fileChunk(c: RemoteFileChunk): JsonObject = buildJsonObject {
+            put("offset", c.offset); put("data", Base64.getEncoder().encodeToString(c.bytes))
+            put("size", c.size); put("next_offset", c.nextOffset?.let(::JsonPrimitive) ?: JsonNull)
+        }
+        /** 导出的一块:HTTP `export?offset=` 和 MCP mika_export_task 的 offset 同样的字段。 */
+        fun exportChunk(c: RemoteExportChunk): JsonObject = buildJsonObject {
+            fileChunk(c.chunk).forEach { (k, v) -> put(k, v) }
+            put("sha256", c.sha256)
+        }
         fun error(status: Int, code: String, message: String, headers: Map<String, String> = emptyMap()) =
             HttpResponse.json(status, buildJsonObject { putJsonObject("error") {
                 put("code", code); put("message", message)

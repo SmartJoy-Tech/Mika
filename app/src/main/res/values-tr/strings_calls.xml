@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_title">Yapay zeka telefon aramaları</string>
+    <string name="calls_title">AI aramaları</string>
     <string name="calls_action_failed">Arama eylemi başarısız oldu. Hazır olup olmadığını kontrol edip tekrar deneyin.</string>
     <string name="calls_ai_active">Aramayı yapay zeka yürütüyor</string>
     <string name="calls_answer_pending">Otomatik yanıt bekleniyor</string>
@@ -12,12 +12,11 @@
     <string name="calls_sim">Giden SIM</string>
     <string name="calls_default">Varsayılan</string>
     <string name="calls_key_missing">Yapılandırılmadı</string>
-    <string name="calls_profile">Arama yapılandırması</string>
     <string name="calls_auto_answer">Gelen aramaları otomatik yanıtla</string>
     <string name="calls_all_incoming">Tüm gelen numaraları dahil et</string>
     <string name="calls_all_note">Liste dışındaki numaraları ve bilinmeyen arayanları içerir</string>
     <string name="calls_allowlist">İzin verilen gelen numaralar</string>
-    <string name="calls_privacy_note">Arama sesi yalnızca yapay zeka yürütmesi sırasında seçilen ses hizmetine gönderilir. Hiçbir ses kaydı saklanmaz. Deşifreler bu telefonda şifrelenir; istediğiniz an Bizzat konuş\'u kullanın.</string>
+    <string name="calls_privacy_note">Arama sesi yalnızca yapay zekâ aramayı yürütürken ses hizmetine gider. Varsayılan olarak kayıt yapılmaz.</string>
     <string name="calls_history_empty">Henüz yapay zeka arama kaydı yok</string>
     <string name="calls_collapse">Daralt</string>
     <string name="calls_transcript">Deşifreyi göster</string>
@@ -33,12 +32,9 @@
     <string name="calls_save">Kaydet</string>
     <string name="calls_cancel">İptal</string>
     <string name="calls_greeting">Karşılama</string>
-    <string name="calls_instructions">Amaç ve talimatlar</string>
-    <string name="calls_duration">En fazla yapay zeka saniyesi (0 = sınırsız, 15–600)</string>
+    <string name="calls_greeting_empty">Karşılama yok; önce karşı tarafın konuşmasını bekle</string>
     <string name="calls_speaker">Ses kimliği</string>
     <string name="calls_audio_route">Arama ses yolu</string>
-    <string name="calls_audio_verified">Bu telefonda her iki tarafın da yapay zeka aramalarını duyabildiğini onayladım</string>
-    <string name="calls_verify_note">Önce manuel bir test araması yapın veya yanıtlayın ve her iki yönü de onaylayın, sonra otomatik yanıtlamayı etkinleştirin.</string>
     <string name="calls_tool_state">Arama durumu</string>
     <string name="calls_tool_dial">Arama yap</string>
     <string name="calls_tool_hangup">Aramayı kapat</string>
@@ -63,7 +59,6 @@
     <string name="calls_no_transcript">Bu arama için deşifre kaydedilmedi.</string>
     <string name="calls_only_list">Yalnızca listedeki numaralar</string>
     <string name="calls_original_transcript">Arama deşifresi</string>
-    <string name="calls_rules">Yanıtlama kuralları</string>
     <string name="calls_setup_shell">Önce yerleşik Mika asistanını bağlayın.</string>
     <string name="calls_sim_preferred">Tercih edilen SIM: %1$s</string>
     <string name="calls_sim_unavailable">Tercih edilen SIM kullanılamıyor. Başka bir SIM seçin.</string>
@@ -91,6 +86,9 @@
     <string name="calls_history_search">Numara, sonuç veya deşifre ara</string>
     <string name="calls_history_write_failed">Arama geçmişi bu telefona kaydedilemedi. Son değişiklikler kalıcı olmayabilir.</string>
     <string name="calls_instructions_entry">Yapay zeka için talimatlar</string>
+    <string name="calls_notes_moved_situation">Tüm aramalar</string>
+    <string name="calls_notes_moved_title">Arama notları</string>
+    <string name="calls_instructions_count">%1$d etkin</string>
     <string name="calls_live_transcript">Canlı deşifre</string>
     <string name="calls_live_waiting">Konuşma bekleniyor…</string>
     <string name="calls_cancel_ai_answer">Yapay zeka yanıtını iptal et</string>
@@ -136,8 +134,9 @@
     <string name="calls_default_greeting">Merhaba, ben yapay zeka telefon asistanı Mika. İletmemi istediğiniz bir şey var mı?</string>
     <string name="calls_task_greeting">Merhaba, ben yapay zeka telefon asistanı Mika. Şimdi konuşmak için uygun bir zaman mı?</string>
     <string name="calls_closing_line">Süremiz neredeyse doldu, burada bitirelim. Hoşça kalın.</string>
-    <string name="calls_audio_probe_ready">Ses yolu hazır ancak çift yönlü ses için yine de canlı bir test araması gerekiyor</string>
+    <string name="calls_audio_probe_ready">Ses yolu hazır</string>
     <string name="calls_audio_probe_unavailable">Yerleşik yardımcı arama sesini algılayamadı</string>
+    <string name="calls_audio_needs_shell">Arama sesi shell olarak çalışmalı, ancak yardımcı root olarak çalışıyor. Shizuku\'yu root yerine kablosuz hata ayıklama ile başlatın ya da Mika\'da Shell taşıma ayarını Kablosuz hata ayıklama yapın.</string>
     <string name="calls_history_summary_updated">Özet güncellendi</string>
     <string name="calls_voice_briefing_left_foreground">Ön plandan ayrılındı, arama yapılmadı</string>
     <string name="calls_voice_briefing_greeting">Lütfen bu aramanın ne için olduğunu anlatın, dinliyorum.</string>
@@ -152,4 +151,15 @@
     <string name="calls_result_handed_off_to_dialer">Sistem çeviriciye devredildi</string>
     <string name="calls_result_answer_canceled">Yapay zeka yanıtlama iptal edildi</string>
     <string name="calls_label_value">%1$s: %2$s</string>
+    <string name="calls_prepare_done">Arama yardımcısı modu ayarlandı</string>
+    <string name="calls_turned_off_dialer_works">Yapay zeka aramaları kapatıldı; sistem çeviricisi her zamanki gibi çalışıyor</string>
+    <string name="calls_audio_conflict_hint">Aramalarda yalnızca bir taraf duyuluyorsa, otomatik arama kaydı veya yapay zekâ arama asistanı gibi telefondaki başka bir özellik arama sesini kullanıyor olabilir. Kapatıp yeniden deneyin.</string>
+    <string name="calls_audio_conflict_hint_xiaomi">Xiaomi, Redmi ve POCO telefonlarda: Telefon uygulamasının ayarlarında otomatik arama kaydını ve yapay zekâ arama asistanını (Xiao Ai aramaları) kapatın.</string>
+    <string name="calls_voice_openai_key">OpenAI API anahtarı</string>
+    <string name="calls_audio_check_title">İki taraf da birbirini duydu mu?</string>
+    <string name="calls_audio_check_text">O yapay zeka aramasında Mika ve karşı taraf birbirini duydu mu? Arama kaydında neyin duyulduğu görünür.</string>
+    <string name="calls_audio_check_ok">Evet</string>
+    <string name="calls_audio_check_bad">Hayır</string>
+    <string name="calls_audio_check_off">Otomatik yanıt kapatıldı. “%1$s” bölümünde başka bir yol deneyip yeniden açın.</string>
+    <string name="calls_audio_check_note">İlk yapay zeka aramasından sonra Mika, iki tarafın birbirini duyup duymadığını bir kez sorar. Duymadıysa otomatik yanıt kapanır.</string>
 </resources>

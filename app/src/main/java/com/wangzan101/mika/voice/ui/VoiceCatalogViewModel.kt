@@ -8,7 +8,6 @@ import com.wangzan101.mika.voice.model.MigrationResult
 import com.wangzan101.mika.voice.model.SttSelectionController
 import com.wangzan101.mika.voice.model.TtsSelectionController
 import com.wangzan101.mika.voice.model.VoiceAccountManager
-import com.wangzan101.mika.voice.model.VoiceCapability
 import com.wangzan101.mika.voice.model.VoiceCatalogSnapshot
 import com.wangzan101.mika.voice.model.VoiceCatalogStore
 import com.wangzan101.mika.voice.model.VoiceCredentials
@@ -171,26 +170,21 @@ class VoiceCatalogViewModel(
         catalog.deleteModel(ref)
     }
 
-    fun deleteService(serviceId: String) {
-        if (serviceId == SttSelectionController.SYSTEM_STT_SERVICE.id) return
-        catalog.deleteService(serviceId)
+    fun deleteService(serviceId: String, onResult: (Boolean) -> Unit) {
+        onResult(manager.deleteVoiceService(serviceId))
     }
 
     fun providerVoiceUsage(providerId: String): List<VoiceModelRef> = manager.providerVoiceUsage(providerId)
 
-    /** Edits one capability's endpoint; also invalidates that capability's verification in the catalog. */
-    fun updateEndpoint(ref: VoiceModelRef, endpoint: String) {
-        val model = catalog.requireModel(ref)
-        val updated = when (ref.capability) {
-            VoiceCapability.STT -> model.copy(stt = model.stt?.copy(endpoint = endpoint))
-            VoiceCapability.TTS -> model.copy(tts = model.tts?.copy(endpoint = endpoint))
-            VoiceCapability.REALTIME -> model.copy(realtime = model.realtime?.copy(endpoint = endpoint))
-        }
-        catalog.upsertModel(updated)
-    }
+    /** The current (non-decrypting) configuration fingerprint for [ref]; see [probeKey]. */
+    fun probeFingerprint(ref: VoiceModelRef): String? = probeKey(ref)
 
-    /** The current (non-decrypting) configuration fingerprint for [ref], or null while the catalog is unreadable. */
-    fun probeFingerprint(ref: VoiceModelRef): String? = runCatching { probe.connection(ref) }.getOrNull()
+    /**
+     * 测试状态的键:配置指纹;配置解析不出来(借用的对话账号不在了、目录读不出……)时用这条引用本身。
+     * 「保存并测试」在点按里同步开始测试,这里不能抛:解析失败照样开测,由后台那一步报出原因,界面显示失败而不是闪退。
+     */
+    private fun probeKey(ref: VoiceModelRef): String =
+        runCatching { probe.connection(ref) }.getOrElse { "unresolved:${ref.serviceId}|${ref.modelId}|${ref.capability}" }
 
     /** Current probe progress for [ref], looked up by its configuration fingerprint. */
     fun probeState(ref: VoiceModelRef): VoiceProbeUi {
@@ -201,14 +195,12 @@ class VoiceCatalogViewModel(
     // ---------- probes ----------
 
     /**
-     * Starts an async probe, capturing the current configuration fingerprint. Completing the returned deferred
+     * Starts a probe, capturing the current configuration fingerprint. Completing the returned deferred
      * with [ProbeResult.Success] verifies the model only while that fingerprint still matches; cancellation and
      * late completions leave the verification unchanged.
      */
-    fun probeAsync(ref: VoiceModelRef): CompletableDeferred<ProbeResult> = startProbe(ref).first
-
     private fun startProbe(ref: VoiceModelRef): Pair<CompletableDeferred<ProbeResult>, String> {
-        val fingerprint = probe.connection(ref)
+        val fingerprint = probeKey(ref)
         stopOtherProbes(except = fingerprint)
         stopFingerprint(fingerprint)
         setProbe(fingerprint, VoiceProbeUi.Running)

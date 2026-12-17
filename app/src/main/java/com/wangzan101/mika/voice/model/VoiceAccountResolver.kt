@@ -9,6 +9,7 @@ import com.wangzan101.mika.settings.hasKey
 import com.wangzan101.mika.settings.providerKey
 import com.wangzan101.mika.settings.providerKeys
 import com.wangzan101.mika.core.model.keyRejectionOf
+import com.wangzan101.mika.core.model.KeyLedger
 import com.wangzan101.mika.core.model.withKeyRotation
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
@@ -23,8 +24,8 @@ interface VoiceProviderAccountSource {
     fun headers(provider: Provider): Map<String, String>
     /** 这家密钥池里有几把密钥;只有一把时没得轮换。 */
     fun keyCount(id: String): Int = 1
-    /** 上游拒了 [key]:和对话模型同一处记账(429 冷却,401/403 耗尽),见 [KeyPoolManager.markRejected]。 */
-    fun rejectKey(id: String, key: String, status: Int, retryAfterMs: Long?) {}
+    /** 每把密钥用下来的结果:和对话模型同一处记账(429 冷却,401/403 耗尽,用成功了恢复可用),见 [KeyPoolManager.ledger]。 */
+    fun keyLedger(id: String): KeyLedger = KeyLedger { _, _, _ -> }
 }
 
 class ProviderStoreVoiceAccountSource(private val store: ProviderStore) : VoiceProviderAccountSource {
@@ -37,8 +38,7 @@ class ProviderStoreVoiceAccountSource(private val store: ProviderStore) : VoiceP
     override fun keyRevision(id: String): Long = store.providerKeyRevisions.value[id] ?: 0L
     override fun headers(provider: Provider): Map<String, String> = store.clientHeaders(provider)
     override fun keyCount(id: String): Int = store.providerKeys(id).size
-    override fun rejectKey(id: String, key: String, status: Int, retryAfterMs: Long?) =
-        KeyPoolManager.shared.markRejected(id, key, status, retryAfterMs)
+    override fun keyLedger(id: String): KeyLedger = KeyPoolManager.shared.ledger(id)
 }
 
 sealed interface ResolvedAccount {
@@ -95,6 +95,9 @@ class VoiceAccountResolver(
     constructor(store: ProviderStore, owned: VoiceOwnedAccountSource) :
         this(ProviderStoreVoiceAccountSource(store), owned)
 
+    /** 聊天账号的接口地址;账号不在了返回 null。 */
+    fun providerBaseUrl(providerId: String): String? = providers.provider(providerId)?.baseUrl
+
     fun resolve(service: VoiceService): ResolvedAccount = when (val source = service.account) {
         is VoiceAccount.ExistingProvider -> {
             val provider = providers.provider(source.providerId) ?: throw VoiceModelError.MissingAccount(source.providerId)
@@ -149,10 +152,11 @@ class VoiceAccountResolver(
         val result = withKeyRotation(
             // 和对话模型的 keySupplier 一样每次请求现取:轮询、跳过冷却中的密钥都在池里做
             nextKey = { providers.activeApiKey(providerId) ?: resolvedKey },
-            rejected = { key, retryAfterMs, status -> providers.rejectKey(providerId, key, status, retryAfterMs) },
+            ledger = providers.keyLedger(providerId),
             rejectionOf = { outcome: Result<T> ->
                 outcome.exceptionOrNull()?.takeIf { mayRetry() }?.let(::keyRejectionOf)
             },
+            succeeded = { outcome -> outcome.isSuccess },
             send = { key ->
                 val keyed = model.copy(account = account.copy(credentials = VoiceCredentials(apiKey = key.orEmpty())))
                 try {

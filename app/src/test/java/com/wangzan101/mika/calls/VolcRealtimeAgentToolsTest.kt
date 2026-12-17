@@ -1,5 +1,6 @@
 package com.wangzan101.mika.calls
 
+import com.wangzan101.mika.core.assembly.DeskToolIndex
 import com.wangzan101.mika.core.frontdesk.DeskPersona
 import com.wangzan101.mika.core.frontdesk.DeskPrompt
 import com.wangzan101.mika.core.prompt.PersonaPrompt
@@ -66,7 +67,7 @@ class VolcRealtimeAgentToolsTest {
             val created = create.getValue("session").jsonObject
             val instructions = created.getValue("instructions").jsonPrimitive.content
             // 前台说明在前,开场的任务板接在后面。
-            assertTrue(instructions.startsWith(DeskPrompt.user(spoken = true)))
+            assertTrue(instructions.startsWith(DeskPrompt.user(spoken = true, toolIndex = DeskToolIndex.text)))
             assertTrue(instructions.endsWith("照着说。"))
             assertFalse(created.containsKey("tools"))
             peer().send("""{"type":"session.created","session":{"id":"local"}}""")
@@ -96,7 +97,7 @@ class VolcRealtimeAgentToolsTest {
             val create = nextMessage()
             assertEquals("session.create", create.type)
             val instructions = create.getValue("session").jsonObject.getValue("instructions").jsonPrimitive.content
-            assertEquals(DeskPrompt.user(spoken = true), instructions)
+            assertEquals(DeskPrompt.user(spoken = true, toolIndex = DeskToolIndex.text), instructions)
             assertEquals("session.update", nextMessage().type)
             finish(session)
         }
@@ -120,11 +121,16 @@ class VolcRealtimeAgentToolsTest {
         }
     }
 
-    @Test fun agentToolsFailFastOnTheOpenAiProtocol() {
-        val error = runCatching {
-            VolcRealtimeConfig(agentTools = true, protocol = CallVoiceProtocol.OPENAI_REALTIME)
-        }.exceptionOrNull()
-        assertTrue(error is IllegalArgumentException)
+    @Test fun agentToolsRideOnTheOpenAiProtocol() {
+        val config = VolcRealtimeConfig(agentTools = true, protocol = CallVoiceProtocol.OPENAI_REALTIME)
+        val session = Json.parseToJsonElement(OpenAiCallProtocol.configure(config))
+            .jsonObject.getValue("session").jsonObject
+        val names = session.getValue("tools").jsonArray
+            .map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertEquals(DeskTools.specs(DeskToolSet.User).map { it.getValue("name").jsonPrimitive.content }, names)
+        // 前台说明要跟着进场,否则模型不知道自己该派单
+        val instructions = session.getValue("instructions").jsonPrimitive.content
+        assertTrue(instructions.contains(DeskPrompt.user(spoken = true, persona = config.deskPersona, toolIndex = DeskToolIndex.text)))
     }
 
     @Test fun dispatchCallsArriveWithFullLengthWordsAndGetResults() = runBlocking {
@@ -358,7 +364,7 @@ class VolcRealtimeAgentToolsTest {
         val config = VolcRealtimeConfig(systemPrompt = "任务板", agentTools = true, deskPersona = DeskPersona("小薇", layer))
         val session = Json.parseToJsonElement(VolcRealtimeProtocol.create("e1", config)).jsonObject.getValue("session").jsonObject
         val instructions = session.getValue("instructions").jsonPrimitive.content
-        assertEquals(DeskPrompt.user(spoken = true, persona = DeskPersona("小薇", layer)) + "\n\n任务板", instructions)
+        assertEquals(DeskPrompt.user(spoken = true, persona = DeskPersona("小薇", layer), toolIndex = DeskToolIndex.text) + "\n\n任务板", instructions)
         assertTrue(instructions.contains(layer))
     }
 }

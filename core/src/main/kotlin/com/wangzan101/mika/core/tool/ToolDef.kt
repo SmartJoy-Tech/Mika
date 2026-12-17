@@ -51,6 +51,15 @@ internal fun strArray(d: String, max: Int) = buildJsonObject {
     put("items", buildJsonObject { put("type", "string") })
 }
 
+/** 一个 JSON 对象参数(键由调用方定,比如动作的参数)。 */
+internal fun obj(d: String) = buildJsonObject { put("type", "object"); put("description", d) }
+
+/** 一组 JSON 对象(清单补丁、文件改动这类)。 */
+internal fun objArray(d: String, max: Int) = buildJsonObject {
+    put("type", "array"); put("description", d); put("maxItems", max)
+    put("items", buildJsonObject { put("type", "object") })
+}
+
 /**
  * 每个工具附带的 reason(用意说明)的说法。完整语义(为什么、给用户看、用用户语言)已在 principles 里写一次,
  * 这里只留一个把字段和「这一步的标签」挂上钩的短指针,免得同一段话在几十个工具的 schema 里重复。

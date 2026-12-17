@@ -1,49 +1,69 @@
 package com.wangzan101.mika.settings
 
+import com.wangzan101.mika.core.model.OpenAiVideos
 import com.wangzan101.mika.settings.FeatureFlagsCapsuleTest.MemoryPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class VideoSettingsTest {
-    @Test fun freshDefaultsAreOffWithOneVideoPerTask() {
-        val settings = VideoSettings(MemoryPrefs())
-        val state = settings.state.value
-        assertFalse(state.enabled)
-        assertNull(state.choice)
-        assertEquals(1, state.maxPerTask)
-        // 没选服务商:核对结果是 None,TaskRun 不建生成端口
-        assertEquals(VideoSelection.None, VideoProviders.resolve(state.choice, emptyList()))
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val reverse = object : KeyCipher {
+        override fun encrypt(plain: ByteArray) = plain.reversedArray()
+        override fun decrypt(data: ByteArray) = data.reversedArray()
     }
 
-    @Test fun choiceAndDefaultsSurviveARestart() {
+    @Test fun choosingAServiceAndModelTurnsVideoOn() {
+        val settings = VideoSettings(MemoryPrefs())
+        assertFalse(settings.state.value.active)
+        assertEquals(VideoSelection.None, VideoProviders.resolve(settings.state.value.choice, emptyList()))
+        settings.setChoice(VideoChoice("p1", "", "ark-seedance"))
+        assertFalse(settings.state.value.active)
+        settings.setChoice(VideoChoice("p1", "seedance", "ark-seedance"))
+        assertTrue(settings.state.value.active)
+        settings.setChoice(null)
+        assertFalse(settings.state.value.active)
+    }
+
+    @Test fun oldSettingsWithTheSwitchOffKeepTheirChoice() {
         val prefs = MemoryPrefs()
-        val settings = VideoSettings(prefs)
-        val choice = VideoChoice("p1", "seedance-model", "ark-seedance")
-        settings.setChoice(choice)
-        settings.setEnabled(true)
-        settings.setMaxPerTask(3)
-        settings.setDurationSec(8)
-        settings.setAspect("9:16")
-        settings.setResolution("1080p")
-
-        val restarted = VideoSettings(prefs).state.value
-        assertEquals(choice, restarted.choice)
-        assertTrue(restarted.enabled)
-        assertEquals(3, restarted.maxPerTask)
-        assertEquals(8, restarted.durationSec)
-        assertEquals("9:16", restarted.aspect)
-        assertEquals("1080p", restarted.resolution)
+        prefs.edit().putString(
+            "video_settings",
+            """{"enabled":false,"maxPerTask":3,"durationSec":8,"providerId":"p1","model":"m","protocol":"ark-seedance"}""",
+        ).apply()
+        val state = VideoSettings(prefs).state.value
+        assertEquals(VideoChoice("p1", "m", "ark-seedance"), state.choice)
+        assertTrue(state.active)
     }
 
-    @Test fun perTaskAllowanceIsCapped() {
-        val settings = VideoSettings(MemoryPrefs())
-        settings.setMaxPerTask(99)
-        assertEquals(VideoSettingsState.MAX_PER_TASK_LIMIT, settings.state.value.maxPerTask)
-        settings.setMaxPerTask(0)
-        assertEquals(1, settings.state.value.maxPerTask)
+    @Test fun addedServiceIsSelectedAndSurvivesARestartWithItsKeyEncrypted() {
+        val prefs = MemoryPrefs()
+        val settings = VideoSettings(prefs, reverse)
+        val s = settings.addService("Relay", "https://relay.test/v1", "sk-vid", OpenAiVideos.id, "sora-2")
+        assertEquals(VideoChoice(s.id, "sora-2", OpenAiVideos.id), settings.state.value.choice)
+        assertFalse(prefs.getString("video_service_keys", "")!!.contains("sk-vid"))
+
+        val restarted = VideoSettings(prefs, reverse)
+        assertEquals(listOf(s), restarted.state.value.services)
+        assertEquals("sk-vid", restarted.serviceKey(s.id))
+
+        restarted.removeService(s.id)
+        assertTrue(restarted.state.value.services.isEmpty())
+        assertNull(restarted.state.value.choice)
+        assertNull(restarted.serviceKey(s.id))
+    }
+
+    @Test fun addedServiceBuildsAVideoModelWithoutBeingAProvider() {
+        val store = ProviderStore(tmp.root, AesGcmKeyCipher { error("No credentials in this fixture") })
+        val settings = VideoSettings(MemoryPrefs(), reverse)
+        settings.addService("Relay", "https://relay.test/v1", "k", OpenAiVideos.id, "sora-2")
+        assertEquals("sora-2", store.videoModel(settings.state.value.choice, settings)?.name)
+        assertTrue(store.providers.value.isEmpty())
     }
 
     @Test fun badJsonFallsBackToDefaults() {
@@ -54,9 +74,8 @@ class VideoSettingsTest {
 
     @Test fun anUnknownProtocolIsKeptButNeverResolves() {
         val prefs = MemoryPrefs()
-        prefs.edit().putString("video_settings", """{"enabled":true,"providerId":"p1","model":"m","protocol":"later-protocol"}""").apply()
+        prefs.edit().putString("video_settings", """{"providerId":"p1","model":"m","protocol":"later-protocol"}""").apply()
         val state = VideoSettings(prefs).state.value
-        assertTrue(state.enabled)
         assertEquals(VideoChoice("p1", "m", "later-protocol"), state.choice)
         val ark = Provider("p1", "Ark", ProviderConfig.Kind.OpenAiCompat, "https://ark.cn-beijing.volces.com/api/v3")
         assertEquals(
@@ -67,7 +86,7 @@ class VideoSettingsTest {
 
     @Test fun aChoiceWithoutProviderOrProtocolIsDropped() {
         val prefs = MemoryPrefs()
-        prefs.edit().putString("video_settings", """{"enabled":true,"model":"m","protocol":"ark-seedance"}""").apply()
+        prefs.edit().putString("video_settings", """{"model":"m","protocol":"ark-seedance"}""").apply()
         assertNull(VideoSettings(prefs).state.value.choice)
     }
 }

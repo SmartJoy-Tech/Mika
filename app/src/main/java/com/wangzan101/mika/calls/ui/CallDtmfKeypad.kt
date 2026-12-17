@@ -1,6 +1,8 @@
 package com.wangzan101.mika.calls.ui
 
 import com.wangzan101.mika.ui.components.MikaTextField
+import com.wangzan101.mika.ui.components.ButtonKind
+import com.wangzan101.mika.ui.components.MikaButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -91,7 +93,7 @@ internal fun CallDtmfKeypadDialog(
                 }
                 if (blocked || feedback != null) {
                     Text(
-                        text = if (blocked) stringResource(R.string.calls_dtmf_sending) else feedback?.message.orEmpty(),
+                        text = if (blocked) stringResource(R.string.calls_dtmf_sending) else feedback?.text?.display().orEmpty(),
                         style = MikaType.Caption,
                         color = if (feedback?.ok == false) MaterialTheme.colorScheme.error else colors.ink2,
                         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("call-dtmf-status"),
@@ -147,15 +149,16 @@ internal fun CallDtmfKeypadDialog(
                     }
                     if (batch) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { input = input.dropLast(1); feedback = null },
+                            MikaButton(
+                                stringResource(R.string.calls_dtmf_delete), { input = input.dropLast(1); feedback = null },
+                                Modifier.weight(1f).testTag("call-dtmf-delete"),
+                                kind = ButtonKind.Secondary, enabled = !blocked && input.isNotEmpty(),
+                            )
+                            MikaButton(
+                                stringResource(R.string.calls_dtmf_send), { send(input) },
+                                Modifier.weight(1f).testTag("call-dtmf-send"),
                                 enabled = !blocked && input.isNotEmpty(),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("call-dtmf-delete"),
-                            ) { Text(stringResource(R.string.calls_dtmf_delete)) }
-                            Button(
-                                onClick = { send(input) }, enabled = !blocked && input.isNotEmpty(),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("call-dtmf-send"),
-                            ) { Text(stringResource(R.string.calls_dtmf_send)) }
+                            )
                         }
                     }
                 }

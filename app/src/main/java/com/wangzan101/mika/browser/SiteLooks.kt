@@ -1,6 +1,7 @@
 package com.wangzan101.mika.browser
 
 import com.wangzan101.mika.core.cap.web.WebUrlPolicy
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.workspace.AtomicFiles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -195,7 +196,7 @@ return JSON.stringify({site:m('meta[property="og:site_name"]')||m('meta[name="ap
 
     private fun clean(s: String?): String? {
         val t = s?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return if (t.length > MAX_LEN) t.take(MAX_LEN).trimEnd() else t
+        return if (t.length > MAX_LEN) t.takeWhole(MAX_LEN).trimEnd() else t
     }
 }
 

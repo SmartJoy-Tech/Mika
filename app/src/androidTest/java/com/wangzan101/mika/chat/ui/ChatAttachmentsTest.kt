@@ -405,26 +405,22 @@ class ChatAttachmentsTest {
                     onDeviceFiles = null,
                     onPaste = {},
                     onTeach = {},
-                    onChecklists = {},
-                    onWorkflows = {},
                     tasks = emptyList(),
                     onPickTask = {},
                     onPickSkill = {},
                 )
             }
         }
-        // 第一排四个按钮,中间教 Mika 和技能,下面一行「常用」
+        // 第一排四个按钮,中间教 Mika 和技能,下面一行「常用任务」
         listOf("plus-camera", "plus-album", "plus-files", "plus-clipboard", "plus-teach", "plus-skills")
             .forEach { compose.onNodeWithTag(it).assertExists() }
-        compose.onNodeWithText("常用").assertExists()
-        // 浏览器、清单、流程不再直接列在面板上
+        compose.onNodeWithText("常用任务").assertExists()
+        // 浏览器不直接列在面板上
         compose.onAllNodesWithText("浏览器").assertCountEquals(0)
+        // 「常用任务」里只有常用任务,没有已存清单和流程
+        compose.onNodeWithText("常用任务").performClick()
         compose.onAllNodesWithText("已存清单").assertCountEquals(0)
-        // 「常用」里是常用说法,再往下是已存清单和流程
-        compose.onNodeWithText("常用").performClick()
-        compose.onNodeWithText("常用说法").assertExists()
-        compose.onNodeWithText("已存清单").assertExists()
-        compose.onNodeWithText("流程").assertExists()
+        compose.onAllNodesWithText("流程").assertCountEquals(0)
     }
 
     @Test fun plusSheetHasChangeModelRow() {
@@ -437,7 +433,7 @@ class ChatAttachmentsTest {
                     mainModel = MainModelUi(available = true, label = "DeepSeek V3"),
                     onMainModel = { opened++ },
                     onDismiss = {}, onPicked = {}, onToggle = { false }, onFull = {}, onDeviceFiles = null, onPaste = {},
-                    onTeach = {}, onChecklists = {}, onWorkflows = {}, tasks = emptyList(), onPickTask = {}, onPickSkill = {},
+                    onTeach = {}, tasks = emptyList(), onPickTask = {}, onPickSkill = {},
                 )
             }
         }

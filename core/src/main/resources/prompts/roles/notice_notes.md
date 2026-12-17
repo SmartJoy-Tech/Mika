@@ -33,9 +33,9 @@ Rules:
   user agreed to ..." and never a fact about the user.
 - Skip only what carries nothing: ads with nothing specific, system chatter,
   stickers and greetings, repeated reminders that say nothing new.
-- Never include passwords, verification codes, card numbers, identity
-  numbers, precise addresses, links or long reference numbers. Amounts, dates
-  and times are fine.
+- Never include passwords, verification codes, card numbers or identity
+  numbers. Keep tracking and order numbers, phone numbers, links, addresses,
+  amounts, dates and times when they matter: the user may look for them later.
 - Write in the language named on the first line of the input. Each note is
   one or two full sentences, at most 240 characters; at most 10 notes. An
   empty list is right only when nothing in the batch says anything.

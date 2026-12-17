@@ -61,12 +61,29 @@ class ScheduleTaskTest {
             calendarTime = "08:00", calendarZone = "UTC"))
         admin.beforeEdit = { admin.plan = admin.plan.copy(goal = "latest", idleOnly = true) }
         val result = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = admin)
-            .execute(Part.ToolCall("e", "schedule_task", """{"op":"edit","triggerId":"plan","enabled":false}"""), ActionPass())
+            .execute(Part.ToolCall("e", "schedule_task", """{"op":"edit","triggerId":"plan","cooldownMinutes":0}"""), ActionPass())
         assertEquals("true", result.content["changed"].toString())
         assertEquals(first, admin.plan.nextAtMs)
         assertEquals("latest", admin.plan.goal)
         assertTrue(admin.plan.idleOnly)
-        assertFalse(admin.plan.enabled)
+    }
+
+    @Test fun modelEditCanMoveADelayedCalendarStartEarlier() = runBlocking {
+        var saved: TriggerDefinition? = null
+        val create = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(true) })
+        val created = create.execute(Part.ToolCall("c", "schedule_task",
+            """{"goal":"drink water","reminder":"drink water","repeatAt":"08:00","repeatZone":"UTC","at":"2099-01-08T08:00:00Z"}"""), ActionPass())
+        assertEquals("true", created.content["scheduled"].toString())
+        val plan = checkNotNull(saved)
+        assertEquals(java.time.Instant.parse("2099-01-08T08:00:00Z").toEpochMilli(), plan.nextAtMs)
+
+        val admin = EditingAdmin(plan)
+        val result = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = admin)
+            .execute(Part.ToolCall("e", "schedule_task",
+                """{"op":"edit","triggerId":"${plan.id}","at":"2099-01-01T08:00:00Z"}"""), ActionPass())
+
+        assertEquals("true", result.content["changed"].toString())
+        assertEquals(java.time.Instant.parse("2099-01-01T08:00:00Z").toEpochMilli(), admin.plan.nextAtMs)
     }
 
     @Test fun editingAnExpiredDisabledOneShotDoesNotResumeOrRescheduleIt() = runBlocking {
@@ -78,9 +95,73 @@ class ScheduleTaskTest {
         assertFalse(admin.plan.enabled)
         val resumed = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = admin)
             .execute(Part.ToolCall("resume", "schedule_task", """{"op":"edit","triggerId":"plan","enabled":true}"""), ActionPass())
-        assertEquals("false", resumed.content["changed"].toString())
-        assertEquals("\"TimeNotFuture\"", resumed.content["detail"].toString())
+        assertEquals("false", resumed.content["enabled"].toString())
+        assertEquals(1000, admin.plan.nextAtMs)
         assertFalse(admin.plan.enabled)
+    }
+
+    /**
+     * 改计划和开 / 关是两件事:edit 不管带不带 enabled、改的是哪种时间,都不拨开关(真机上模型给暂停的每天计划改钟点时
+     * 自己带了 enabled:true)。还关着时结果里写明是用户暂停的、要先问,带了和结果相反的 enabled 时说明 edit 不管开关。
+     */
+    @Test fun editNeverTurnsAPlanOnOrOffAndTellsTheModelWhy() = runBlocking {
+        val paused = TriggerDefinition("plan", "conversation", "看天气", java.time.Instant.parse("2099-01-01T23:00:00Z").toEpochMilli(),
+            calendarTime = "07:00", calendarZone = "Asia/Shanghai", enabled = false)
+        for (change in listOf(""""repeatAt":"09:00"""", """"repeatTimes":["09:00","21:00"]""", """"intervalMinutes":60""",
+            """"at":"2099-10-26T09:00:00+08:00","repeatAt":""""", """"goal":"看天气和空气"""")) {
+            for (enabled in listOf(""","enabled":true""", "")) {
+                val admin = EditingAdmin(paused)
+                val result = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = admin)
+                    .execute(Part.ToolCall("e", "schedule_task", """{"op":"edit","triggerId":"plan",$change$enabled}"""), ActionPass())
+                assertEquals("$change ${result.content}", "true", result.content["changed"].toString())
+                assertFalse(change, admin.plan.enabled)
+                assertEquals("false", result.content["enabled"].toString())
+                val note = result.content["note"].toString()
+                assertTrue(note, "still paused" in note && "do not call resume" in note)
+                assertEquals(enabled.isNotEmpty(), "edit does not turn plans on or off" in note)
+            }
+        }
+        val on = EditingAdmin(paused.copy(enabled = true))
+        val kept = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = on)
+            .execute(Part.ToolCall("e", "schedule_task", """{"op":"edit","triggerId":"plan","repeatAt":"09:00","enabled":false}"""), ActionPass())
+        assertTrue(on.plan.enabled)
+        assertTrue("op=pause" in kept.content["note"].toString())
+        val quiet = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = on)
+            .execute(Part.ToolCall("e", "schedule_task", """{"op":"edit","triggerId":"plan","repeatAt":"10:00","enabled":true}"""), ActionPass())
+        assertEquals(null, quiet.content["note"])
+    }
+
+    /**
+     * 改时间的两条路(edit 由宿主套 [reopenedIfRanAndMoved],reschedule 用 [rescheduledTo])对两种「关着」一致:
+     * 用户暂停的改完仍暂停;跑完自动关掉的一次性计划改了时间重新打开,只改内容不打开。
+     */
+    @Test fun bothTimeChangePathsKeepUserPausesAndReopenOneShotsThatRan() {
+        val ran = TriggerDefinition("plan", "conversation", "取快递", 1_000, enabled = false)
+        val ledger = listOf(TriggerWindow("plan", 1_000, 1_000, state = TriggerWindowState.Delivered))
+        val later = 5_000L
+        assertTrue(ran.copy(nextAtMs = later).reopenedIfRanAndMoved(ran, ledger).enabled)
+        assertTrue(ran.rescheduledTo(later, ledger).enabled)
+        assertFalse(ran.copy(goal = "取两个快递").reopenedIfRanAndMoved(ran, ledger).enabled)
+        assertFalse(ran.copy(nextAtMs = later).reopenedIfRanAndMoved(ran, emptyList()).enabled)
+        assertFalse(ran.rescheduledTo(later, emptyList()).enabled)
+    }
+
+    // 列出计划时有关着的,同样提醒不要自己打开
+    @Test fun listRemindsThatOffPlansStayOff() = runBlocking {
+        for (enabled in listOf(true, false)) {
+            val admin = EditingAdmin(TriggerDefinition("plan", "conversation", "看天气", Long.MAX_VALUE, enabled = enabled))
+            val listed = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = admin)
+                .execute(Part.ToolCall("l", "schedule_task", """{"op":"list"}"""), ActionPass())
+            assertEquals(!enabled, listed.content["note"] != null)
+        }
+    }
+
+    // 工具说明里开 / 关和改时间分开写:只有 pause / resume 拨开关,enabled 参数只给 create
+    @Test fun descriptionKeepsOnOffSeparateFromChanges() {
+        val def = com.wangzan101.mika.core.general.ScheduleTask.def
+        assertTrue("edit and reschedule never do it (edit ignores enabled), only op=pause or op=resume does" in def.description)
+        assertTrue("is not being asked to resume it" in def.description)
+        assertTrue("create only" in def.props.getValue("enabled").toString())
     }
 
     @Test fun editKeepsIdentityAndPausedStateAndCanClearACondition() = runBlocking {
@@ -192,15 +273,51 @@ class ScheduleTaskTest {
         assertEquals("\"plan_not_found\"", missing.content["reason"]?.toString())
     }
 
+    // reschedule 的结果和 edit 一样带上改完后开着没有:用户暂停的仍是 false,模型据此如实说
+    @Test fun rescheduleResultReportsWhetherThePlanIsOn() = runBlocking {
+        for (enabled in listOf(true, false)) {
+            val plan = TriggerDefinition("plan-1", "conversation", "查快递", Long.MAX_VALUE, enabled = enabled)
+            val admin = object : ScheduleAdmin {
+                override fun list(threadId: String) = if (threadId == "conversation") listOf(plan) else emptyList()
+                override fun setEnabled(threadId: String, id: String, enabled: Boolean) = false
+                override fun remove(threadId: String, id: String) = false
+                override fun reschedule(threadId: String, id: String, atMs: Long) = true
+                override fun runNow(threadId: String, id: String) = false
+            }
+            val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = admin)
+            val moved = tools.execute(Part.ToolCall("r", "schedule_task",
+                """{"op":"reschedule","triggerId":"plan-1","at":"2099-10-26T09:00:00+08:00"}"""), ActionPass())
+            assertEquals("true", moved.content["changed"]?.toString())
+            assertEquals(enabled.toString(), moved.content["enabled"]?.toString())
+            // 真机上模型看到光秃秃的 enabled:false 会接着 resume:还关着就写明是用户暂停的、要先问
+            assertEquals(!enabled, "do not call resume" in moved.content["note"].toString())
+        }
+    }
+
     @Test fun userRunCanPersistExplicitFutureTask() = runBlocking {
         var saved: TriggerDefinition? = null
         val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(true) })
         assertTrue(tools.definitions().any { it.name == "schedule_task" })
         val result = tools.execute(Part.ToolCall("s", "schedule_task",
-            """{"goal":"明天查天气","at":"2026-10-26T09:00:00+08:00","intervalMinutes":1440}"""), ActionPass())
+            """{"goal":"明天查天气","at":"2099-10-26T09:00:00+08:00","intervalMinutes":1440}"""), ActionPass())
         assertEquals(true, result.content["scheduled"]?.toString()?.toBoolean())
         assertEquals("conversation", saved?.threadId)
         assertEquals(86_400_000L, saved?.intervalMs)
+    }
+
+    // 一次性计划时间已过:和改时间、手动编辑、外部广播一样拒绝,不存下也不马上执行;固定间隔的照收(「从现在开始每 N 分钟」)
+    @Test fun createRejectsAOneTimePlanWhoseTimeHasPassed() = runBlocking {
+        var saved: TriggerDefinition? = null
+        val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(true) })
+        val once = tools.execute(Part.ToolCall("s", "schedule_task", """{"goal":"查天气","at":"2000-01-01T09:00:00+08:00"}"""), ActionPass())
+        assertEquals("false", once.content["scheduled"].toString())
+        assertEquals("\"time_not_future\"", once.content["reason"].toString())
+        assertEquals(null, saved)
+
+        val every = tools.execute(Part.ToolCall("s", "schedule_task",
+            """{"goal":"查天气","at":"2000-01-01T09:00:00+08:00","intervalMinutes":60}"""), ActionPass())
+        assertEquals(true, every.content["scheduled"]?.toString()?.toBoolean())
+        assertEquals(3_600_000L, saved?.intervalMs)
     }
 
     // 没有准时闹钟权限:照样存下,但结果里明说,模型据此告诉用户,不等到点才悄悄失败
@@ -208,7 +325,7 @@ class ScheduleTaskTest {
         var saved: TriggerDefinition? = null
         val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(false, userNotified = true) })
         val result = tools.execute(Part.ToolCall("s", "schedule_task",
-            """{"goal":"明天查天气","at":"2026-10-26T09:00:00+08:00"}"""), ActionPass())
+            """{"goal":"明天查天气","at":"2099-10-26T09:00:00+08:00"}"""), ActionPass())
         assertEquals(true, result.content["scheduled"]?.toString()?.toBoolean())
         assertEquals(false, result.content["exactAlarm"]?.toString()?.toBoolean())
         assertEquals(true, result.content["userNotified"]?.toString()?.toBoolean())
@@ -217,12 +334,12 @@ class ScheduleTaskTest {
 
         // 这次没发出提示(提示过了或通知被关):结果照实说
         val silent = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { Scheduled(false) })
-            .execute(Part.ToolCall("s", "schedule_task", """{"goal":"明天查天气","at":"2026-10-26T09:00:00+08:00"}"""), ActionPass())
+            .execute(Part.ToolCall("s", "schedule_task", """{"goal":"明天查天气","at":"2099-10-26T09:00:00+08:00"}"""), ActionPass())
         assertEquals(false, silent.content["userNotified"]?.toString()?.toBoolean())
         assertTrue(silent.content["message"].toString().contains("has not been shown"))
 
         val granted = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { Scheduled(true) })
-            .execute(Part.ToolCall("s", "schedule_task", """{"goal":"明天查天气","at":"2026-10-26T09:00:00+08:00"}"""), ActionPass())
+            .execute(Part.ToolCall("s", "schedule_task", """{"goal":"明天查天气","at":"2099-10-26T09:00:00+08:00"}"""), ActionPass())
         assertTrue(granted.content["exactAlarm"] == null)
     }
 

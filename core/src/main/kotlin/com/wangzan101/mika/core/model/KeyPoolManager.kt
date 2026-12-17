@@ -1,5 +1,8 @@
 package com.wangzan101.mika.core.model
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -14,6 +17,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *   enabling immediate, sub-50ms rotation to the next active key.
  * - Automatically unfreezes keys once their cooldown timer expires.
  * - Distinguishes between temporary rate limits (429) and permanent authentication failures (401/403).
+ * - Reports the keys the upstream rejected ([rejected]), and puts them back into the rotation on request ([reactivate])
+ *   or once a request with that key succeeds ([recordSuccess]).
  */
 class KeyPoolManager(
     private val clock: () -> Long = System::currentTimeMillis,
@@ -36,6 +41,13 @@ class KeyPoolManager(
     }
 
     private val providerPools = ConcurrentHashMap<String, ProviderPool>()
+
+    private val _rejected = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    /**
+     * 各服务商池里被上游拒绝过(401/403,标了 [KeyStatus.Exhausted])、不再参与轮换的密钥(服务商 id → 密钥),
+     * 界面据此标出是哪把;限流冷却中的密钥会自己回来,不在这里。
+     */
+    val rejected: StateFlow<Map<String, Set<String>>> = _rejected.asStateFlow()
 
     private class ProviderPool(
         val keys: List<KeyEntry>,
@@ -77,11 +89,14 @@ class KeyPoolManager(
 
     /**
      * Registers a list of sanitized keys for [providerId].
+     * Keys already in the pool keep their state (e.g. cooldown timers). A key that is not in the pool yet
+     * starts [KeyStatus.Active], so removing a rejected key and adding it back makes it take part again.
      */
     @Synchronized
     fun register(providerId: String, keys: List<String>) {
         if (keys.isEmpty()) {
             providerPools.remove(providerId)
+            publish()
             return
         }
         val previous = providerPools[providerId]
@@ -92,6 +107,7 @@ class KeyPoolManager(
             existing[k]?.copy() ?: KeyEntry(key = k)
         }
         providerPools[providerId] = ProviderPool(entries)
+        publish()
     }
 
     /**
@@ -138,6 +154,7 @@ class KeyPoolManager(
         entry.status = KeyStatus.RateLimited
         entry.resetAtMillis = now + cooldown
         entry.failureCount++
+        publish()
     }
 
     /**
@@ -149,6 +166,7 @@ class KeyPoolManager(
         val entry = pool.keys.firstOrNull { it.key == key } ?: return
         entry.status = KeyStatus.Exhausted
         entry.failureCount++
+        publish()
     }
 
     /**
@@ -162,47 +180,32 @@ class KeyPoolManager(
     }
 
     /**
-     * Records a successful response, resetting failure count.
+     * 这把密钥刚用成功了:上游认它,之前被标成被拒绝(401/403)或还在冷却的,恢复成 [KeyStatus.Active] 重新参与轮换。
+     * 池里没有可用密钥时请求会落回被标过的那把,用成功了就不该还挂着「被拒绝」。
      */
     @Synchronized
     fun recordSuccess(providerId: String, key: String) {
         val pool = providerPools[providerId] ?: return
         val entry = pool.keys.firstOrNull { it.key == key } ?: return
+        val wasRejected = entry.status == KeyStatus.Exhausted
+        entry.status = KeyStatus.Active
+        entry.resetAtMillis = 0L
         entry.failureCount = 0
         entry.lastUsedMillis = clock()
+        if (wasRejected) publish()
     }
 
-    /**
-     * Checks if at least one key for [providerId] is currently usable or about to recover.
-     */
-    @Synchronized
-    fun hasAvailableKey(providerId: String): Boolean {
-        val pool = providerPools[providerId] ?: return false
-        val now = clock()
-        return pool.keys.any { it.isUsable || (it.status == KeyStatus.RateLimited && now >= it.resetAtMillis) }
+    /** 这个池的密钥结果记账:被拒按状态冷却或耗尽,用成功了恢复成可用。所有走密钥池的请求都经它记账。 */
+    fun ledger(providerId: String): KeyLedger = object : KeyLedger {
+        override fun rejected(key: String, retryAfterMs: Long?, status: Int) = markRejected(providerId, key, status, retryAfterMs)
+        override fun accepted(key: String) = recordSuccess(providerId, key)
     }
-
-    /**
-     * Returns all registered keys for [providerId].
-     */
-    fun allKeys(providerId: String): List<String> =
-        providerPools[providerId]?.keys?.map { it.key }.orEmpty()
 
     /**
      * Total number of keys in the pool for [providerId].
      */
     fun keyCount(providerId: String): Int =
         providerPools[providerId]?.keys?.size ?: 0
-
-    /**
-     * Number of currently usable keys for [providerId].
-     */
-    @Synchronized
-    fun activeKeyCount(providerId: String): Int {
-        val pool = providerPools[providerId] ?: return 0
-        val now = clock()
-        return pool.keys.count { it.isUsable || (it.status == KeyStatus.RateLimited && now >= it.resetAtMillis) }
-    }
 
     /**
      * Resets status for all keys under [providerId] (or all providers if null).
@@ -222,6 +225,28 @@ class KeyPoolManager(
                     it.resetAtMillis = 0L
                     it.failureCount = 0
                 }
+            }
+        }
+        publish()
+    }
+
+    /** 让 [providerId] 下被上游拒绝过的密钥重新参与轮换:轮到它时再试一次,又被拒就再标回去。 */
+    @Synchronized
+    fun reactivate(providerId: String) {
+        val pool = providerPools[providerId] ?: return
+        pool.keys.filter { it.status == KeyStatus.Exhausted }.forEach {
+            it.status = KeyStatus.Active
+            it.failureCount = 0
+        }
+        publish()
+    }
+
+    /** 把各池里被拒绝的密钥交给 [rejected] 的订阅者;和上次一样时不算一次更新。 */
+    private fun publish() {
+        _rejected.value = buildMap {
+            providerPools.forEach { (id, pool) ->
+                val keys = pool.keys.filter { it.status == KeyStatus.Exhausted }.mapTo(mutableSetOf()) { it.key }
+                if (keys.isNotEmpty()) put(id, keys)
             }
         }
     }

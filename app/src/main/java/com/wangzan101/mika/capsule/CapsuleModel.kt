@@ -14,7 +14,7 @@ import com.wangzan101.mika.chat.ui.Exchange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 设置里「悬浮胶囊」的三选一;存成名字,认不出(没设过、旧版本)时是默认的「一直显示」(随时能双击发这一屏)。 */
+/** 设置里「悬浮胶囊」的三选一;存成名字,认不出(没设过、旧版本)时是默认的「一直显示」(随时能点开扇形问这一屏)。 */
 enum class CapsuleMode {
     Off, DuringTasks, Always;
 
@@ -97,6 +97,8 @@ data class CapsuleInputs(
     val fullscreen: Boolean = false,
     /** 主动能力判为值得提醒、用户还没在提醒列表里看过的条数(只要个数,不带通知里的任何字)。 */
     val notices: Int = 0,
+    /** 用户在 Mika 里此刻开着的对话(见 [com.wangzan101.mika.chat.CurrentChat]);只在 [mikaInForeground] 时算看过它。 */
+    val viewing: String? = null,
 )
 
 /** 胶囊的状态,按优先级从高到低排([ordinal] 小的先显示);[Idle] 是「一直显示」时没任务的图标。 */
@@ -149,6 +151,7 @@ sealed interface CapsuleView {
  * - 有要你处理的、而用户还没在卡片里看过它时展开成胶囊,一直停着,直到打开卡片或那件事不再要你;
  *   打开卡片时看到的那几件(同一件事、同一个等待)记为看过,收起后回到一颗(橙色),来了新的才再展开;
  * - 办好了 / 没办成 / 已停止先展开 [PILL_MS],再缩回一颗带着结果角标,共停 [LINGER_MS] 后消失(「一直显示」时回到图标);
+ *   消失后扇形里的「看结果」入口还留着,直到用户看过那件事(见 [unseen]);
  *   在卡片里看过的直接是一颗;卡片展开着时这段时间停表:用户正看着的结果不会被收走,收起卡片后接着走剩下的时间;
  *   停完消失的不再回来(调用方之后还列着它也不算);对话删掉了([forget])时它已结束的任务马上消失;
  * - 没有任务、结果也停完了,而任务结束后留下的那一页还在后台运行时,展开成「后台网页运行中」一直停着(开关是「从不显示」时照样不显示,
@@ -173,6 +176,11 @@ class CapsuleModel(private val reasonLabel: (String) -> String? = { null }) {
     private val takeoverSince = LinkedHashMap<String, Long>()
     /** 用户在卡片里看过的要你处理和结果:不再展开成胶囊。 */
     private val seen = HashSet<Mark>()
+    /**
+     * 办完了、用户还没看过的结果,最近结束的在前,最多 [UNSEEN_KEEP] 件:胶囊停完回到别的样子后,扇形里照样有它的「看结果」入口。
+     * 在卡片里看了那个对话、在 Mika 里开着那个对话([viewed])、对话删掉([forget])、关掉胶囊时拿掉。
+     */
+    private val unseenRuns = ArrayList<CapsuleRun>()
     /** 卡片展开起的时刻;展开着时结束的任务不往下计时。 */
     private var frozenSince: Long? = null
     private var lastRuns: List<CapsuleRun> = emptyList()
@@ -200,7 +208,16 @@ class CapsuleModel(private val reasonLabel: (String) -> String? = { null }) {
             frozenSince = null
         }
         dropped.retainAll(keys)
-        inputs.runs.filter { it.state.ended() && it.key !in dropped }.forEach { ended.getOrPut(it.key) { Ended(it, frozenSince ?: now) } }
+        inputs.runs.filter { it.state.ended() && it.key !in dropped && it.key !in ended }.forEach {
+            ended[it.key] = Ended(it, frozenSince ?: now)
+            // 新办完的排在最前,挤掉放不下的旧的
+            unseenRuns.removeAll { u -> u.key == it.key }
+            unseenRuns.add(0, it)
+            while (unseenRuns.size > UNSEEN_KEEP) unseenRuns.removeAt(unseenRuns.lastIndex)
+        }
+        // 关掉了胶囊:留着的结果入口一起清掉;在 Mika 里开着那个对话就算看过了
+        if (inputs.mode == CapsuleMode.Off) unseenRuns.clear()
+        if (inputs.mikaInForeground) inputs.viewing?.let(::viewed)
         if (frozenSince == null) drop(ended.filterValues { now - it.at >= LINGER_MS }.keys)
         firstSeen.keys.retainAll(keys + ended.keys)
         val waiting = inputs.runs.filter { it.state is TaskState.WaitingTakeover && it.stage != Takeover.Stage.None }.map { it.key }
@@ -225,8 +242,22 @@ class CapsuleModel(private val reasonLabel: (String) -> String? = { null }) {
         return throttle(candidate, now)
     }
 
-    /** 对话 [conversationId] 删掉了:它已结束的任务马上从胶囊和卡片上拿掉,进行中的照旧。 */
-    fun forget(conversationId: String) = drop(ended.filterValues { it.run.conversationId == conversationId }.keys)
+    /** 对话 [conversationId] 删掉了:它已结束的任务马上从胶囊和卡片上拿掉(留着的结果入口也是),进行中的照旧。 */
+    fun forget(conversationId: String) {
+        drop(ended.filterValues { it.run.conversationId == conversationId }.keys)
+        viewed(conversationId)
+    }
+
+    /** 用户看过了对话 [conversationId](卡片里展开着它、在 Mika 里开着它):它办完的结果不再留入口。 */
+    fun viewed(conversationId: String) {
+        unseenRuns.removeAll { it.conversationId == conversationId }
+    }
+
+    /** 办完了还没看过的结果(最近结束的在前,见 [unseenRuns]):扇形里每件一个「看结果」入口,胶囊回到空闲后也还在。 */
+    fun unseen(): List<CardRun> = unseenRuns.map { r ->
+        val (kind, text) = endedLine(r.state)
+        CardRun(r, kind, text)
+    }
 
     private fun drop(keys: Set<String>) {
         ended.keys.removeAll(keys)
@@ -392,6 +423,8 @@ class CapsuleModel(private val reasonLabel: (String) -> String? = { null }) {
         const val PILL_MS = 4_000L
         /** 办完后一共停多久(展开的那段加上缩回一颗带角标的那段)。 */
         const val LINGER_MS = 10_000L
+        /** 办完没看的结果在扇形里最多留几件入口。 */
+        const val UNSEEN_KEEP = 1
         val HANDED_OVER: String get() = tr(R.string.capsule_you_handle)
         val THINKING: String get() = tr(R.string.capsule_thinking)
         val PREPARING: String get() = tr(R.string.runtime_preparing)

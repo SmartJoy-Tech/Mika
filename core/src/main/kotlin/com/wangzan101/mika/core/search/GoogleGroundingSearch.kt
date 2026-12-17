@@ -1,10 +1,15 @@
 package com.wangzan101.mika.core.search
 
 import com.wangzan101.mika.core.model.ApiKeyText
+import com.wangzan101.mika.core.model.KeyLedger
 import com.wangzan101.mika.core.model.HttpSupport
+import com.wangzan101.mika.core.model.KeyRejection
 import com.wangzan101.mika.core.model.ModelError
+import com.wangzan101.mika.core.model.ModelHttp
 import com.wangzan101.mika.core.model.headerOrReject
+import com.wangzan101.mika.core.model.keyRejectionOf
 import com.wangzan101.mika.core.model.withHeaders
+import com.wangzan101.mika.core.model.withKeyRotation
 import com.wangzan101.mika.core.net.NetProxy
 import com.wangzan101.mika.core.net.awaitBody
 import kotlinx.serialization.json.Json
@@ -35,6 +40,8 @@ class GoogleGroundingSearch private constructor(
     private val model: String,
     private val client: OkHttpClient,
     private val headers: Map<String, String>,
+    private val keySupplier: (() -> String?)? = null,
+    private val keyLedger: KeyLedger? = null,
 ) : WebSearch {
     private sealed interface HttpOutcome {
         data object TooLarge : HttpOutcome
@@ -43,7 +50,8 @@ class GoogleGroundingSearch private constructor(
 
     private sealed interface ExecuteResult {
         class Ok(val text: String) : ExecuteResult
-        class Failure(val failure: WebSearchResult.Failure) : ExecuteResult
+        /** [rejection] 不为空时这次失败是这把密钥被拒,池里记账后换下一把重发。 */
+        class Failure(val failure: WebSearchResult.Failure, val rejection: KeyRejection? = null) : ExecuteResult
     }
 
     override suspend fun search(query: String, count: Int): WebSearchResult {
@@ -64,6 +72,8 @@ class GoogleGroundingSearch private constructor(
 
         return parseResponse(root, cleanQuery, limit)
     }
+
+    private fun resolveKey(): String = keySupplier?.invoke()?.trim()?.takeIf { it.isNotEmpty() } ?: apiKey.trim()
 
     private fun buildPayload(query: String): JsonObject = buildJsonObject {
         putJsonObject("systemInstruction") {
@@ -87,20 +97,26 @@ class GoogleGroundingSearch private constructor(
         if (cleanModel.isEmpty()) {
             return ExecuteResult.Failure(WebSearchResult.Failure("invalid_config", "The Gemini model ID is empty."))
         }
-        val url = (baseUrl.trim().trimEnd('/') + "/v1beta/models/$cleanModel:generateContent").toHttpUrlOrNull()
+        val url = (baseUrl.trim().trimEnd('/').removeSuffix("/v1beta") + "/v1beta/models/$cleanModel:generateContent").toHttpUrlOrNull()
             ?: return ExecuteResult.Failure(WebSearchResult.Failure("invalid_config", "The Gemini search endpoint URL is invalid."))
-        val trimmedKey = apiKey.trim()
-        if (trimmedKey.isEmpty()) {
+        // 密钥池里的一把被拒时记账换下一把重发,和对话模型同一套判定与轮换(见 [withKeyRotation]、[keyRejectionOf])
+        return withKeyRotation(::resolveKey, keyLedger, { (it as? ExecuteResult.Failure)?.rejection }, { it !is ExecuteResult.Failure }) { key ->
+            execute(url, payload, cleanModel, key.orEmpty())
+        }
+    }
+
+    private suspend fun execute(url: HttpUrl, payload: JsonObject, model: String, key: String): ExecuteResult {
+        if (key.isEmpty()) {
             return ExecuteResult.Failure(WebSearchResult.Failure("authentication_failed", "The Gemini API key is missing."))
         }
-        if (!ApiKeyText.isHeaderLegal(trimmedKey)) {
+        if (!ApiKeyText.isHeaderLegal(key)) {
             return ExecuteResult.Failure(
                 WebSearchResult.Failure("authentication_failed", "The configured API key contains unusable characters."),
             )
         }
         val request = try {
             baseRequestBuilder(url)
-                .headerOrReject("x-goog-api-key", trimmedKey)
+                .headerOrReject("x-goog-api-key", key)
                 .post(SearchHttp.json(payload))
                 .build()
         } catch (_: ModelError.IllegalHeader) {
@@ -108,7 +124,7 @@ class GoogleGroundingSearch private constructor(
                 WebSearchResult.Failure("authentication_failed", "The configured request header contains unusable characters."),
             )
         }
-        return runCall(request)
+        return runCall(request, model)
     }
 
     private fun baseRequestBuilder(url: HttpUrl): Request.Builder {
@@ -122,7 +138,7 @@ class GoogleGroundingSearch private constructor(
         return builder
     }
 
-    private suspend fun runCall(request: Request): ExecuteResult {
+    private suspend fun runCall(request: Request, model: String): ExecuteResult {
         val outcome = try {
             client.newCall(request).awaitBody { response ->
                 val body = readBounded(response) ?: return@awaitBody HttpOutcome.TooLarge
@@ -145,7 +161,10 @@ class GoogleGroundingSearch private constructor(
                 if (outcome.status in 200..299) {
                     ExecuteResult.Ok(outcome.body)
                 } else {
-                    ExecuteResult.Failure(httpFailure(outcome.status, outcome.retryAfter, outcome.body))
+                    ExecuteResult.Failure(
+                        httpFailure(outcome.status, outcome.retryAfter, outcome.body),
+                        keyRejectionOf(ModelHttp.geminiError(outcome.status, outcome.retryAfter, outcome.body, model)),
+                    )
                 }
             }
         }
@@ -184,7 +203,7 @@ class GoogleGroundingSearch private constructor(
                 retryAfterSeconds,
             )
         }
-        status == 400 && (body.contains("API_KEY_INVALID") || body.contains("API key not valid")) -> WebSearchResult.Failure(
+        ModelHttp.isGeminiInvalidKey(status, body) -> WebSearchResult.Failure(
             "authentication_failed",
             "The Google Search grounding service rejected the configured API key.",
         )
@@ -332,12 +351,16 @@ class GoogleGroundingSearch private constructor(
             model: String,
             client: OkHttpClient = NetProxy.shared.client(),
             headers: Map<String, String> = emptyMap(),
+            keySupplier: (() -> String?)? = null,
+            keyLedger: KeyLedger? = null,
         ): GoogleGroundingSearch = GoogleGroundingSearch(
             baseUrl = baseUrl,
             apiKey = apiKey,
             model = model,
             client = client,
             headers = headers,
+            keySupplier = keySupplier,
+            keyLedger = keyLedger,
         )
     }
 }

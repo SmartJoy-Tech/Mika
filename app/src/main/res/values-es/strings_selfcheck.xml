@@ -57,6 +57,7 @@
     <string name="selfcheck_advice_read">No se pudieron leer los controles de la página. Desactiva y vuelve a activar la accesibilidad de Mika y ejecuta esto de nuevo.</string>
     <string name="selfcheck_advice_blank">La imagen de la pantalla virtual es toda negra o está vacía. Infórmalo, por favor.</string>
     <string name="selfcheck_advice_action">Algunas acciones no surtieron efecto (consulta el informe). Infórmalo, por favor.</string>
+    <string name="selfcheck_advice_key_denied">Android rechazó las pulsaciones de teclas de Mika (como Atrás): el asistente integrado no tiene permiso para enviar teclas en este teléfono.</string>
     <string name="selfcheck_advice_frames">La pantalla virtual deja de actualizarse pasado un rato, así que las tareas pueden quedarse atascadas. Infórmalo, por favor.</string>
     <string name="selfcheck_advice_main">Tu pantalla cambió durante la comprobación. Si te quedaste en esta página, infórmalo, por favor.</string>
     <string name="selfcheck_advice_no_webview">No hay ningún WebView utilizable en este sistema, así que el navegador integrado no puede funcionar. Instala o actualiza el componente WebView del sistema.</string>

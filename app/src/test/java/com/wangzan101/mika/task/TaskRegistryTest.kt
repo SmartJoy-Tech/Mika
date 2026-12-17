@@ -40,10 +40,29 @@ class TaskRegistryTest {
 
     @Test fun scheduledRunsQueueBehindSameConversationEvenWithFreeParallelSlot() {
         val first = (registry.tryStart("a", "现在的任务") as StartResult.Started).run
-        val scheduled = registry.tryStart("a", "到点的任务", queueInConversation = true) as StartResult.Queued
+        val scheduled = registry.tryStart("a", "到点的任务", queueInConversation = true,
+            triggerWindowKey = "plan:1000", triggerCondition = "天气晴") as StartResult.Queued
+        val stored = registry.store.get(RunId(scheduled.run.key))!!
+        assertEquals(RunPhase.Queued, stored.phase)
+        assertEquals("plan:1000", stored.triggerWindowKey)
+        assertEquals("天气晴", stored.userText)
         assertEquals(listOf(first), registry.running())
         assertEquals(listOf(scheduled.run), registry.queued())
         assertEquals(listOf(scheduled.run), registry.onEnded(first))
+    }
+
+    /** 运行创建/排队时记下的对话代次随账本存下,转阶段时也不丢,进程重启后仍能按它核对写回。 */
+    @Test fun storedRunKeepsTheConversationEpochCapturedAtEnqueue() {
+        limit = ParallelLimit(1, null)
+        val a = (registry.tryStart("a", "一", epoch = 3) as StartResult.Started).run
+        val b = (registry.tryStart("b", "二", epoch = 4) as StartResult.Queued).run
+        assertEquals(3L, registry.store.get(RunId(a.key))?.epoch)
+        assertEquals(4L, registry.store.get(RunId(b.key))?.epoch)
+        registry.markRunning(a)
+        assertEquals(3L, registry.store.get(RunId(a.key))?.epoch)
+        registry.markResult(a, "结果", "result:${a.key}", successful = true)
+        assertEquals(3L, registry.store.get(RunId(a.key))?.epoch)
+        assertEquals(4L, registry.onEnded(a).single().let { registry.store.get(RunId(it.key))?.epoch })
     }
 
     @Test fun overLimitQueues() {
@@ -166,11 +185,11 @@ class TaskRegistryTest {
     }
 
     @Test fun channelMessageIsExecutedOnlyOnceAndKeepsItsReplyAddress() {
-        val peer = ChannelPeer("wechat", "owner", "thread")
+        val peer = ChannelPeer("slack", "owner", "thread", group = "group", replyReference = "123.1")
         val first = registry.tryStart("thread", "任务", queueInConversation = true,
             channelPeer = peer, channelMessageId = "message-1")
         val duplicate = registry.tryStart("thread", "任务", queueInConversation = true,
-            channelPeer = peer, channelMessageId = "message-1")
+            channelPeer = peer.copy(replyReference = null), channelMessageId = "message-1")
         assertTrue(first is StartResult.Started)
         assertSame(StartResult.DuplicateChannelMessage, duplicate)
         val key = (first as StartResult.Started).run.key

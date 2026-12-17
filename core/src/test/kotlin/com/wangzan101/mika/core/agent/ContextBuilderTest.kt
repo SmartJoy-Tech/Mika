@@ -68,12 +68,34 @@ class ContextBuilderTest {
         assertTrue(Trust.Reference.label in text(s.messages[4]) && Trust.UserMemory.label in text(s.messages[1]))
     }
 
+    @Test fun startCarriesMiniAppsIndex() {
+        val s = ContextBuilder().start("记一笔", memory = "记忆", knowledge = listOf(app("a")), miniapps = "x", skillsIndex = "索引")
+        // 小应用索引在任务原话之后、技能索引之前;任务层、参考资料、压缩时保留
+        assertEquals(listOf(ContextKind.Memory, null, ContextKind.AppKnowledge, ContextKind.MiniApps, ContextKind.SkillsIndex),
+            s.messages.map { ContextBuilder.kindOf(it) })
+        val t = text(s.messages[3])
+        assertTrue(t, t.startsWith("<context kind=\"miniapps\" source=\"mini apps\" trust=\"${Trust.Reference.label}\">\n"))
+        assertEquals("x", ContextBuilder.bodyOf(s.messages[3]))
+        assertTrue(ContextKind.MiniApps.pinned && ContextKind.MiniApps.layer == ContextLayer.Task)
+        // 任务层:总额用完也整段给,不截
+        val big = ContextBuilder(ContextBudget(total = 100)).start("t", memory = "忆".repeat(500), miniapps = "索".repeat(800))
+        assertEquals("索".repeat(800), ContextBuilder.bodyOf(big.messages.single { ContextBuilder.kindOf(it) == ContextKind.MiniApps }))
+        // 不给就没有这一段
+        assertTrue(ContextBuilder().start("t").messages.none { ContextBuilder.kindOf(it) == ContextKind.MiniApps })
+        // 主循环把构造时给的索引原样放进开局
+        val model = FakeModel(com.wangzan101.mika.core.testing.answerReply("ok"))
+        runBlocking { AgentLoop(model, toolDispatcher(FakeScreen()), "B", miniapps = "ledger-3f9a · 账本").run("记一笔") }
+        val first = model.requests.first().withoutRuntime()
+        assertEquals(listOf(null, ContextKind.MiniApps), first.map { ContextBuilder.kindOf(it) })
+        assertEquals("ledger-3f9a · 账本", ContextBuilder.bodyOf(first[1]))
+    }
+
     @Test fun knowledgeItemCappedWithHint() {
         // 上限按 token:汉字约 0.75 个 token,两倍上限的字数一定超
         val long = "字".repeat(KNOWLEDGE_BODY_LIMIT * 2)
         val s = ContextBuilder().start("t", knowledge = listOf(app("a", body = long)))
         val body = ContextBuilder.bodyOf(s.messages[1])!!
-        assertEquals(clipKnowledge(long), body)
+        assertEquals(clipBody(long, KNOWLEDGE_BODY_LIMIT, KNOWLEDGE_TRUNCATED_HINT), body)
         assertTrue(body.endsWith(KNOWLEDGE_TRUNCATED_HINT))
         assertTrue(TokenEstimate.of(body) <= KNOWLEDGE_BODY_LIMIT)
     }
@@ -162,6 +184,12 @@ class ContextBuilderTest {
         assertEquals("Local time: 1970-01-01 00:00 Thursday", last("   "))
     }
 
+    // 摘录按单元截到 60 个:切点落在 emoji 中间时退一格,不以半个代理结尾;emoji 整个在上限之内的照旧
+    @Test fun anExcerptIsNotCutInsideAnEmoji() {
+        assertEquals("x".repeat(59) + "…", ContextBuilder.excerpt("x".repeat(59) + "🎉还有"))
+        assertEquals("x".repeat(58) + "🎉", ContextBuilder.excerpt("x".repeat(58) + "🎉"))
+    }
+
     // 从通知里得来的那一段:自己的种类和可信度说明,和「用户告诉你的」分开;排在记忆之后、用户的话之前;没有就不带
     @Test fun observedPieceIsSeparateFromMemoryAndComesBeforeTheTask() {
         val s = ContextBuilder().start("帮我查天气", priorTurns = "之前", memory = "记忆", observed = "Today so far:\n- x", channel = "可用渠道:…")
@@ -185,6 +213,19 @@ class ContextBuilderTest {
         val piece = s.messages.single { ContextBuilder.kindOf(it) == ContextKind.Observed }
         assertEquals(observed, ContextBuilder.bodyOf(piece))
         assertTrue(ContextBuilder.bodyOf(piece)!!.endsWith("</untrusted>"))
+    }
+
+    // 任务不是用户当场说的(电脑派来、自动化触发):原文前一段 Mika 的来源说明,和原文一起留着,压缩不折掉
+    @Test fun taskSourceIsPinnedMikaPieceRightBeforeTheTask() {
+        val s = ContextBuilder(zone = utc).start("读包,没有包就自己判断", memory = "只按电脑给的包做", taskSource = "sent by a program", channel = "可用渠道:…")
+        assertEquals(listOf(ContextKind.Memory, ContextKind.TaskSource, null, ContextKind.Channel), s.messages.map { ContextBuilder.kindOf(it) })
+        val note = s.messages[1]
+        assertTrue(text(note).startsWith("<context kind=\"task_source\""))
+        assertTrue(Trust.Mika.label in text(note))
+        assertEquals(Author.Mika, note.author)
+        assertEquals("读包,没有包就自己判断", text(s.messages[2]))
+        assertTrue(ContextKind.TaskSource.pinned)
+        assertTrue(ContextBuilder().start("帮我订票").messages.none { ContextBuilder.kindOf(it) == ContextKind.TaskSource })
     }
 
     // 前台的补充说明:Mika 写的、套着自己的外壳(不是用户原话),排在通知那一段之后、用户的话之前;压缩折叠旧步骤时留着

@@ -64,7 +64,7 @@
     <string name="call_mode_idle_dialog_title">Desligar após</string>
     <string name="call_mode_idle_dialog_hint">De 1 a 120 minutos</string>
     <string name="call_think_backups_badge">+%1$d reserva(s)</string>
-    <string name="call_think_lead">Escolha o modelo de chat que pensa e responde nas chamadas de voz, chamadas de IA e resumos.</string>
+    <string name="call_think_lead">Escolha o modelo de chat que pensa e responde nas chamadas de voz e chamadas de IA.</string>
     <string name="call_think_source_label">Origem do modelo</string>
     <string name="call_think_source_own">Modelo próprio</string>
     <string name="call_think_source_main">Usar modelo Principal</string>

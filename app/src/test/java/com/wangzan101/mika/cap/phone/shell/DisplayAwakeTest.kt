@@ -64,6 +64,79 @@ class DisplayAwakeTest {
         assertEquals(1, calls)
     }
 
+    /** 主屏灭着时(锁屏)Mika 自己那组会被一起放睡:只按屏号唤醒那一组,主屏和别的屏不碰。 */
+    private class Wakes(var mainOn: Boolean = false, val available: Boolean = true) {
+        var clock = 1_000L
+        val woke = mutableListOf<Int>()
+        val paused = mutableListOf<Long>()
+        fun awake(timer: Timer) = DisplayAwake({ true }, timer::repeat,
+            wake = { if (available) { woke += it; true } else false },
+            mainOn = { mainOn }, now = { clock }, pause = { paused += it; clock += it })
+    }
+
+    @Test fun beforeUseWakesOnlyOurVirtualDisplayWhileMainScreenIsOff() {
+        val timer = Timer()
+        val w = Wakes(mainOn = false)
+        val awake = w.awake(timer)
+        awake.start(5)
+        timer.tick() // 保活那一轮:主屏灭着,唤醒这一组
+        assertEquals(listOf(5), w.woke)
+        w.woke.clear()
+        awake.beforeUse(0) // 主屏
+        awake.beforeUse(9) // 不是这里保活的屏
+        assertEquals(emptyList<Int>(), w.woke)
+        awake.beforeUse(5)
+        assertEquals(emptyList<Int>(), w.woke) // 保活那一轮刚唤醒过,不重复
+    }
+
+    @Test fun firstUseAfterMainScreenGoesOffWakesAndWaitsOnce() {
+        val timer = Timer()
+        val w = Wakes(mainOn = true)
+        val awake = w.awake(timer)
+        awake.start(5)
+        awake.beforeUse(5)
+        assertEquals(emptyList<Int>(), w.woke) // 主屏亮着:什么都不做
+        w.mainOn = false
+        awake.beforeUse(5)
+        assertEquals(listOf(5), w.woke)
+        assertEquals(listOf(DisplayAwake.SETTLE_MS), w.paused)
+        awake.beforeUse(5)
+        assertEquals(listOf(5), w.woke)
+        assertEquals(1, w.paused.size)
+        // 主屏亮过再灭:又是头一次
+        w.mainOn = true
+        awake.beforeUse(5)
+        w.mainOn = false
+        awake.beforeUse(5)
+        assertEquals(listOf(5, 5), w.woke)
+    }
+
+    @Test fun keepAliveTickWakesTheGroupWhileMainScreenIsOff() {
+        val timer = Timer()
+        val w = Wakes(mainOn = true)
+        val awake = w.awake(timer)
+        awake.start(5)
+        assertEquals(emptyList<Int>(), w.woke)
+        w.mainOn = false
+        timer.tick()
+        assertEquals(listOf(5), w.woke)
+        // 唤醒刚过 100 ms 就要用:只再等剩下的
+        w.clock += 100
+        awake.beforeUse(5)
+        assertEquals(listOf(DisplayAwake.SETTLE_MS - 100), w.paused)
+    }
+
+    @Test fun withoutPerDisplayWakeNothingElseHappens() {
+        val timer = Timer()
+        val w = Wakes(mainOn = false, available = false)
+        val awake = w.awake(timer)
+        awake.start(5)
+        timer.tick()
+        awake.beforeUse(5)
+        assertEquals(emptyList<Long>(), w.paused)
+        assertEquals(1, timer.live) // 保活照常
+    }
+
     @Test fun onlyDisplaysInTheirOwnGroupAreKeptAwake() {
         assertTrue(DisplayAwake.needed(ownGroup or 1, ownGroup, groupId = 3))
         // 读不到所在的组:按建屏时的标志算

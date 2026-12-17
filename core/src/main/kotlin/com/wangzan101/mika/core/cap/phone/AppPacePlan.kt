@@ -1,5 +1,7 @@
 package com.wangzan101.mika.core.cap.phone
 
+import com.wangzan101.mika.core.action.OutwardPacing
+
 /**
  * 一个任务开始时解析好的「操作节奏」:全局档位 + 设置里按应用覆盖的列表(未覆盖的 App 跟随全局)。
  * 内置 App 知识标 careful 的 App 在列表首次初始化时预置为 [OperatingPace.HUMAN](见 app 设置侧),运行时只看这份解析。
@@ -22,4 +24,11 @@ class AppPacePlan(
     /** 这个任务在 App 里一步一步操作的节奏:有覆盖时不能按全局档位整个变形,统一两套 limits、快慢按 App 分。 */
     fun appPacing(random: kotlin.random.Random = kotlin.random.Random.Default): AppPacing =
         if (allFast) AppPacing.Off else AppPacing.human(random)
+
+    /**
+     * 同一网站、App 里连着发送、提交之间的间隔:只在用户选了比「快」慢的档位的地方隔开;
+     * 「快」的地方两次之间不另等(只等屏幕稳下来)。网站没有按应用覆盖,跟随全局档位。
+     */
+    fun outwardPacing(random: kotlin.random.Random = kotlin.random.Random.Default): OutwardPacing =
+        if (allFast) OutwardPacing.Off else OutwardPacing.human(random, pacedAt = { of(it) != OperatingPace.FAST })
 }

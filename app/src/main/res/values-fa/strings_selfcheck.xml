@@ -57,6 +57,7 @@
     <string name="selfcheck_advice_read">کنترل‌های صفحه خوانده نشدند. دسترس‌پذیری میکا را خاموش و دوباره روشن کنید، سپس بررسی را تکرار کنید.</string>
     <string name="selfcheck_advice_blank">تصویر صفحهٔ مجازی کاملاً سیاه یا خالی است. لطفاً این مورد را گزارش کنید.</string>
     <string name="selfcheck_advice_action">برخی اقدام‌ها اعمال نشدند (گزارش را ببینید). لطفاً این مورد را گزارش کنید.</string>
+    <string name="selfcheck_advice_key_denied">Android فشردن کلیدها توسط Mika (مانند بازگشت) را رد کرد: دستیار داخلی در این گوشی اجازهٔ ارسال کلید را ندارد.</string>
     <string name="selfcheck_advice_frames">صفحهٔ مجازی پس از مدتی دیگر به‌روزرسانی نمی‌شود، بنابراین ممکن است کارها متوقف شوند. لطفاً این مورد را گزارش کنید.</string>
     <string name="selfcheck_advice_main">صفحهٔ شما در طول بررسی تغییر کرد. اگر در همین صفحه مانده بودید، لطفاً این مورد را گزارش کنید.</string>
     <string name="selfcheck_advice_no_webview">WebView قابل استفاده در این سیستم وجود ندارد و مرورگر داخلی کار نمی‌کند. مؤلفهٔ WebView سیستم را نصب یا به‌روزرسانی کنید.</string>

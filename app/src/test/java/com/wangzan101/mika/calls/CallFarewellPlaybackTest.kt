@@ -26,6 +26,17 @@ class CallFarewellPlaybackTest {
         assertNull(turn.takeFence())
     }
 
+    @Test fun agreedTimeGoodbyeAfterTheCallerConfirmsEndsTheCall() {
+        val turn = CallFarewellPlayback()
+        turn.afterPairedFlush()
+        turn.callerFinal("没问题。", complete = true)
+        turn.audioStarted()
+        turn.audio(4_800)
+        turn.assistantFinal("嗯嗯，好的。好呀，谢谢您，那周五见。")
+        turn.audioEnded()
+        assertNotNull(turn.takeFence())
+    }
+
     @Test fun dialogueContinuesOnCourtesyQuestionsIncompleteSpeechAndInterruption() {
         val turn = CallFarewellPlayback()
         for ((caller, complete, reply) in listOf(

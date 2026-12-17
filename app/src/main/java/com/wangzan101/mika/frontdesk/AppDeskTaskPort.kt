@@ -1,6 +1,8 @@
 package com.wangzan101.mika.frontdesk
 
 import com.wangzan101.mika.chat.ConversationStore
+import com.wangzan101.mika.core.agent.AttachmentLines
+import com.wangzan101.mika.core.agent.Conversation
 import com.wangzan101.mika.core.agent.FailKind
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.Turn
@@ -8,6 +10,7 @@ import com.wangzan101.mika.core.frontdesk.DeskTaskPort
 import com.wangzan101.mika.core.frontdesk.DispatchOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,20 +19,20 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** 前台补给后台的说明最长这么多字,超出截断(说明只是补充,不该比用户原话还长出一大截)。 */
-const val DESK_NOTE_MAX_CHARS = 1_000
+/** 带进子会话的前台附件,在说明里列在这一行下面。 */
+internal const val CARRIED_FILES = "用户之前在对话里发过的文件,已放进工作区:"
+
+/** 接着上一件的结果派单时,上一件交给用户的文件(文档等)放进新任务工作区的那一行。 */
+internal const val CARRIED_RESULT_FILES = "上一件任务交给用户的文件,已放进工作区:"
 
 /** 派出去的任务这么久还没在任务服务里登记(服务没起来、被挡下),当成没开始。 */
 const val DESK_START_TIMEOUT_MS = 60_000L
 
-/** 取前 [max] 个 char,不把一个字符(表情等占两个 char 的)切成两半。 */
-internal fun String.takeWhole(max: Int): String {
-    if (length <= max) return this
-    val end = if (max > 0 && this[max - 1].isHighSurrogate() && this[max].isLowSurrogate()) max - 1 else max
-    return substring(0, end)
-}
+/** 收尾后等交代写好最多这么久(写交代要调一次模型);过了就不等,当作没有。 */
+const val DESK_CLOSING_TIMEOUT_MS = 120_000L
 
 /** 端口眼里一件在跑或排队的后台任务;产品里包着 [com.wangzan101.mika.task.TaskRun]。 */
 interface DeskRun {
@@ -37,6 +40,8 @@ interface DeskRun {
     /** 这次运行在任务服务里的编号;同一个子会话里先后开的几次运行各不相同。 */
     val key: String
     val state: StateFlow<TaskState>
+    /** 这次运行记进会话那一轮的编号([Turn.runId]);还没有时为 null。 */
+    val runId: String? get() = null
 
     /** 补一句用户的话;任务收下了返回 true。 */
     fun steer(words: String): Boolean
@@ -64,6 +69,17 @@ class AppDeskTaskPort(
     private val notStarted: () -> String,
     private val interrupted: () -> String,
     private val startTimeoutMs: Long = DESK_START_TIMEOUT_MS,
+    /** 把前台会话工作区里用户发过的文件复制进子会话,返回放好的 (沙箱路径, 字节数)。 */
+    private val carryFiles: (parent: String, child: String) -> List<Pair<String, Long>> = { _, _ -> emptyList() },
+    /** 把任务 resultOf 交给用户的文件复制进子会话,返回放好的 (沙箱路径, 字节数)。 */
+    private val carryResult: (resultOf: String, child: String) -> List<Pair<String, Long>> = { _, _ -> emptyList() },
+    /** 任务交给用户的文件(文字文档带全文)。 */
+    private val documentsOf: (taskId: String) -> List<com.wangzan101.mika.core.frontdesk.DeskDocument> = { emptyList() },
+    /** 前台会话所属的项目(已绑定或草稿里选定的);子会话跟着它进同一个项目、用同一个共享工作区。 */
+    private val projectOf: (conversation: String) -> String? = conversations::projectId,
+    /** 收尾后还在补写交代的会话(见 [com.wangzan101.mika.task.TaskCenterState.closing])。 */
+    private val closing: StateFlow<Set<String>> = MutableStateFlow(emptySet()),
+    private val closingTimeoutMs: Long = DESK_CLOSING_TIMEOUT_MS,
 ) : DeskTaskPort {
     /** [adopted]:不是这里派的,是重开会话时接回的;它在不在服务里只看服务那份,不当成刚派出的占位。 */
     private class Followed(val state: MutableStateFlow<TaskState>, val queuedAt: Int?, val adopted: Boolean = false) {
@@ -71,12 +87,26 @@ class AppDeskTaskPort(
         @Volatile var seen = false
         /** 跟着的是哪次运行(任务服务里登记后才有);子会话里之后再开的运行不是它。 */
         @Volatile var runKey: String? = null
+        /** 那次运行记进子会话那一轮的编号,收尾时记下;交代就补在这一轮上。 */
+        @Volatile var runId: String? = null
     }
 
     private val followed = HashMap<String, Followed>()
 
-    override fun dispatch(words: String, note: String, parentConversation: String): DispatchOutcome =
-        startIn(openChild(parentConversation), words, note)
+    /** 派单时的名字记成子会话的标题(模型标记,用户改名照样优先);重开对话时 [DeskRegistry] 按它接回。 */
+    override fun named(taskId: String, title: String) {
+        conversations.setTitle(taskId, title)
+    }
+
+    /** 前台会话里用户早先发过的文件一并放进子会话,在说明后面列出来,后台任务能直接打开。 */
+    override fun dispatch(words: String, note: String, parentConversation: String, resultOf: String?): DispatchOutcome {
+        val child = openChild(parentConversation)
+        val files = runCatching { carryFiles(parentConversation, child) }.getOrDefault(emptyList())
+        val results = resultOf?.let { runCatching { carryResult(it, child) }.getOrDefault(emptyList()) }.orEmpty()
+        return startIn(child, words, note, files, results)
+    }
+
+    override fun documents(taskId: String) = runCatching { documentsOf(taskId) }.getOrDefault(emptyList())
 
     /** 文件放进子会话的工作区期间不占这把锁(复制可能要一会儿),放好了才按此刻的并行情况开始或排队。 */
     override suspend fun dispatchWithFiles(parentConversation: String, prepare: suspend (child: String) -> String?): DispatchOutcome {
@@ -97,18 +127,29 @@ class AppDeskTaskPort(
         return startIn(child, words, "")
     }
 
-    /** 开一个新的子会话,挂在前台会话 [parentConversation] 下。 */
+    /**
+     * 开一个新的子会话,挂在前台会话 [parentConversation] 下。前台会话在项目里时子会话也绑进这个项目(和分支一样),
+     * 任务就在项目的共享工作区里跑,改的文件父会话直接看得到;这时复制附件的两条路源和目标是同一个工作区,只核对不复制。
+     */
     private fun openChild(parentConversation: String): String =
-        conversations.newConversation().also { conversations.setDeskParent(it, parentConversation) }
+        conversations.newConversation().also { child ->
+            conversations.setDeskParent(child, parentConversation)
+            runCatching { projectOf(parentConversation) }.getOrNull()?.let { conversations.setProject(child, it) }
+        }
 
     /** 在子会话 [child] 里开始(或排上队)这件活;没交给任务服务时删掉子会话。 */
     @Synchronized
-    private fun startIn(child: String, words: String, note: String): DispatchOutcome {
+    private fun startIn(
+        child: String, words: String, note: String,
+        files: List<Pair<String, Long>> = emptyList(), results: List<Pair<String, Long>> = emptyList(),
+    ): DispatchOutcome {
         val outcome = predict(child)
         val entry = Followed(MutableStateFlow(TaskState.Idle), (outcome as? DispatchOutcome.Queued)?.position)
         followed[child] = entry
         try {
-            start(words, child, note.trim().takeWhole(DESK_NOTE_MAX_CHARS).ifBlank { null })
+            val carried = if (files.isEmpty()) "" else AttachmentLines.composeBytes(CARRIED_FILES, files)
+            val fromResult = if (results.isEmpty()) "" else AttachmentLines.composeBytes(CARRIED_RESULT_FILES, results)
+            start(words, child, listOf(note.trim(), carried, fromResult).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { null })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -198,7 +239,27 @@ class AppDeskTaskPort(
             }
             entry.runKey = run.key
             entry.seen = true
-            run.state.transformWhile { emit(it); it !is TaskState.Terminal }.collect { entry.state.value = it }
+            run.state.transformWhile { emit(it); it !is TaskState.Terminal }.collect {
+                // 先记下这一轮的编号再发终态:前台收到终态就来要交代
+                if (it is TaskState.Terminal) entry.runId = run.runId
+                entry.state.value = it
+            }
+        }
+    }
+
+    /**
+     * 跟着的那次运行收尾后补写的交代:等它写好(最多 [closingTimeoutMs]),再从子会话里那一轮读出来。
+     * 停下的取补上的交代,没办成的取失败原因后面补的进度;这一轮没有交代、或根本没登记要写的,为 null。
+     */
+    override suspend fun closingNote(taskId: String, end: TaskState.Terminal): String? {
+        if (end !is TaskState.Cancelled && end !is TaskState.Failed) return null
+        val runId = synchronized(this) { followed[taskId]?.runId } ?: return null
+        withTimeoutOrNull(closingTimeoutMs) { closing.first { taskId !in it } }
+        val turn = withContext(Dispatchers.IO) { conversations.turns(taskId).lastOrNull { it.runId == runId } } ?: return null
+        return when (end) {
+            TaskState.Cancelled -> Conversation.stopSummary(turn)
+            is TaskState.Failed -> turn.outcome.trim().removePrefix(end.reason.trim()).trim().takeIf { it.isNotEmpty() && it != turn.outcome.trim() }
+            else -> null
         }
     }
 

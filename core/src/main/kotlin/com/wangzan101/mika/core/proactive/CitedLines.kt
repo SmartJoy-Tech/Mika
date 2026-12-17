@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * 当日消息归纳各级共用的读法:模型的回复是一串句子,每句必须指向它依据的输入条目(这一次请求里的 id),指不上的不要;
  * 引用的 id 里有一个不是这次请求里的,也整句不要。
  * 只认回复结尾的那个 JSON 值([ReplyJson]):`{"<key>":[…]}` 或直接一个数组;别的写法、超长的读不出来。
- * 每句的文字按通知文字的办法清洗,网址和长串数字遮掉([LearnText.maskLinksAndLongNumbers]),截到 [maxLen];
+ * 每句的文字按通知文字的办法清洗,截到 [maxLen](网址、单号、电话照原样留着);
  * 过不了敏感信息这一关([LearnText.sensitive]:密码、验证码、卡号之类,加上登录码这些别的叫法)的整句不要。
  */
 internal object CitedLines {
@@ -56,7 +56,7 @@ internal object CitedLines {
             val full = NoticeFilter.clean(rawText, 1_000)
             if (full.isEmpty()) return@forEachIndexed drop(NoteDrop.Malformed)
             if (LearnText.sensitive(full)) return@forEachIndexed drop(NoteDrop.Sensitive)
-            val text = NoticeFilter.cap(LearnText.maskLinksAndLongNumbers(full, LearnTuning.NOTE_DIGIT_RUN_MAX), maxLen).trim()
+            val text = NoticeFilter.cap(full, maxLen).trim()
             if (text.isEmpty()) return@forEachIndexed drop(NoteDrop.Malformed)
             out += NoteSignal(valid, text)
         }

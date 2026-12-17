@@ -40,12 +40,17 @@ internal class DeviceWorkspaceImports(
         }
     }
 
+    /** 相册里的一项(MediaStore uri):[name] 是它的显示名。 */
+    suspend fun fromMedia(uri: String, name: String, workspace: String, open: () -> InputStream) = locked {
+        copy(uri, workspace, open, name = name)
+    }
+
     private suspend fun locked(block: suspend () -> DeviceFileImport): DeviceFileImport = dirs.tree.shared {
         importLock.withLock { withContext(Dispatchers.IO) { block() } }
     }
 
     private suspend fun copy(path: String, workspace: String, open: () -> InputStream,
-        metadata: () -> SourceMetadata? = { null }): DeviceFileImport {
+        metadata: () -> SourceMetadata? = { null }, name: String = path.substringAfterLast('/')): DeviceFileImport {
         val key = resolveWorkspace(workspace)
         val initial = metadata()
         if (initial != null) {
@@ -60,7 +65,7 @@ internal class DeviceWorkspaceImports(
             if (existing != null) return DeviceFileImport(existing.workspacePath, existing.size)
         }
         val root = dirs.workspace(key)
-        val result = Attachments.importOne(root, dirs.gate, Attachments.safeName(path.substringAfterLast('/')),
+        val result = Attachments.importOne(root, dirs.gate, Attachments.safeName(name),
             freeBytes, { AndroidSandbox.treeBytes(root.toPath()) }, open,
             onCopied = { (workspacePath, size) ->
                 val stable = initial?.takeIf { it == metadata() && it.size == size }

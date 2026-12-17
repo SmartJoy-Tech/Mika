@@ -5,8 +5,7 @@
     <string name="voice_hub_tts">Yanıtları sesli oku</string>
     <string name="voice_hub_realtime">Sesli arama</string>
     <string name="voice_hub_services">Ses hizmetleri</string>
-    <string name="voice_hub_services_sub">%1$d kullanılabilir</string>
-    <string name="voice_hub_footer">Her işi kimin yapacağını seçin. Ses hizmetleri, bu seçeneklerin geldiği hesaplardır.</string>
+    <string name="voice_hub_footer">Her işi kimin yapacağını seçin. Ses hesapları Sağlayıcılar bölümünden eklenir.</string>
     <string name="voice_hub_setup">Kur</string>
     <string name="voice_hub_off">Kapalı</string>
     <string name="voice_hub_none">Seçilmedi</string>
@@ -82,15 +81,21 @@
     <string name="calls_audio_lead">Mika\'nın telefon görüşmesinde nasıl duyup konuştuğu. Telefonlar farklıdır, bu telefonda çalışan yolu seçin.</string>
     <string name="calls_audio_direct_note">Mika arama sesini doğrudan çalar ve kaydeder. Çoğu telefonda çalışır.</string>
     <string name="calls_audio_redirect_note">Arama sesini hoparlör ve mikrofon üzerinden aktarır. Karşı taraf Mika\'yı duyamıyorsa bunu deneyin.</string>
-    <string name="calls_audio_check">Bir test araması yapın, ardından iki tarafın da birbirini duyduğunu onaylayın.</string>
-    <string name="calls_audio_footer">Yolu değiştirmek onayı siler; değiştirdikten sonra yeniden kontrol edin.</string>
-    <string name="calls_audio_checked">Kontrol edildi</string>
-    <string name="calls_audio_unchecked">Kontrol edilmedi</string>
-    <string name="voice_stt_footer">Telefonun kendi tanıması ücretsizdir. Çevrim içi seçenekler ses hizmetlerinizden gelir; seçmeden önce bir cümle söyleyerek deneyin.</string>
     <string name="voice_audition">%1$s sesini dinle</string>
     <string name="voice_fallback_footer_stt">Sesle giriş hız sınırına takılırsa, hizmet aşırı yüklüyse ya da zamanında yanıt vermezse Mika aynı kaydı sırayla bir sonraki modele gönderir. Yalnızca konuşmanız bittikten sonra yazıya döken modeller yedek olabilir.</string>
     <string name="voice_fallback_footer_tts">Sesli okuma hız sınırına takılırsa, hizmet aşırı yüklüyse ya da zamanında yanıt vermezse Mika oynatma başlamadan önce sırayla bir sonraki modeli dener. Yedekler kendi varsayılan seslerini kullanır.</string>
     <string name="voice_fallback_pick_title">%1$s için yedek</string>
     <string name="voice_fallback_none">Henüz yedek olabilecek başka bir model yok</string>
     <string name="voice_fallback_pick_option">%1$s · %2$s</string>
+    <string name="voice_service_delete_title">Bu ses hizmeti silinsin mi?</string>
+    <string name="voice_service_delete_message">Bu işlem “%1$s” hizmetini ve ona ait %2$d ses modelini kalıcı olarak silecek. Hizmet kimlik bilgileri de temizlenecek.</string>
+    <string name="voice_service_delete_confirm">Sil</string>
+    <string name="voice_service_delete_cancel">İptal</string>
+    <string name="voice_service_deleted">“%1$s” silindi</string>
+    <string name="voice_this_phone">Bu telefon</string>
+    <string name="voice_system_stt">Sistem tanıma</string>
+    <string name="voice_trait_offline">Çevrimdışı</string>
+    <string name="voice_trait_paid">Kullanıma göre ücretli</string>
+    <string name="voice_try_listening">Dinliyor…</string>
+    <string name="voice_heard">Duyulan: “%1$s”</string>
 </resources>

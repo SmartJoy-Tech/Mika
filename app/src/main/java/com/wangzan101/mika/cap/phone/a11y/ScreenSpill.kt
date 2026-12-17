@@ -1,5 +1,7 @@
 package com.wangzan101.mika.cap.phone.a11y
 
+import com.wangzan101.mika.device.SystemPackages
+import com.wangzan101.mika.diag.MikaLog
 import android.accounts.AccountManager
 import android.content.ComponentName
 import android.content.Intent
@@ -74,6 +76,15 @@ internal class ScreenSpill(private val screen: AndroidScreen) {
     /** 不算开到主屏上的:Mika 自己、桌面 App。 */
     internal val notSpills: Set<String> by lazy { homeApps + screen.a11y.packageName }
 
+    /** 用户自己打开 App 的系统入口:桌面、系统界面(通知栏、最近任务)。 */
+    internal val launchSurfaces: Set<String> by lazy { homeApps + SystemPackages.SYSTEM_UI }
+
+    /** 系统记的最后一次启动是不是用户从系统入口打开 [pkg]([MainScreenSpill.userLaunched]);读不到算不是。 */
+    internal fun userLaunched(pkg: String): Boolean {
+        val dump = runCatching { screen.shell.runCommand("dumpsys activity starter").getString("output") }.getOrNull() ?: return false
+        return MainScreenSpill.userLaunched(pkg, MainScreenSpill.lastStart(dump), launchSurfaces)
+    }
+
     /** 动作之前:请内置助手盯着主屏,记下此刻两块屏最上面的任务;没有屏、接管中或助手不支持时为 null(不盯)。 */
     internal fun armSpillWatch(): Watch? {
         if (!screen.hasDisplay || screen.handedOver()) return null
@@ -128,6 +139,11 @@ internal class ScreenSpill(private val screen: AndroidScreen) {
         for (v in MainScreenSpill.decide(arrivals, w.since, AndroidScreen.SPILL_WINDOW_MS, w.topBefore, notSpills, userTaps.toList(), homeApps, userActiveBefore)) {
             val a = v.arrival
             val pkg = a.packageName ?: continue
+            // 用户自己从桌面、通知栏打开的不是这次动作开的,不挪也不报
+            if (v is MainScreenSpill.PullBack && userLaunched(pkg)) {
+                Log.i(AndroidScreen.TAG, "task ${a.taskId} ($pkg) was opened by the user from a launch surface; leaving it on the main screen")
+                continue
+            }
             // 开到用户主屏上的不在应用访问边界看的那块屏上:被禁用的不挪、不读
             screen.appAccess.current().denial(pkg)?.let { throw it }
             last = when (v) {
@@ -232,7 +248,7 @@ internal class ScreenSpill(private val screen: AndroidScreen) {
     /** 把开到主屏上的任务挪到 Mika 的屏(只挪,不替它重新打开),等它到最上面;挪不动为 null。 */
     internal suspend fun pullBack(a: MainScreenSpill.Arrival, pkg: String, byUser: Boolean = false): Spill? {
         if (!runCatching { screen.shell.moveTask(a.taskId, screen.displayId) }.getOrDefault(false)) {
-            Log.w(AndroidScreen.TAG, "could not move task ${a.taskId} ($pkg) from the main screen")
+            MikaLog.w(AndroidScreen.TAG, "could not move task ${a.taskId} ($pkg) from the main screen")
             return null
         }
         adopted += a.taskId

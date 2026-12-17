@@ -3,21 +3,30 @@ package com.wangzan101.mika.core.tool
 
 /**
  * open_link 能打开什么。分发器执行前查一次,外壳服务启动前再查一次。
- * 设置页只认安卓原版公开的 `android.settings.*` 动作;链接拒绝文件与脚本类协议,
- * 网页链接必须指定 App(否则会落到浏览器里)。
+ * 设置页认任何 `android.settings.*` 动作(安卓公开的设置页动作都在这个前缀下;这台手机没有的页面打开时报 link_unresolved),
+ * 可带 `package:<包名>` 指定是哪个 App 的页面(应用详情页必须带)。打开 Mika 自己的应用详情等页面由确认关卡按「作用在 Mika 自己身上」拦。
+ * 链接拒绝文件与脚本类协议,网页链接必须指定 App(否则会落到浏览器里)。
  */
 object LinkPolicy {
     const val APP_DETAILS = "android.settings.APPLICATION_DETAILS_SETTINGS"
 
+    /** 设置页动作的形状。 */
+    private val SETTINGS_ACTION = Regex("^android\\.settings\\.[A-Z0-9_]+$")
+
+    /** 常用的设置页动作(写进工具说明当例子;能打开的不止这些,见 [SETTINGS_ACTION])。 */
     val SETTINGS_ACTIONS: Set<String> = setOf(
         "android.settings.SETTINGS", "android.settings.WIFI_SETTINGS", "android.settings.BLUETOOTH_SETTINGS",
         "android.settings.DISPLAY_SETTINGS", "android.settings.SOUND_SETTINGS", "android.settings.BATTERY_SAVER_SETTINGS",
         APP_DETAILS, "android.settings.APPLICATION_SETTINGS", "android.settings.DATE_SETTINGS",
         "android.settings.LOCALE_SETTINGS", "android.settings.DEVICE_INFO_SETTINGS", "android.settings.LOCATION_SOURCE_SETTINGS",
         "android.settings.INTERNAL_STORAGE_SETTINGS", "android.settings.ACCESSIBILITY_SETTINGS",
+        "android.settings.NFC_SETTINGS", "android.settings.AIRPLANE_MODE_SETTINGS", "android.settings.DATA_USAGE_SETTINGS",
+        "android.settings.NOTIFICATION_SETTINGS", "android.settings.ZEN_MODE_SETTINGS", "android.settings.CAST_SETTINGS",
+        "android.settings.HOTSPOT_SETTINGS", "android.settings.VPN_SETTINGS", "android.settings.MANAGE_DEFAULT_APPS_SETTINGS",
     )
 
-    private val BLOCKED_SCHEMES = setOf("intent", "file", "content", "javascript", "data", "about", "blob")
+    /** 拒绝的协议;真机测试按这张表逐个验外壳侧也拦得住。 */
+    val BLOCKED_SCHEMES: Set<String> = setOf("intent", "file", "content", "javascript", "data", "about", "blob")
     private val SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]*):")
     /** 安卓包名的形状;分发器检查 package / app 参数也用它。 */
     val PACKAGE = Regex("^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$")
@@ -47,12 +56,11 @@ object LinkPolicy {
             return "uri must be at most $MAX_URI characters without spaces."
         }
         if (action != null) {
-            if (action !in SETTINGS_ACTIONS) return "action must be one of the Android settings actions: ${SETTINGS_ACTIONS.joinToString()}."
+            if (!SETTINGS_ACTION.matches(action)) return "action must be an Android settings action (android.settings.*), e.g. ${SETTINGS_ACTIONS.take(3).joinToString()}."
             if (pkg != null) return "package is not used with action."
-            if (action == APP_DETAILS) {
-                val target = uri?.takeIf { it.startsWith("package:") }?.removePrefix("package:")
-                if (target == null || !PACKAGE.matches(target)) return "$APP_DETAILS needs uri package:<package name>, e.g. package:com.example.app."
-            } else if (uri != null) return "Only $APP_DETAILS takes a uri; open other settings pages with action alone."
+            val target = uri?.takeIf { it.startsWith("package:") }?.removePrefix("package:")
+            if (uri != null && (target == null || !PACKAGE.matches(target))) return "With action, uri can only be package:<package name>, e.g. package:com.example.app."
+            if (action == APP_DETAILS && target == null) return "$APP_DETAILS needs uri package:<package name>, e.g. package:com.example.app."
             return null
         }
         val scheme = SCHEME.find(uri!!)?.groupValues?.get(1)?.lowercase() ?: return "uri must start with a scheme, e.g. https:// or app://."

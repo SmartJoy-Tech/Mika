@@ -6,7 +6,7 @@ import org.junit.Test
 
 class IncomingCallTypeTest {
     private val number = "13800138000"
-    private val ready = CallConfig(enabled = true, autoAnswer = true, audioVerified = true, credentialsConfigured = true,
+    private val ready = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true,
         incomingScope = IncomingScope.TYPES, allowedCallTypes = setOf(IncomingCallType.PARCEL), allowedIncomingNumbers = setOf(number))
 
     @Test fun onlyUnambiguousSelectedTypeAllowsAutomaticAnswer() {
@@ -55,9 +55,23 @@ class IncomingCallTypeTest {
         assertEquals(IncomingScope.STRANGERS, CallSettings(prefs).state.value.incomingScope)
     }
 
+    @Test fun newInstallsAnswerStrangersWhileSavedSettingsKeepTheirScope() {
+        assertEquals(IncomingScope.STRANGERS, CallConfig().incomingScope)
+        assertEquals(IncomingScope.STRANGERS, CallSettings(MemoryPrefs()).state.value.incomingScope)
+        // 早期版本只存了 allow_all=false:填过号码的沿用名单,名单是空的(旧默认)改成陌生号码
+        val legacyList = MemoryPrefs()
+        legacyList.edit().putBoolean("allow_all", false).putStringSet("allowlist", setOf("+8613800138000")).commit()
+        assertEquals(IncomingScope.LIST, CallSettings(legacyList).state.value.incomingScope)
+        val legacyEmpty = MemoryPrefs()
+        legacyEmpty.edit().putString("incoming_scope", "LIST").commit()
+        assertEquals(IncomingScope.STRANGERS, CallSettings(legacyEmpty).state.value.incomingScope)
+        val saved = MemoryPrefs()
+        CallSettings(saved).let { it.save(it.state.value.copy(incomingScope = IncomingScope.LIST)) }
+        assertEquals(IncomingScope.LIST, CallSettings(saved).state.value.incomingScope)
+    }
+
     @Test fun legacyScopesAndTypeChoicesSurviveReload() {
         val prefs = MemoryPrefs()
-        assertEquals(IncomingScope.LIST, CallSettings(prefs).state.value.incomingScope)
         prefs.edit().putBoolean("allow_all", true).commit()
         val settings = CallSettings(prefs)
         assertEquals(IncomingScope.ALL, settings.state.value.incomingScope)

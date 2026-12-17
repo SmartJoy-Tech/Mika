@@ -22,7 +22,6 @@
     <string name="guard_stop">محافظ متوقف کرد</string>
     <string name="guard_warn">هشدار محافظ</string>
     <string name="guard_with_what">%1$s: %2$s</string>
-    <string name="guard_repeating">تکرار یک اقدام</string>
     <string name="guard_no_progress">صفحه تغییر نمی‌کند</string>
     <string name="guard_failures">اقدام‌ها پی‌درپی ناموفق‌اند</string>
     <string name="err_ref_expired">صفحه تغییر کرد؛ باید دوباره بررسی شود</string>
@@ -44,7 +43,6 @@
     <string name="err_double_click">لمس دوباره پشتیبانی نمی‌شود</string>
     <string name="err_app_blocked">برنامه غیرفعال است</string>
     <string name="err_app_unverified">شناسایی برنامه ممکن نشد</string>
-    <string name="err_app_unavailable">تنظیمات دسترسی به برنامه‌ها در دسترس نیست</string>
     <string name="err_app_protected">برنامهٔ محافظت‌شده را نمی‌توان خودکار کرد</string>
     <string name="verify_passed">بررسی موفق بود</string>
     <string name="verify_unverified">تأیید ممکن نشد</string>
@@ -89,9 +87,10 @@
     <string name="timeline_export_hint">مصرف توکن هر پاسخ مدل و رویدادهای خلاصه‌سازی زمینه را به‌صورت JSONL ذخیره کنید.</string>
     <string name="timeline_exported">سوابق مصرف ذخیره شد</string>
     <string name="timeline_export_failed">دریافت خروجی سوابق مصرف ممکن نشد. بررسی کنید سابقه در دسترس باشد و بتوان در مقصد نوشت.</string>
+    <string name="timeline_export_run">صدور گزارش این اجرا</string>
+    <string name="timeline_export_run_hint">مراحل این اجرا (با پنهان‌سازی داده‌های حساس)، هشدارهای اخیر Mika و گزارش‌های خرابی را در یک فایل zip بسته‌بندی و هم‌رسانی کنید. نماگرفت‌ها شامل نمی‌شوند.</string>
+    <string name="timeline_export_run_failed">صدور گزارش این اجرا ممکن نشد. شاید گزارش پاک شده باشد.</string>
     <string name="timeline_running">در حال اجرا</string>
     <string name="timeline_step_limit">مراحل</string>
     <string name="timeline_step_limit_value">%1$d / %2$d</string>
-    <string name="timeline_token_budget">سقف توکن</string>
-    <string name="timeline_token_budget_value">%1$s / %2$s</string>
 </resources>

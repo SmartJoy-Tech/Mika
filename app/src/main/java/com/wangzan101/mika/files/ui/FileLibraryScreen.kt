@@ -42,7 +42,6 @@ import java.time.ZoneId
 import com.wangzan101.mika.chat.ui.ChatCopy
 import com.wangzan101.mika.chat.ui.ChatTarget
 import com.wangzan101.mika.chat.ui.ChatViewModel
-import com.wangzan101.mika.chat.ui.sourceLabel
 import com.wangzan101.mika.memory.ui.Row
 import com.wangzan101.mika.settings.ui.models.listed
 
@@ -459,14 +458,12 @@ internal fun FileLibraryScreen(
                 }
             }
             when {
-                loaded == null -> EmptyNote(stringResource(R.string.file_library_loading))
-                loaded?.failed == true -> {
-                    Column {
-                        EmptyNote(stringResource(R.string.file_library_load_failed))
-                        TextButton(onClick = { revision++ }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.file_library_retry)) }
-                    }
-                }
-                rows.isEmpty() -> EmptyNote(stringResource(R.string.file_library_empty))
+                loaded == null -> LoadingNote(stringResource(R.string.file_library_loading))
+                loaded?.failed == true -> ErrorNote(
+                    stringResource(R.string.file_library_load_failed), onRetry = { revision++ },
+                    retryLabel = stringResource(R.string.file_library_retry),
+                )
+                rows.isEmpty() -> EmptyNote(stringResource(if (allRows.isEmpty()) R.string.file_library_none else R.string.file_library_empty))
                 else -> {
                     val groups = rows.groupBy { row ->
                         row.at?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
@@ -551,7 +548,7 @@ internal fun FileLibraryScreen(
         ActionSheet(title = item.name, actions = actions, onDismiss = { actionsFor = null })
     }
     choosing?.let { item ->
-        AlertDialog(onDismissRequest = { choosing = null }, title = { Text(stringResource(R.string.file_library_choose)) }, text = {
+        MikaDialog(onDismissRequest = { choosing = null }, title = { Text(stringResource(R.string.file_library_choose)) }, text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.file_library_new), Modifier.fillMaxWidth().clickable {
                     choosing = null
@@ -569,7 +566,7 @@ internal fun FileLibraryScreen(
         }, confirmButton = { TextButton(onClick = { choosing = null }) { Text(stringResource(R.string.cancel)) } })
     }
     if (choosingBatch) {
-        AlertDialog(onDismissRequest = { choosingBatch = false }, title = { Text(stringResource(R.string.file_library_choose)) }, text = {
+        MikaDialog(onDismissRequest = { choosingBatch = false }, title = { Text(stringResource(R.string.file_library_choose)) }, text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.file_library_new), Modifier.fillMaxWidth().clickable {
                     choosingBatch = false
@@ -592,7 +589,7 @@ internal fun FileLibraryScreen(
     }
     batchResult?.let { result ->
         val outcome = result.outcome
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { batchResult = null },
             title = { Text(stringResource(R.string.file_library_batch_title)) },
             text = {
@@ -628,7 +625,7 @@ internal fun FileLibraryScreen(
         )
     }
     shareResult?.let { outcome ->
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { shareResult = null },
             title = { Text(stringResource(R.string.file_library_share)) },
             text = {
@@ -649,7 +646,7 @@ internal fun FileLibraryScreen(
         )
     }
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, text = { Text(stringResource(message)) }, confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(R.string.done)) } })
+        MikaDialog(onDismissRequest = { error = null }, text = { Text(stringResource(message)) }, confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(R.string.done)) } })
     }
-    if (savedElsewhere) AlertDialog(onDismissRequest = { savedElsewhere = false }, text = { Text(stringResource(R.string.file_library_draft_saved)) }, confirmButton = { TextButton(onClick = { savedElsewhere = false }) { Text(stringResource(R.string.done)) } })
+    if (savedElsewhere) MikaDialog(onDismissRequest = { savedElsewhere = false }, text = { Text(stringResource(R.string.file_library_draft_saved)) }, confirmButton = { TextButton(onClick = { savedElsewhere = false }) { Text(stringResource(R.string.done)) } })
 }

@@ -65,7 +65,7 @@ class McpConnectorStateTest {
         override fun hostPath(workspace: String, sandboxPath: String, forWrite: Boolean): java.io.File? = null
         override val files = WorkspaceFileGate(NioFdSys)
         override fun hostRoot(workspace: String, normalized: String, forWrite: Boolean): Pair<java.io.File, String>? = null
-        override suspend fun share(file: java.io.File, name: String): String = ""
+        override suspend fun share(file: java.io.File, name: String, download: Boolean): String = ""
         override fun freeBytes(): Long = 1L shl 30
         override fun workspaceBytes(workspace: String): Long = 0
         override fun saveOutput(workspace: String, text: String): String = ""
@@ -269,5 +269,62 @@ class McpConnectorStateTest {
         val form = connector.stage.value as McpConnectStage.Form
         assertNotNull(form.error)
         assertNull(store.servers.value.firstOrNull())
+    }
+
+    @Test fun updateFieldClearsError() = runBlocking {
+        val cat = catalog(httpFieldsPreset())
+        val store = McpServerStore(tmp.root, ReverseCipher(), OkHttpClient(), catalog = cat)
+        val connector = McpConnectorState(store, cat, this)
+        connector.openPreset("acme")
+        connector.connect()
+        connector.inFlight?.join()
+        assertNotNull((connector.stage.value as McpConnectStage.Form).error)
+
+        connector.updateField("tenant", "north")
+        assertNull((connector.stage.value as McpConnectStage.Form).error)
+    }
+
+    @Test fun confirmPackageFailureDoesNotReaskConsent() = runBlocking {
+        val spec = McpPackageSpec("npm", "server-filesystem", "1.0.0", "https://registry.npmjs.org/package/server-filesystem")
+        val cat = catalog(stdioPreset(spec))
+        val port = FakePort()
+        val failingLauncher = McpStdioLauncher { _, _, _ -> throw IllegalStateException("launch failed") }
+        val store = McpServerStore(tmp.root, ReverseCipher(), OkHttpClient(), stdio = failingLauncher, catalog = cat, packageProvisioner = McpPackageManager(port))
+        val connector = McpConnectorState(store, cat, this)
+        connector.openPreset("fs")
+        assertTrue((connector.stage.value as McpConnectStage.Form).needsPackageConsent)
+
+        connector.confirmPackage()
+        connector.inFlight?.join()
+        val form = connector.stage.value as McpConnectStage.Form
+        assertTrue(store.packageAccepted(spec))
+        assertFalse(form.needsPackageConsent)
+        assertNotNull(form.error)
+    }
+
+    @Test fun connectSuccessUsesSavedConfigId() = runBlocking {
+        val cat = catalog(stdioPreset())
+        val launcher = McpStdioLauncher { _, _, _ -> stdioProcess() }
+        val store = McpServerStore(tmp.root, ReverseCipher(), OkHttpClient(), stdio = launcher, catalog = cat)
+        val connector = McpConnectorState(store, cat, this)
+        connector.openPreset("fs")
+        connector.connect()
+        connector.inFlight?.join()
+        val connected = connector.stage.value as McpConnectStage.Connected
+        assertEquals(store.servers.value.single().id, connected.config.id)
+    }
+
+    @Test fun openPresetPrefillsSavedNonSecretValues() {
+        val cat = catalog(httpFieldsPreset())
+        val store = McpServerStore(tmp.root, ReverseCipher(), OkHttpClient(), catalog = cat)
+        val saved = store.presetConfig("acme", mapOf("tenant" to "north")).getOrThrow()
+        store.savePreset(saved).getOrThrow()
+        store.setSecret(saved.id, "token", "bearer-secret")
+
+        val connector = McpConnectorState(store, cat, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        connector.openPreset("acme")
+        val form = connector.stage.value as McpConnectStage.Form
+        assertEquals(mapOf("tenant" to "north"), form.values)
+        assertTrue(form.secretValues.isEmpty())
     }
 }

@@ -69,7 +69,7 @@ class NoticeSpanTest {
             {"ids":["s1"],"text":"用了别一级的编号"},
             {"ids":["d2"],"text":"订单 20261110123456789 到了"}
         ]}""", 3)!!
-        assertEquals(listOf(NoteSignal(listOf(0, 2), "合并的一句"), NoteSignal(listOf(1), "订单 … 到了")), r.lines)
+        assertEquals(listOf(NoteSignal(listOf(0, 2), "合并的一句"), NoteSignal(listOf(1), "订单 20261110123456789 到了")), r.lines)
         assertEquals(mapOf(NoteDrop.UnknownId to 2), r.dropped)
         val many = (1..30).joinToString(",") { """{"ids":["d1"],"text":"n$it"}""" }
         assertEquals(LearnTuning.SPAN_LINES_MAX, NoticeSpan.parse("[$many]", 1)!!.lines.size)

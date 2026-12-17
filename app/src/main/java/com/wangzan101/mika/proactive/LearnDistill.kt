@@ -39,7 +39,6 @@ internal fun LearnRunner.unlockedForSure(): Boolean =
 internal fun LearnRunner.evaluateOrThrow() {
     val scope = host ?: return
     if (!on()) return stopAndPublish(LearnStatus.Off)
-    if (suspended()) return stopAndPublish(LearnStatus.Suspended)
     if (readLocked()) return stopAndPublish(LearnStatus.Locked)
     when (TriageGate.of(true, consent(), hooks.target())) {
         TriageGate.NoModel -> return stopAndPublish(LearnStatus.NoModel)

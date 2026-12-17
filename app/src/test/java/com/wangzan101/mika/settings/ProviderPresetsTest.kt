@@ -76,18 +76,6 @@ class ProviderPresetsTest {
         }
     }
 
-    @Test fun openDesignGoUsesTheCompatibleEndpointAndRequiresTheUsersKey() {
-        val go = preset("OpenDesign Go")
-        assertEquals(ProviderConfig.Kind.OpenAiCompat, go.kind)
-        assertEquals("https://amr-link.open-design.ai/v1", go.baseUrl)
-        assertTrue(go.familyTokens.isEmpty())
-        assertEquals(go, ProviderPresets.forHost("https://amr-link.open-design.ai/v1/models"))
-        val form = AddForm.of(go)
-        assertTrue(form.keyRequired)
-        assertFalse(form.canTest)
-        assertTrue(form.copy(apiKey = "test-key").canTest)
-    }
-
     /** Coding Plan 的 Key 和标准 API 不通用;地址要落在官方分开的 OpenAI 兼容端点上。 */
     @Test fun codingPlanUsesItsOwnDocumentedEndpoint() {
         val standard = preset("智谱")
@@ -95,6 +83,35 @@ class ProviderPresetsTest {
         assertEquals("https://open.bigmodel.cn/api/coding/paas/v4", coding.baseUrl)
         assertEquals(ProviderConfig.Kind.OpenAiCompat, coding.kind)
         assertNotEquals(standard.baseUrl, coding.baseUrl)
+    }
+
+    /** 百炼 Token Plan 的 sk-sp- Key 只认它自己的地址:填进按量计费的地址会走错通道,预设要落在 Token Plan 的兼容端点上。 */
+    @Test fun bailianTokenPlanUsesItsOwnDocumentedEndpoint() {
+        val payg = preset("通义千问")
+        val plan = preset("阿里云百炼 Token Plan")
+        assertEquals("https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", plan.baseUrl)
+        assertEquals(ProviderConfig.Kind.OpenAiCompat, plan.kind)
+        assertNotEquals(payg.baseUrl, plan.baseUrl)
+        assertEquals(plan, ProviderPresets.forHost("https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/models"))
+        assertEquals(payg, ProviderPresets.forHost("https://dashscope.aliyuncs.com/compatible-mode/v1"))
+    }
+
+    /**
+     * 火山方舟的两种订阅套餐(#1180)各有官方的 OpenAI 兼容地址,和按量计费的 /api/v3 分开(填错不扣套餐额度);
+     * 自定义里手填了哪个地址就建议对应的预设。
+     */
+    @Test fun arkPlansUseTheirOwnDocumentedEndpoints() {
+        val payg = preset("火山方舟")
+        val coding = preset("火山方舟 Coding Plan")
+        val agent = preset("火山方舟 Agent Plan")
+        assertEquals("https://ark.cn-beijing.volces.com/api/coding/v3", coding.baseUrl)
+        assertEquals("https://ark.cn-beijing.volces.com/api/plan/v3", agent.baseUrl)
+        assertEquals(ProviderConfig.Kind.OpenAiCompat, coding.kind)
+        assertEquals(ProviderConfig.Kind.OpenAiCompat, agent.kind)
+        assertEquals(coding, ProviderPresets.forHost("https://ark.cn-beijing.volces.com/api/coding/v3/"))
+        assertEquals(agent, ProviderPresets.forHost("https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions"))
+        assertEquals(payg, ProviderPresets.forHost("https://ark.cn-beijing.volces.com/api/v3"))
+        assertEquals(agent, ProviderPresets.forBaseUrl("https://ark.cn-beijing.volces.com/api/plan/v3/"))
     }
 
     /** Cloudflare Workers AI 预设要求用户替换 {account_id}，地址可编辑，且能按模板匹配实际端点。 */
@@ -122,5 +139,12 @@ class ProviderPresetsTest {
 
         assertEquals(cf, ProviderPresets.forBaseUrl("https://api.cloudflare.com/client/v4/accounts/test_account_id_123/ai/v1"))
         assertEquals(cf, ProviderPresets.forHost("https://api.cloudflare.com/client/v4/accounts/test_account_id_123/ai/v1"))
+    }
+
+    @Test fun forBaseUrlNormalizesHostCaseAndDefaultPortAndRejectsQueryOrFragment() {
+        val go = preset("OpenCode Go")
+        assertEquals(go, ProviderPresets.forBaseUrl("HTTPS://OPENCODE.AI:443/zen/go/v1/"))
+        assertNull(ProviderPresets.forBaseUrl("https://api.deepseek.com?x=1"))
+        assertNull(ProviderPresets.forBaseUrl("https://api.deepseek.com#x"))
     }
 }

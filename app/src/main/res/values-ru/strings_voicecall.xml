@@ -62,11 +62,11 @@
     <string name="voicecall_log_end_idle">Звонок завершён · %1$s · долгая тишина</string>
     <string name="voicecall_log_silent">Голосовой звонок · %1$s · без слов</string>
     <string name="voicecall_log_live">Идёт звонок</string>
-    <string name="voicecall_records">История звонков</string>
+    <string name="voicecall_records">История голосового чата</string>
     <string name="voicecall_records_hint">Нажмите, чтобы увидеть его в чате</string>
-    <string name="voicecall_records_empty">В этом разговоре ещё не было звонков</string>
+    <string name="voicecall_records_empty">В этом разговоре ещё не было голосового чата</string>
     <string name="voicecall_records_silent">Без слов</string>
-    <string name="voicecall_settings">Настройки звонка</string>
+    <string name="voicecall_settings">Настройки голосового чата</string>
     <string name="voicecall_bar">Идёт звонок · вернуться к звонку</string>
     <string name="voicecall_last_call">Прошлый звонок · %1$s</string>
 </resources>

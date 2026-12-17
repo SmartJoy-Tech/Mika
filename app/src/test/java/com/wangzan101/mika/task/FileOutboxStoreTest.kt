@@ -46,7 +46,7 @@ class FileOutboxStoreTest {
         val dir = Files.createTempDirectory("mika-image-outbox").toFile()
         try {
             val file = dir.resolve("outbox.json")
-            val peer = ChannelPeer("wechat", "owner", "thread")
+            val peer = ChannelPeer("slack", "owner", "thread", group = "group", replyReference = "123.1")
             val records = listOf(
                 DeliveryRecord(peer, Delivery.Result("result:1", "thread", "截图"), DeliveryState.Delivered),
                 DeliveryRecord(peer, Delivery.Image("result:1:image:0", "thread", "content://downloads/1", "screen.png", 12L, "a".repeat(64)), DeliveryState.Attempting),
@@ -66,6 +66,22 @@ class FileOutboxStoreTest {
             FileOutboxStore(file).save(DeliveryRecord(peer, delivery, DeliveryState.Attempting))
             val restored = FileOutboxStore(file).get("result:1")
             assertEquals(DeliveryRecord(peer, delivery, DeliveryState.Attempting), restored)
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun endedDeliveriesAreTrimmedToTheMostRecentWhileUnfinishedOnesStay() {
+        val dir = Files.createTempDirectory("mika-outbox-trim").toFile()
+        try {
+            val file = dir.resolve("outbox.json")
+            val peer = ChannelPeer("local", "owner", "thread")
+            val store = FileOutboxStore(file, maxEnded = 2)
+            store.save(DeliveryRecord(peer, Delivery.Notice("pending", "thread", "p"), DeliveryState.Pending))
+            store.save(DeliveryRecord(peer, Delivery.Notice("attempting", "thread", "a"), DeliveryState.Attempting))
+            listOf(DeliveryState.Delivered, DeliveryState.Failed, DeliveryState.Uncertain, DeliveryState.Delivered)
+                .forEachIndexed { i, state -> store.save(DeliveryRecord(peer, Delivery.Notice("ended$i", "thread", "e"), state)) }
+            val expected = listOf("pending", "attempting", "ended2", "ended3")
+            assertEquals(expected, store.all().map { it.delivery.id })
+            assertEquals(expected, FileOutboxStore(file).all().map { it.delivery.id })
         } finally { dir.deleteRecursively() }
     }
 }

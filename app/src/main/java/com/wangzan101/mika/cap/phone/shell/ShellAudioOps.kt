@@ -28,10 +28,14 @@ internal fun ShellService.writeRecorded(key: String, mode: String): Boolean {
 }
 
 internal fun ShellService.restoreAudioMode(packageName: String, user: Int?, mode: String): Boolean {
-    if (appops("set", packageName, user, mode).first == 0) return true
-    // 有些系统禁止 shell 写 AppOps。静音没生效时，回读确认原值仍在就能清掉记录。
-    val (code, output) = appops("get", packageName, user)
-    return code == 0 && AudioMuteLedger.readMode(output) == mode
+    val ok = appops("set", packageName, user, mode).first == 0 || run {
+        // 有些系统禁止 shell 写 AppOps。静音没生效时，回读确认原值仍在就能清掉记录。
+        val (code, output) = appops("get", packageName, user)
+        code == 0 && AudioMuteLedger.readMode(output) == mode
+    }
+    // 声音还回去:PLAY_AUDIO 拦不住时套上的静音曲线也撤掉
+    if (ok) unsilence(packageName, user)
+    return ok
 }
 
 /** [user] 为空是 Mika 所在的用户。 */

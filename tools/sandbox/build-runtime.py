@@ -527,6 +527,8 @@ def build(out_asset):
 
     # Bake the pinned pip wheels into site-packages (SHA-256-verified, reproducible).
     pip_wheels = bake_pip_wheels(tree, epoch)
+    # The lock lists top-level wheels, not their dependency closure, and nothing else resolves it.
+    check_pip_dependencies(tree, read_pip_lock())
     if pip_wheels:
         print(f"build-runtime: baked {len(pip_wheels)} pinned wheels: {', '.join(pip_wheels)}")
 
@@ -642,6 +644,193 @@ def python_lib(tree):
     if len(found) != 1:
         die(f"expected one usr/lib/python3.* directory in the runtime, found {', '.join(found) or 'none'}")
     return "usr/lib/" + found[0]
+
+
+def dist_key(name):
+    """PEP 503 normalization: typing_extensions, typing-extensions and Typing.Extensions are one name."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _version_parts(text):
+    """Comparable numeric parts of a version. The wheels and markers this build pins are stable releases,
+    so pre-release ordering never enters here."""
+    return tuple(int(x) for x in re.findall(r"\d+", text)) or (0,)
+
+
+def _padded(a, b):
+    n = max(len(a), len(b))
+    return a + (0,) * (n - len(a)), b + (0,) * (n - len(b))
+
+
+def marker_matches(marker, env):
+    """Evaluate a Requires-Dist environment marker for the runtime being assembled.
+
+    `extra` is empty because this build installs no extras, so a requirement guarded by
+    `extra == "..."` is not needed. Anything the evaluator cannot read stops the build instead of
+    being guessed as true or false.
+    """
+    tokens = re.findall(r"\(|\)|==|!=|<=|>=|~=|<|>|\"[^\"]*\"|'[^']*'|[A-Za-z_][A-Za-z0-9_.]*", marker)
+    if re.sub(r"\(|\)|==|!=|<=|>=|~=|<|>|\"[^\"]*\"|'[^']*'|[A-Za-z_][A-Za-z0-9_.]*|\s+|,", "", marker):
+        die(f"cannot read environment marker {marker!r}")
+
+    def quoted(i):
+        token = tokens[i]
+        if token[:1] not in "\"'":
+            die(f"environment marker {marker!r}: expected a quoted value, got {token!r}")
+        return token[1:-1], i + 1
+
+    def comparison(i):
+        var = tokens[i]
+        if var not in env:
+            die(f"environment marker {marker!r}: unknown variable {var!r}")
+        if i + 1 >= len(tokens):
+            die(f"environment marker {marker!r}: {var} has no operator")
+        op, j = tokens[i + 1], i + 2
+        if op == "not":
+            if j >= len(tokens) or tokens[j] != "in":
+                die(f"environment marker {marker!r}: expected 'not in'")
+            op, j = "not in", j + 1
+        value, j = quoted(j)
+        left = env[var]
+        if op in ("in", "not in"):
+            return (left in value) == (op == "in"), j
+        if var in ("python_version", "python_full_version"):
+            a, b = _padded(_version_parts(left), _version_parts(value))
+            if op not in ("==", "!=", "<", "<=", ">", ">="):
+                die(f"environment marker {marker!r}: {op} on {var}")
+            return {"==": a == b, "!=": a != b, "<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op], j
+        if op not in ("==", "!="):
+            die(f"environment marker {marker!r}: {op} on {var}")
+        return ((left == value) == (op == "==")), j
+
+    def atom(i):
+        if i >= len(tokens):
+            die(f"environment marker {marker!r} ends early")
+        if tokens[i] == "(":
+            ok, j = expression(i + 1)
+            if j >= len(tokens) or tokens[j] != ")":
+                die(f"environment marker {marker!r}: missing )")
+            return ok, j + 1
+        return comparison(i)
+
+    def conjunction(i):
+        ok, i = atom(i)
+        while i < len(tokens) and tokens[i] == "and":
+            more, i = atom(i + 1)
+            ok = ok and more
+        return ok, i
+
+    def expression(i):
+        ok, i = conjunction(i)
+        while i < len(tokens) and tokens[i] == "or":
+            more, i = conjunction(i + 1)
+            ok = ok or more
+        return ok, i
+
+    ok, end = expression(0)
+    if end != len(tokens):
+        die(f"environment marker {marker!r}: unexpected {tokens[end]!r}")
+    return ok
+
+
+def version_satisfies(version, spec):
+    """Whether an installed version meets a requirement's specifier (`<4,>=2`, `==1.*`)."""
+    if not spec:
+        return True
+    for clause in spec.split(","):
+        m = re.fullmatch(r"\s*(==|!=|<=|>=|~=|<|>)\s*([0-9][0-9A-Za-z.+*-]*)\s*", clause)
+        if not m:
+            die(f"cannot read version specifier {clause!r} in {spec!r}")
+        op, want = m.groups()
+        have = _version_parts(version)
+        if want.endswith(".*"):
+            head = _version_parts(want[:-2])
+            same = have[:len(head)] == head
+            if op not in ("==", "!="):
+                die(f"cannot read version specifier {clause!r}")
+            if (op == "==" and not same) or (op == "!=" and same):
+                return False
+            continue
+        if op == "~=":
+            want_parts = _version_parts(want)
+            head = (want_parts + (0,))[:-1] if len(want_parts) < 2 else want_parts[:-1]
+            if not (have >= want_parts and have[:len(head)] == head):
+                return False
+            continue
+        a, b = _padded(have, _version_parts(want))
+        if not {"==": a == b, "!=": a != b, "<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op]:
+            return False
+    return True
+
+
+def installed_distributions(tree):
+    """site-packages at its top level: name -> (Name, Version, Requires-Dist, path).
+
+    Copies vendored by a distribution (setuptools/_vendor, pip/_vendor) sit deeper and belong to that
+    distribution; they are not installed distributions of their own and cannot satisfy a requirement.
+    """
+    lib = python_lib(tree)
+    prefix = f"{lib}/site-packages/"
+    found = {}
+    for path, (_, data) in tree.entries.items():
+        rel = path[len(prefix):] if path.startswith(prefix) else ""
+        if not rel.endswith(".dist-info/METADATA") or rel.count("/") != 1:
+            continue
+        name = version = None
+        requires = []
+        for line in data.decode("utf-8", "replace").splitlines():
+            if line.startswith("Name: "):
+                name = line[len("Name: "):].strip()
+            elif line.startswith("Version: "):
+                version = line[len("Version: "):].strip()
+            elif line.startswith("Requires-Dist: "):
+                requires.append(line[len("Requires-Dist: "):].strip())
+        if not name or not version:
+            die(f"{path}: no Name/Version")
+        key = dist_key(name)
+        if key in found:
+            die(f"two distributions named {name}: {found[key]['path']} and {path}")
+        found[key] = {"name": name, "version": version, "requires": requires, "path": path}
+    return lib, found
+
+
+def check_pip_dependencies(tree, wheels):
+    """A baked wheel must arrive with everything it imports.
+
+    The build unpacks exactly the wheels pip-requires.lock names, and nothing else resolves their
+    requirements: beautifulsoup4 without soupsieve shipped and only failed on the phone, at first use.
+    Fail instead when the runtime's site-packages is not self-consistent: one distribution per name,
+    each pinned wheel present at its pinned version, and every active requirement of every installed
+    distribution satisfied by another one.
+    """
+    lib, dists = installed_distributions(tree)
+    for w in wheels:
+        d = dists.get(dist_key(w["pkg"]))
+        if d is None:
+            die(f"pip-requires.lock pins {w['pkg']} {w['version']} but site-packages has no such dist-info")
+        if d["version"] != w["version"]:
+            die(f"pip-requires.lock pins {w['pkg']} {w['version']}, site-packages has {d['version']}")
+    minor = int(lib.rpartition(".")[2])
+    env = {"python_version": f"3.{minor}", "python_full_version": f"3.{minor}.0", "os_name": "posix",
+           "sys_platform": "linux", "platform_machine": "aarch64", "platform_system": "Linux",
+           "platform_python_implementation": "CPython", "implementation_name": "cpython", "extra": ""}
+    for d in sorted(dists.values(), key=lambda x: x["name"]):
+        for line in d["requires"]:
+            req, _, marker = line.partition(";")
+            if marker and not marker_matches(marker, env):
+                continue
+            m = re.fullmatch(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:\(([^)]*)\)|(.*))?\s*", req)
+            if not m:
+                die(f"{d['name']} {d['version']}: cannot read requirement {line!r}")
+            name = m.group(1)
+            spec = (m.group(2) if m.group(2) is not None else (m.group(3) or "")).strip()
+            dep = dists.get(dist_key(name))
+            wanted = f"{name} {spec}".strip()
+            if dep is None:
+                die(f"{d['name']} {d['version']} needs {wanted}, which is not in site-packages: "
+                    f"add the wheel to runtime/pip-requires.lock")
+            if not version_satisfies(dep["version"], spec):
+                die(f"{d['name']} {d['version']} needs {wanted}, site-packages has {dep['version']}")
 
 
 def wheel_requires(filename):

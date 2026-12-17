@@ -147,6 +147,27 @@ class RecoveryPermissionsTest {
         assertEquals(RecoveryConsent(declined = setOf(restore)), store.consent.value)
     }
 
+    /** 失败时带着哪条命令、系统怎么说(去掉退出码标记和调用栈),拨开关和自动补上两条路都一样。 */
+    @Test
+    fun failureCarriesTheCommandAndTheSystemReason() = runTest {
+        val shell = ShellCommandRunner { cmd ->
+            if (cmd.startsWith("pm grant")) {
+                "Exception occurred while executing 'grant':\njava.lang.SecurityException: grant blocked by permission monitor\n" +
+                    "\tat com.android.server.pm.Foo.bar(Foo.java:1)\n${PermissionCommands.EXIT_MARK}255\n"
+            } else "null\n${PermissionCommands.EXIT_MARK}0\n"
+        }
+        val expected = "${PermissionCommands.grantWriteSecureSettings(pkg)}: Exception occurred while executing 'grant': " +
+            "java.lang.SecurityException: grant blocked by permission monitor"
+        assertEquals(PermissionResult.Failed(expected), RecoveryPermissions({ shell }, Store(), pkg).set(restore, true))
+
+        val p = RecoveryPermissions({ shell }, Store(), pkg)
+        assertEquals(PermissionResult.Failed(expected), p.applyPending())
+        assertEquals(mapOf(restore to expected, autoOn to expected), p.autoFailed.value)
+        // 什么都没说时报退出码;连接断了报异常
+        assertEquals("exit 1", PermissionCommands.reason("${PermissionCommands.EXIT_MARK}1\n"))
+        assertEquals(PermissionResult.Failed("connection closed"), RecoveryPermissions({ ShellCommandRunner { error("connection closed") } }, Store(), pkg).set(battery, true))
+    }
+
     @Test
     fun runnerThatThrowsIsAFailureNotACrash() = runTest {
         val store = Store()
@@ -191,7 +212,7 @@ class RecoveryPermissionsTest {
         assertTrue(p.applyPending() is PermissionResult.Failed)
         // 一项失败不挡住其余几项
         assertEquals(RecoveryConsent(applied = setOf(a11y, restore, autoOn)), store.consent.value)
-        assertEquals(setOf(battery), p.autoFailed.value)
+        assertEquals(setOf(battery), p.autoFailed.value.keys)
 
         shell = FakeShell()
         assertEquals(PermissionResult.Done, p.applyPending())
@@ -224,22 +245,6 @@ class RecoveryPermissionsTest {
         status.value = BuiltinShellStatus.Running
         runCurrent()
         assertEquals(listOf(PermissionCommands.whitelistAdd(pkg), PermissionCommands.whitelistAdd(pkg)), shell.ran)
-        job.cancel()
-    }
-
-    @Test
-    fun explicitExitDefersAutomaticPermissionsUntilManualLaunch() = runTest {
-        val shell = FakeShell()
-        val status = MutableStateFlow(BuiltinShellStatus.Running)
-        val active = MutableStateFlow(false)
-        val store = Store(RecoveryConsent(declined = setOf(a11y, restore, autoOn)))
-        val p = RecoveryPermissions({ shell }, store, pkg)
-        val job = launch { p.applyWhenRunning(status, active) }
-        runCurrent()
-        assertTrue(shell.ran.isEmpty())
-        active.value = true
-        runCurrent()
-        assertEquals(listOf(PermissionCommands.whitelistAdd(pkg)), shell.ran)
         job.cancel()
     }
 
@@ -387,25 +392,5 @@ class RecoveryPermissionsTest {
             shell.ran,
         )
         assertEquals("$other:$mika", shell.a11y)
-    }
-
-    @Test
-    fun pausedMikaGetsNothingTurnedOnOrRestarted() = runTest {
-        val shell = FakeShell(a11y = "$other:$mika")
-        // 默认每一项都要、都还没打开:不暂停时 applyPending 会去开它们。
-        val p = RecoveryPermissions({ shell }, Store(), pkg, paused = { true })
-        assertTrue(p.applyPending() is PermissionResult.Failed)
-        assertTrue(p.restartAccessibility(0) is PermissionResult.Failed)
-        assertTrue(shell.ran.isEmpty())
-    }
-
-    @Test
-    fun pausingDuringTheRestartGapLeavesAccessibilityOff() = runTest {
-        // 去掉 Mika(前两条命令)之后、加回之前用户暂停了 Mika:不加回。
-        val shell = FakeShell(a11y = "$other:$mika")
-        val p = RecoveryPermissions({ shell }, Store(), pkg, paused = { shell.ran.size >= 2 })
-        assertTrue(p.restartAccessibility(gapMs = 1_000) is PermissionResult.Failed)
-        assertEquals(PermissionCommands.writeAccessibility(other), shell.ran)
-        assertEquals(other, shell.a11y)
     }
 }

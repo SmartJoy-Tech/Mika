@@ -11,6 +11,8 @@ interface PhoneCallPort {
     suspend fun answer(callId: String): JsonObject
     suspend fun hangup(callId: String): JsonObject
     suspend fun takeover(): JsonObject
+    /** 用户存的通话模板,列在拨号工具的说明里;没有就是空,提示词里也不提模板。 */
+    fun callTemplates(): List<PhoneCallTemplate> = emptyList()
 }
 
 internal const val CALL_ID_FIELD = "call_id"

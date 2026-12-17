@@ -6,8 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
-import android.os.PowerManager
 import android.view.Display
+import com.wangzan101.mika.device.MainScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,11 +32,11 @@ class DeviceStateWatcher(
     private val topTaskId: (displayId: Int) -> Int,
 ) {
     private val appContext = context.applicationContext
-    private val power = appContext.getSystemService(PowerManager::class.java)
+    private val mainScreen = MainScreen(appContext)
     private val keyguard = appContext.getSystemService(KeyguardManager::class.java)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val lock = LockState({ LockState.Reading(power.isInteractive, keyguard.isKeyguardLocked, keyguard.isDeviceLocked) }, scope)
+    private val lock = LockState({ LockState.Reading(mainScreen.on, keyguard.isKeyguardLocked, keyguard.isDeviceLocked) }, scope)
     val locked: StateFlow<Boolean> = lock.locked
 
     // 只用广播当作「该重新看一眼」的信号,状态本身每次都从系统读,不靠广播顺序推断
@@ -59,6 +59,9 @@ class DeviceStateWatcher(
         }
         lock.refresh() // 注册前后之间的变化
     }
+
+    /** 别的显示组(Mika 的虚拟屏、副屏)醒着时主屏灭了没有 SCREEN_OFF,看主屏自己的状态变化补上。 */
+    private val unwatchMain = mainScreen.watch { lock.refresh() }
 
     /**
      * 轮询两块屏最上面的任务:[taskId] 不在虚拟屏最上面、却在主屏最上面,就是被用户挪走了。
@@ -83,6 +86,7 @@ class DeviceStateWatcher(
 
     fun close() {
         runCatching { appContext.unregisterReceiver(receiver) }
+        unwatchMain()
         scope.cancel()
     }
 

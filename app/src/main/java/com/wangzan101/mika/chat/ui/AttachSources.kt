@@ -1,5 +1,6 @@
 package com.wangzan101.mika.chat.ui
 
+import com.wangzan101.mika.diag.MikaLog
 import android.Manifest
 import android.content.ContentResolver
 import android.content.ContentUris
@@ -11,10 +12,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.util.Log
 import android.util.LruCache
 import android.util.Size
-import android.webkit.MimeTypeMap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -40,11 +39,12 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import com.wangzan101.mika.settings.ui.models.edit
+import com.wangzan101.mika.ui.components.PermissionDenial
 import com.wangzan101.mika.settings.ui.models.use
 
 /** 对话页附件要读的东西:选中文件的名字大小、相机落点、点开已发出的附件。读盘的都在后台线程。 */
 object AttachFiles {
-    /** 选中文件(内容 URI 字符串)的名字和大小;读不到名字时用地址最后一段,读不到大小为 0。 */
+    /** 选中文件(内容 URI 字符串)的名字和大小;读不到名字时用地址最后一段,名字没有扩展名时按类型补上,读不到大小为 0。 */
     suspend fun describe(context: Context, uris: List<String>): List<PendingAttachment> = withContext(Dispatchers.IO) {
         uris.map { s ->
             val uri = Uri.parse(s)
@@ -58,7 +58,8 @@ object AttachFiles {
                     }
                 }
             }
-            PendingAttachment(s, name?.takeIf(String::isNotBlank) ?: uri.lastPathSegment ?: "attachment", size)
+            val shown = name?.takeIf(String::isNotBlank) ?: uri.lastPathSegment ?: "attachment"
+            PendingAttachment(s, Attachments.withExtension(shown, Attachments.typeExtension(context, uri)), size)
         }
     }
 
@@ -96,7 +97,7 @@ object AttachFiles {
                     copyTo(this)
                 }
             }.onFailure {
-                Log.w("AttachFiles", "copyToViewing failed name=$safe", it)
+                MikaLog.w("AttachFiles", "copyToViewing failed name=$safe", it)
             }.getOrNull()
         } ?: return null
         return FileProvider.getUriForFile(context, AttachFilesProvider.authority(context.packageName), file)
@@ -106,6 +107,33 @@ object AttachFiles {
      * 点开已发出的附件:从对话工作区(经文件闸门)复制一份到缓存里的 viewing/(先清掉上一次的),
      * 交给 App 里的查看页;看不了的类型交给系统里能打开它的 App。读不到时返回 false。
      */
+    /**
+     * 读已发出的附件的全部字节（经文件闸门），最多 [limit] 个；读不到或超了返回 null。
+     * 对话里的 .mikaapp「导入为小应用」用它。
+     */
+    suspend fun readSent(context: Context, conversationId: String, path: String, limit: Long): ByteArray? {
+        val rel = relative(path) ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val dirs = SandboxDirs(context)
+                dirs.gate.openRead(dirs.workspace(WorkspaceResolver.resolveFor(context, conversationId)), rel).use { g ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    val input = g.input()
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > limit) return@runCatching null
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                }
+            }.onFailure { MikaLog.w("AttachFiles", "read sent $path", it) }.getOrNull()
+        }
+    }
+
     suspend fun openSent(context: Context, conversationId: String, path: String): Boolean {
         val rel = relative(path) ?: return false
         val name = path.substringAfterLast('/')
@@ -134,9 +162,7 @@ object AttachFiles {
             if (!readable) return false
             parsed
         } else {
-            val mime = runCatching { context.contentResolver.getType(parsed) }.getOrNull()
-            val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-            val copyName = if ('.' in name || ext.isNullOrBlank()) name else "$name.$ext"
+            val copyName = Attachments.withExtension(name, Attachments.typeExtension(context, parsed))
             copyToViewing(context, copyName) { out ->
                 val input = context.contentResolver.openInputStream(parsed) ?: error("Cannot open $parsed")
                 input.use { src -> out.outputStream().use { dst -> src.copyTo(dst) } }
@@ -146,7 +172,7 @@ object AttachFiles {
             FileViewer.open(context, viewUri, name)
             true
         }.onFailure {
-            Log.w("AttachFiles", "openPending failed uri=$uri", it)
+            MikaLog.w("AttachFiles", "openPending failed uri=$uri", it)
         }.getOrDefault(false)
     }
 }
@@ -180,6 +206,9 @@ object RecentPhotos {
     fun asked(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ASKED, false)
 
     fun markAsked(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ASKED, true).apply()
+
+    /** 照片权限被拒过的记号:点「允许访问照片」时据此判断系统是不是不再弹框(见 [PermissionDenial])。 */
+    internal val denial by lazy { PermissionDenial(PREFS, "photos_denied", *permissions()) }
 
     /** 最近加进媒体库的照片,新的在前;读不到(没权限)为空。 */
     suspend fun query(context: Context, limit: Int = 120): List<PendingAttachment> = withContext(Dispatchers.IO) {

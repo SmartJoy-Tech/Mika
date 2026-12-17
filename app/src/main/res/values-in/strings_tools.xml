@@ -22,6 +22,7 @@
     <string name="tool_phone_run">Beberapa tindakan ponsel</string>
     <string name="tool_list_device_files">Jelajahi berkas perangkat</string>
     <string name="tool_copy_device_file">Salin berkas perangkat</string>
+    <string name="tool_copy_media">Salin foto dan berkas</string>
     <string name="tool_process_files">Olah berkas</string>
     <string name="tool_run_script">Jalankan skrip bawaan</string>
     <string name="tool_read_file">Baca berkas</string>
@@ -33,7 +34,7 @@
     <string name="tool_job_status">Periksa perintah latar belakang</string>
     <string name="tool_job_output">Baca keluaran latar belakang</string>
     <string name="tool_job_stop">Hentikan perintah latar belakang</string>
-    <string name="tool_export_file">Ekspor berkas</string>
+    <string name="tool_hand_over_file">Serahkan berkas</string>
     <string name="tool_open_page">Buka halaman web</string>
     <string name="tool_switch_tab">Ganti tab</string>
     <string name="tool_switch_version">Ganti versi halaman</string>
@@ -54,6 +55,7 @@
     <string name="tool_list_settings">Baca pengaturan</string>
     <string name="tool_set_setting">Ubah pengaturan</string>
     <string name="tool_save_skill">Simpan keterampilan</string>
+    <string name="tool_import_skill">Impor keterampilan</string>
     <string name="tool_memory_search">Cari di memori</string>
     <string name="tool_memory_save">Tulis ke memori</string>
     <string name="tool_memory_edit">Ubah memori</string>
@@ -85,10 +87,27 @@
     <string name="tool_mika_login_site">Masuk ke situs</string>
     <string name="tool_mika_confirm_login">Konfirmasi login</string>
     <string name="tool_mika_favorites">Situs sering dipakai</string>
-    <string name="tool_wechat_owner">Kirim ke WeChat saya</string>
+    <string name="tool_channel_owner">Kirim ke chat saya</string>
     <string name="tool_phone_data_read">Baca data ponsel</string>
     <string name="tool_phone_data_write">Ubah data ponsel</string>
     <string name="tool_sms_send">Kirim SMS</string>
     <string name="tool_take_user_app">Ambil alih aplikasi di layarmu</string>
     <string name="tool_present_to_user">Kembalikan aplikasi ke layarmu</string>
+    <string name="tool_open_link">Buka tautan</string>
+    <string name="tool_spawn_agent">Mulai subtugas untuk meneliti</string>
+    <string name="tool_schedule_task">Kelola tugas terjadwal</string>
+    <string name="tool_profile_edit">Ubah “Tentang Anda”</string>
+    <string name="tool_do_each">Ulangi untuk setiap item</string>
+    <string name="tool_history_read">Lihat kembali percakapan ini</string>
+    <string name="tool_notices_read">Baca notifikasi</string>
+    <string name="tool_view_user_screen">Lihat layar yang dikirim</string>
+    <string name="tool_view_past_screens">Lihat kembali layar sebelumnya</string>
+    <string name="tool_describe_screen">Baca layar dari gambar</string>
+    <string name="tool_find_visually">Cari di layar dari gambar</string>
+    <string name="tool_web_script">Jalankan skrip halaman</string>
+    <string name="tool_web_interact">Tindakan mouse atau keyboard</string>
+    <string name="tool_task_memory_search">Cari tugas sebelumnya</string>
+    <string name="tool_task_memory_timeline">Baca langkah tugas sebelumnya</string>
+    <string name="tool_task_memory_step">Baca satu langkah tugas sebelumnya</string>
+    <string name="tool_update_directory_description">Perbarui deskripsi folder</string>
 </resources>

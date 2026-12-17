@@ -5,12 +5,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.wangzan101.mika.R
 import com.wangzan101.mika.core.model.ModelError
+import com.wangzan101.mika.core.model.withKeyRotationOnFailure
 import com.wangzan101.mika.i18n.AppLanguage
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.clientHeaders
-import com.wangzan101.mika.settings.providerKey
+import com.wangzan101.mika.settings.keyRotation
+import com.wangzan101.mika.settings.providerKeys
 import com.wangzan101.mika.voice.model.SttProtocol
 import com.wangzan101.mika.voice.model.SttSelection
 import com.wangzan101.mika.voice.model.SttSelectionController
@@ -181,7 +183,15 @@ class VoiceInput(
                 ProviderSpeech(PcmRecorder(), { wav ->
                     val provider = providers.provider(spec.provider.id)
                         ?: throw ModelError.BadResponse(tr(R.string.voice_unavailable_provider_gone))
-                    transcriber(provider).transcribe(provider, providers.providerKey(provider.id), spec.model, spec.method, wav, iso)
+                    // 服务商存着多把 Key 时只发池里的一把,被拒(429/401/403)记账换下一把;
+                    // 不能把逗号/换行连起来的整串当成一把发出去
+                    val pool = providers.keyRotation(provider.id)
+                    withKeyRotationOnFailure(
+                        pool?.nextKey ?: { providers.providerKeys(provider.id).firstOrNull() },
+                        pool?.keyLedger,
+                    ) { key ->
+                        transcriber(provider).transcribe(provider, key, spec.model, spec.method, wav, iso)
+                    }
                 })
             }
             is SpeechEngineSpec.Unavailable -> FailedSession(SpeechFailure.Unavailable(spec.why))

@@ -1,18 +1,22 @@
 package com.wangzan101.mika.frontdesk
 
+import com.wangzan101.mika.diag.MikaLog
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
-import android.util.Log
 import com.wangzan101.mika.R
 import com.wangzan101.mika.chat.ConversationStore
+import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.DeskTurn
+import com.wangzan101.mika.core.agent.GeneratedPhoto
+import com.wangzan101.mika.core.agent.GeneratedVideo
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.frontdesk.ActionKind
 import com.wangzan101.mika.core.frontdesk.DeskEvent
 import com.wangzan101.mika.core.frontdesk.DeskReport
 import com.wangzan101.mika.core.frontdesk.DeskSink
 import com.wangzan101.mika.core.frontdesk.ReportPolicy
+import com.wangzan101.mika.core.miniapp.MiniAppMark
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.i18n.trPlural
 import com.wangzan101.mika.task.TaskService
@@ -20,6 +24,14 @@ import com.wangzan101.mika.ui.MarkdownModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+/** 后台任务最近一轮留给汇报那一行的东西,见 [DeskNotifier.taskOutput]。 */
+data class TaskOutput(
+    val files: List<SharedFile> = emptyList(),
+    val miniapps: List<MiniAppMark> = emptyList(),
+    val photos: List<GeneratedPhoto> = emptyList(),
+    val videos: List<GeneratedVideo> = emptyList(),
+)
 
 /** 一条要发出去的前台通知:点开进 [conversationId];[needsYou] 为 true 时走「需要你处理」频道。 */
 data class DeskNotice(val conversationId: String, val title: String, val text: String, val needsYou: Boolean)
@@ -29,7 +41,8 @@ data class DeskNotice(val conversationId: String, val title: String, val text: S
  * [ReportPolicy.notifies] 定(收尾了的、前置条件不满足的发;开始、排队、进度不发;要回答、确认、接管的由任务自己那条
  * 带按钮的通知提醒,这里不再发)。
  * 写哪些行:只写收尾的——办好了写后台给的完整结果原文,没办成写「这件:没办成…」一句。开始、排队、进度、要你处理不写
- * (聊天页的进度条和问题卡看的是任务的实时状态,不靠会话里的行)。前台正跟着的那次运行收尾时任务不再自己发「任务完成」
+ * (聊天页的进度条和问题卡看的是任务的实时状态,不靠会话里的行)。写下的行带上那件任务最近一轮导出的文件、存和写过的小应用、生成的图和视频([taskOutput]),
+ * 打开会话时下面出文件卡片、小应用卡片、照片和视频,和页面开着时写的一样。前台正跟着的那次运行收尾时任务不再自己发「任务完成」
  * ([DeskRegistry.reportsEnding]),所以一件任务办完只有这一条。
  * 只有这条会话没有入口接着时才会走到这里(用户没在看它),所以不管 Mika 在不在前台都发。
  */
@@ -43,8 +56,10 @@ class DeskNotifier(
         val line = line(event)
         val outcome = rowText(report)
         if (outcome != null) withContext(Dispatchers.IO) {
+            val output = taskOutput(conversations, event.taskId)
             conversations.append(conversationId, Turn(userText = "", outcome = outcome, status = STATUS,
-                runId = DeskTurn.RUN_PREFIX + UUID.randomUUID(), deskTasks = listOf(event.taskId)))
+                runId = DeskTurn.RUN_PREFIX + UUID.randomUUID(), deskTasks = listOf(event.taskId), miniapps = output.miniapps,
+                photos = output.photos, videos = output.videos), output.files)
         }
         // 哪些发通知由 ReportPolicy 定
         if (!ReportPolicy.notifies(event)) return
@@ -60,14 +75,26 @@ class DeskNotifier(
         private const val TAG = "MikaDesk"
 
         /**
-         * 收尾的汇报写回会话的那一行:办好了是完整结果原文(结果为空时退回「这件:办好了」),没办成、取消是「这件:…」一句;
+         * 收尾的汇报写回会话的那一行:办好了是完整结果原文(结果为空时退回「这件:办好了」),停下的是补写的交代原文,没办成是「这件:…」一句再接上已做完的进度;
          * 开始、排队、进度、要你处理不写行,为 null。
          */
         fun rowText(report: DeskReport): String? = when (val event = report.event) {
             is DeskEvent.Succeeded -> event.answer.trim().ifBlank { tr(R.string.desk_report_line, report.title, line(event)) }
-            is DeskEvent.Failed, is DeskEvent.Cancelled -> tr(R.string.desk_report_line, report.title, line(event))
+            // 停下的:有交代就写交代原文(停下前做到了哪)
+            is DeskEvent.Cancelled -> event.note ?: tr(R.string.desk_report_line, report.title, line(event))
+            // 没办成:那一句后面接上失败前已确认做完的进度
+            is DeskEvent.Failed -> listOfNotNull(tr(R.string.desk_report_line, report.title, line(event)), event.progress).joinToString("\n")
             else -> null
         }
+
+        /**
+         * 后台任务 [taskId](它的子会话)最近一轮留下的、汇报那一行跟着画出来的东西:导出的文件(文件卡片),
+         * 存的小应用和写进小应用的几批(小应用卡片、「已记进…」那一行),生成的图和视频(照片格子、视频卡片)。
+         * 汇报时就记进汇报那一轮,任务之后被续聊也不会变成新一轮的东西。没有、读不到时为空。要读盘,别在主线程调。
+         */
+        fun taskOutput(conversations: ConversationStore, taskId: String): TaskOutput =
+            runCatching { conversations.records(taskId).lastOrNull() }.getOrNull()
+                ?.let { (turn, files) -> TaskOutput(files, turn.miniapps, turn.photos, turn.videos) } ?: TaskOutput()
 
         /** 一件任务这次变化的一句话(不带任务名),按界面语言。 */
         fun line(event: DeskEvent): String = when (event) {
@@ -101,7 +128,7 @@ class DeskNotifier(
                         .build())
             } catch (e: Exception) {
                 // 发不出通知(没有通知权限等)时汇报已经写回会话,打开会话照样看得到。
-                Log.w(TAG, "could not post desk notice", e)
+                MikaLog.w(TAG, "could not post desk notice", e)
             }
         }
     }

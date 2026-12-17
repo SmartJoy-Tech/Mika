@@ -79,6 +79,9 @@ internal class MessageMenuHost(val selecting: String?, val open: (MessageTarget)
 /** 没有时(单独测某个部件)消息照旧长按就选中文字。 */
 internal val LocalMessageMenu = compositionLocalOf<MessageMenuHost?> { null }
 
+/** Callback when the user taps the Resend action under an edited user message bubble. */
+internal val LocalResendEditedTurn = compositionLocalOf<((Int) -> Unit)?> { null }
+
 /**
  * 一条消息的文字部分:长按(振一下)弹出复制 / 引用 / 选择文字的菜单;选了「选择文字」的那条换回系统的长按选中([selectTag] 标在选区上)。
  * 文字里的链接照旧点开(点击由里面的文字先处理)。文件卡片、「查看过程」不包在里面。[text] 为空时不弹菜单。
@@ -138,7 +141,6 @@ internal fun MessageMenu(
     onBranch: (() -> Unit)? = null,
     onBranchRetry: (() -> Unit)? = null,
     onSaveTask: (() -> Unit)? = null,
-    onSaveChecklist: (() -> Unit)? = null,
 ) {
     LongPressMenu(
         target.bounds, progress, pane = stringResource(R.string.chat_message_actions), tag = "message-menu",
@@ -146,7 +148,6 @@ internal fun MessageMenu(
             add(MenuEntry(stringResource(R.string.chat_copy), MikaIcons.Copy, "message-menu-copy", onClick = onCopy))
             add(MenuEntry(stringResource(R.string.chat_quote), MikaIcons.Quote, "message-menu-quote", onClick = onQuote))
             add(MenuEntry(stringResource(R.string.chat_select_text), MikaIcons.SelectText, "message-menu-select", onClick = onSelect))
-            onSaveChecklist?.let { add(MenuEntry(stringResource(R.string.checklist_save_reply), MikaIcons.ListChecks, "message-menu-checklist", onClick = it)) }
             onSaveTask?.let { add(MenuEntry(stringResource(R.string.saved_task_save), MikaIcons.Star, "message-menu-save-task", onClick = it)) }
             onBranch?.let { add(MenuEntry(stringResource(R.string.chat_branch), MikaIcons.Route, "message-menu-branch", onClick = it)) }
             onBranchRetry?.let { add(MenuEntry(stringResource(R.string.chat_branch_retry), MikaIcons.Route, "message-menu-branch-retry", onClick = it)) }
@@ -222,6 +223,35 @@ internal fun SentQuote(quote: QuoteMessage.Quote, maxWidth: Dp) {
     ) {
         Box(Modifier.width(2.dp).height(16.dp).background(c.ink3, CircleShape))
         Text(quote.text, Modifier.padding(start = 8.dp), style = MikaType.Caption, color = c.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun EditMessageBanner(editing: EditingMessage, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    val c = MikaTheme.colors
+    val cancelLabel = stringResource(R.string.chat_edit_cancel)
+    val title = stringResource(R.string.chat_editing_message)
+    Row(
+        modifier.fillMaxWidth().testTag("composer-edit-banner").cardSurface(c, QuoteShape).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).height(30.dp).background(c.accent, CircleShape))
+        Icon(MikaIcons.Edit, null, Modifier.padding(start = 10.dp).size(15.dp), tint = c.accent)
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(title, style = MikaType.Caption, color = c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (editing.previewText.isNotEmpty()) {
+                Text(editing.previewText, style = MikaType.Hint, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(
+            Modifier.size(40.dp).clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = cancelLabel, onClick = onCancel)
+                .semantics { contentDescription = cancelLabel }
+                .testTag("composer-edit-cancel"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(MikaIcons.Close, null, Modifier.size(14.dp), tint = c.ink3)
+        }
     }
 }
 

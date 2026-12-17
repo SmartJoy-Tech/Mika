@@ -1,11 +1,11 @@
 package com.wangzan101.mika.assistant
 
+import com.wangzan101.mika.diag.MikaLog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
-import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -175,7 +175,7 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
         val bmp = screenshot
         building = scope.async {
             val shot = runCatching { AssistScreen.build(context, st, bmp) }
-                .onFailure { Log.w(TAG, "could not read the screen", it) }.getOrNull()
+                .onFailure { MikaLog.w(TAG, "could not read the screen", it) }.getOrNull()
             if (r != round) return@async
             ui.collecting = false
             shot ?: return@async
@@ -196,7 +196,7 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
 
     /**
      * 发出:等这一屏整理好(还在等系统时先用已经到了的),放行了才附上;没字也没屏不发。
-     * 暂停 Mika、教学中面板留着(提示由 [handIn] 给)。
+     * 教学中面板留着(提示由 [handIn] 给)。
      */
     private fun send(spoken: String?) {
         val words = (spoken ?: ui.draft).trim()

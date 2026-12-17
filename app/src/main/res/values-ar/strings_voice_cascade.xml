@@ -64,7 +64,7 @@
     <string name="call_mode_idle_dialog_title">الإنهاء بعد</string>
     <string name="call_mode_idle_dialog_hint">من 1 إلى 120 دقيقة</string>
     <string name="call_think_backups_badge">+%1$d احتياطي</string>
-    <string name="call_think_lead">اختر نموذج المحادثة المستخدم للتفكير والرد في المكالمات الصوتية ومكالمات الذكاء الاصطناعي وملخصات المكالمات.</string>
+    <string name="call_think_lead">اختر نموذج المحادثة المستخدم للتفكير والرد في المكالمات الصوتية ومكالمات الذكاء الاصطناعي.</string>
     <string name="call_think_source_label">مصدر النموذج</string>
     <string name="call_think_source_own">نموذج مخصص</string>
     <string name="call_think_source_main">استخدام النموذج الرئيسي</string>
@@ -91,6 +91,6 @@
     <string name="call_think_move_up">تحريك لأعلى</string>
     <string name="call_think_move_down">تحريك لأسفل</string>
     <string name="call_think_search_models">ابحث عن مزود أو نموذج</string>
-    <string name="call_think_no_providers">لا يوجد مزودو نماذج بعد. أضف واحداً في الإعدادات › النماذج.</string>
+    <string name="call_think_no_providers">لا يوجد مزودو نماذج بعد. أضف واحداً في الإعدادات › النموذج.</string>
     <string name="call_think_no_matching_models">لا توجد نماذج مطابقة</string>
 </resources>

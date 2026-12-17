@@ -22,6 +22,7 @@
     <string name="tool_phone_run">Nhiều hành động trên điện thoại</string>
     <string name="tool_list_device_files">Duyệt tệp trên thiết bị</string>
     <string name="tool_copy_device_file">Sao chép tệp trên thiết bị</string>
+    <string name="tool_copy_media">Sao chép ảnh và tệp</string>
     <string name="tool_process_files">Làm việc với tệp</string>
     <string name="tool_run_script">Chạy tập lệnh tích hợp sẵn</string>
     <string name="tool_read_file">Đọc tệp</string>
@@ -33,7 +34,7 @@
     <string name="tool_job_status">Kiểm tra lệnh chạy nền</string>
     <string name="tool_job_output">Đọc kết quả chạy nền</string>
     <string name="tool_job_stop">Dừng lệnh chạy nền</string>
-    <string name="tool_export_file">Xuất tệp</string>
+    <string name="tool_hand_over_file">Giao tệp</string>
     <string name="tool_open_page">Mở trang web</string>
     <string name="tool_switch_tab">Chuyển tab</string>
     <string name="tool_switch_version">Chuyển phiên bản trang</string>
@@ -54,6 +55,7 @@
     <string name="tool_list_settings">Đọc cài đặt</string>
     <string name="tool_set_setting">Thay đổi một cài đặt</string>
     <string name="tool_save_skill">Lưu kỹ năng</string>
+    <string name="tool_import_skill">Nhập kỹ năng</string>
     <string name="tool_memory_search">Tìm kiếm bộ nhớ</string>
     <string name="tool_memory_save">Ghi vào bộ nhớ</string>
     <string name="tool_memory_edit">Sửa bộ nhớ</string>
@@ -85,10 +87,27 @@
     <string name="tool_mika_login_site">Đăng nhập vào một trang</string>
     <string name="tool_mika_confirm_login">Xác nhận đăng nhập</string>
     <string name="tool_mika_favorites">Các trang thường dùng</string>
-    <string name="tool_wechat_owner">Gửi tới WeChat của tôi</string>
+    <string name="tool_channel_owner">Gửi tới cuộc trò chuyện của tôi</string>
     <string name="tool_phone_data_read">Đọc dữ liệu điện thoại</string>
     <string name="tool_phone_data_write">Thay đổi dữ liệu điện thoại</string>
     <string name="tool_sms_send">Gửi tin nhắn</string>
     <string name="tool_take_user_app">Tiếp quản ứng dụng trên màn hình của bạn</string>
     <string name="tool_present_to_user">Trả ứng dụng về màn hình của bạn</string>
+    <string name="tool_open_link">Mở liên kết</string>
+    <string name="tool_spawn_agent">Bắt đầu tác vụ con để tìm hiểu</string>
+    <string name="tool_schedule_task">Quản lý tác vụ đã lên lịch</string>
+    <string name="tool_profile_edit">Sửa “Về bạn”</string>
+    <string name="tool_do_each">Lặp lại cho từng mục</string>
+    <string name="tool_history_read">Xem lại cuộc trò chuyện này</string>
+    <string name="tool_notices_read">Đọc thông báo</string>
+    <string name="tool_view_user_screen">Xem màn hình bạn đã gửi</string>
+    <string name="tool_view_past_screens">Xem lại các màn hình trước</string>
+    <string name="tool_describe_screen">Đọc màn hình qua hình ảnh</string>
+    <string name="tool_find_visually">Tìm trên màn hình qua hình ảnh</string>
+    <string name="tool_web_script">Chạy tập lệnh trên trang</string>
+    <string name="tool_web_interact">Thao tác chuột hoặc bàn phím</string>
+    <string name="tool_task_memory_search">Tìm các tác vụ trước đây</string>
+    <string name="tool_task_memory_timeline">Đọc các bước của tác vụ trước đây</string>
+    <string name="tool_task_memory_step">Đọc một bước của tác vụ trước đây</string>
+    <string name="tool_update_directory_description">Cập nhật mô tả thư mục</string>
 </resources>

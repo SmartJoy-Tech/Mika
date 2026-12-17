@@ -57,6 +57,7 @@
     <string name="selfcheck_advice_read">The page’s controls couldn’t be read. Turn Mika’s accessibility off and on again, then run this again.</string>
     <string name="selfcheck_advice_blank">The virtual display’s picture is all black or empty. Please report this.</string>
     <string name="selfcheck_advice_action">Some actions didn’t take effect (see the report). Please report this.</string>
+    <string name="selfcheck_advice_key_denied">Android refused Mika’s key presses (such as Back): the built-in helper doesn’t have permission to inject keys on this phone.</string>
     <string name="selfcheck_advice_frames">The virtual display stops updating after a while, so tasks may get stuck. Please report this.</string>
     <string name="selfcheck_advice_main">Your screen changed during the check. If you stayed on this page, please report this.</string>
     <string name="selfcheck_advice_no_webview">There’s no usable WebView on this system, so the built-in browser can’t work. Install or update the system WebView component.</string>

@@ -45,7 +45,7 @@ internal fun LazyListScope.deskNeedRows(
  * 不再跳去别的页面。这件事的状态一时读不到时只给「停止这件事」。
  */
 @Composable
-private fun DeskNeedCard(view: DeskTaskView, key: String, onAnswer: (String) -> Unit, onCancel: () -> Unit, vm: ChatViewModel) {
+internal fun DeskNeedCard(view: DeskTaskView, key: String, onAnswer: (String) -> Unit, onCancel: () -> Unit, vm: ChatViewModel) {
     val need = view.need ?: return
     if (need.action != null) {
         val idle = remember { MutableStateFlow<TaskState>(TaskState.Idle) }

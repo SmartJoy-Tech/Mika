@@ -9,6 +9,8 @@
     <string name="export_format_markdown">Markdown</string>
     <string name="export_format_json">JSON</string>
     <string name="export_format_html">HTML</string>
+    <string name="export_format_pdf">PDF</string>
+    <string name="export_pdf_note">Màn hình in của hệ thống sẽ mở ra. Hãy chọn “Lưu dưới dạng PDF”.</string>
     <string name="export_include_tool_steps">Các bước công cụ</string>
     <string name="export_include_attachments">Tệp đính kèm</string>
     <string name="export_include_screens">Ảnh chụp màn hình</string>

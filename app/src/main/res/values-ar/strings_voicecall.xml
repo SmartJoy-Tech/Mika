@@ -62,11 +62,11 @@
     <string name="voicecall_log_end_idle">انتهت المكالمة · %1$s · صمت طويل</string>
     <string name="voicecall_log_silent">مكالمة صوتية · %1$s · لم يُقل شيء</string>
     <string name="voicecall_log_live">في مكالمة</string>
-    <string name="voicecall_records">سجل المكالمات</string>
+    <string name="voicecall_records">سجل الدردشة الصوتية</string>
     <string name="voicecall_records_hint">اضغط على مكالمة لرؤيتها في الدردشة</string>
-    <string name="voicecall_records_empty">لا توجد مكالمات في هذه المحادثة بعد</string>
+    <string name="voicecall_records_empty">لا توجد دردشات صوتية في هذه المحادثة بعد</string>
     <string name="voicecall_records_silent">لم يُقل شيء</string>
-    <string name="voicecall_settings">إعدادات المكالمة</string>
+    <string name="voicecall_settings">إعدادات الدردشة الصوتية</string>
     <string name="voicecall_bar">في مكالمة · العودة إلى المكالمة</string>
     <string name="voicecall_last_call">آخر مكالمة · %1$s</string>
 </resources>

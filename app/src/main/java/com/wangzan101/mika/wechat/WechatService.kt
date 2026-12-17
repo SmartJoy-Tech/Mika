@@ -1,60 +1,20 @@
 package com.wangzan101.mika.wechat
 
-import android.app.Notification
-import android.app.PendingIntent
-import android.app.Service
-import android.content.Intent
-import android.os.IBinder
-import android.util.Log
-import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
-import com.wangzan101.mika.enterForeground
-import com.wangzan101.mika.i18n.tr
-import com.wangzan101.mika.settings.FeatureFlags
-import com.wangzan101.mika.task.TaskService
+import com.wangzan101.mika.channel.ChannelKeepAliveService
 
-/** 只保活微信长轮询；任务执行仍由 TaskService 管理。 */
-class WechatService : Service() {
-    private val runtime get() = (application as MikaApp).wechat
-
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        TaskService.ensureChannels(this)
-        if (intent?.action == ACTION_TURN_OFF && !FeatureFlags.get(this).quitRequested()) runtime.setEnabled(false)
-        val foreground = enterForeground(
-            NOTIFICATION_ID,
-            onFailure = { Log.w("MikaWechat", "WeChat service could not enter the foreground", it) },
-        ) { notification() }
-        if (!foreground || FeatureFlags.get(this).quitRequested() || !runtime.sync()) {
-            runtime.stop()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        return START_STICKY
-    }
-
-    override fun onDestroy() {
-        runtime.stop()
-        super.onDestroy()
-    }
-
-    private fun notification(): Notification {
-        val off = PendingIntent.getService(this, 1, Intent(this, WechatService::class.java).setAction(ACTION_TURN_OFF),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return Notification.Builder(this, TaskService.CHANNEL_PROGRESS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(tr(R.string.wechat_notif_title))
-            .setContentText(tr(R.string.wechat_notif_body))
-            .setOngoing(true).setOnlyAlertOnce(true)
-            .setContentIntent(TaskService.openApp(this))
-            .addAction(Notification.Action.Builder(null, tr(R.string.wechat_turn_off), off).build())
-            .build()
-    }
+/** 只保活微信长轮询；任务执行仍由 TaskService 管理。启停规则见 [ChannelKeepAliveService]。 */
+class WechatService : ChannelKeepAliveService() {
+    override val channelId = WechatChannel.ID
+    override val notificationId = NOTIFICATION_ID
+    override val turnOffAction = ACTION_TURN_OFF
+    override val titleRes = R.string.wechat_notif_title
+    override val bodyRes = R.string.wechat_notif_body
+    override val turnOffRes = R.string.wechat_turn_off
 
     companion object {
         const val ACTION_TURN_OFF = "com.wangzan101.mika.wechat.TURN_OFF"
-        private const val NOTIFICATION_ID = 30_002
+        /** 和 [com.wangzan101.mika.mcp.McpService](30_001)、[com.wangzan101.mika.settings.ChatGptSignInService](30_002)的前台通知错开:它们可能同时开着。 */
+        internal const val NOTIFICATION_ID = 30_003
     }
 }

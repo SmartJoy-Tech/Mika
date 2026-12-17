@@ -27,6 +27,8 @@ class FakeAdbd(
     private val authorized: List<AdbIdentity>,
     private val mode: Mode = Mode.TLS,
     private val maxData: Int = 4096,
+    /** 老式认证时,客户端交上来的新钥匙是否被「允许 USB 调试」。 */
+    private val allowOfferedKey: Boolean = false,
 ) : AutoCloseable {
     enum class Mode { TLS, PLAIN, LEGACY_AUTH }
 
@@ -59,13 +61,32 @@ class FakeAdbd(
 
     private fun readMsg(input: DataInputStream) = AdbMessage.read(input, 1 shl 20, verifyChecksum = true)?.also { received += it }
 
+    private fun legacyVerifies(id: AdbIdentity, token: ByteArray, sig: ByteArray): Boolean = runCatching {
+        val c = javax.crypto.Cipher.getInstance("RSA/ECB/PKCS1Padding")
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, id.publicKey)
+        val digestInfo = c.doFinal(sig)
+        digestInfo.size == 35 && digestInfo.copyOfRange(15, 35).contentEquals(token)
+    }.getOrDefault(false)
+
     private fun serve(plain: Socket) {
         var input = DataInputStream(plain.getInputStream())
         var out: OutputStream = plain.getOutputStream()
         val cnxn = readMsg(input) ?: return
         check(cnxn.command == AdbMessage.CNXN && cnxn.arg0 == AdbMessage.VERSION && cnxn.data.toString(Charsets.US_ASCII) == "host::\u0000")
         when (mode) {
-            Mode.LEGACY_AUTH -> { out.write(AdbMessage(AdbMessage.AUTH, 1, 0, ByteArray(20)).encode()); out.flush(); input.read(); return }
+            Mode.LEGACY_AUTH -> {
+                // 真 adbd 的老式认证:发随机数,签名对得上认得的钥匙就连;不认就再发一次,收到公钥后看用户允不允许
+                val token = ByteArray(20).also { java.security.SecureRandom().nextBytes(it) }
+                out.write(AdbMessage(AdbMessage.AUTH, AdbMessage.AUTH_TOKEN, 0, token).encode()); out.flush()
+                val sig = readMsg(input) ?: return
+                check(sig.command == AdbMessage.AUTH && sig.arg0 == AdbMessage.AUTH_SIGNATURE)
+                if (authorized.none { legacyVerifies(it, token, sig.data) }) {
+                    out.write(AdbMessage(AdbMessage.AUTH, AdbMessage.AUTH_TOKEN, 0, token).encode()); out.flush()
+                    val key = readMsg(input) ?: return
+                    check(key.command == AdbMessage.AUTH && key.arg0 == AdbMessage.AUTH_RSAPUBLICKEY)
+                    if (!allowOfferedKey) { input.read(); return }
+                }
+            }
             Mode.PLAIN -> Unit
             Mode.TLS -> {
                 out.write(AdbMessage(AdbMessage.STLS, AdbMessage.STLS_VERSION, 0).encode()); out.flush()
@@ -222,9 +243,24 @@ class AdbConnectionTest {
 
     @Test
     fun legacyAuthPortIsUnauthorized() {
-        FakeAdbd(listOf(TestTls.client), FakeAdbd.Mode.LEGACY_AUTH).use { d ->
+        FakeAdbd(emptyList(), FakeAdbd.Mode.LEGACY_AUTH).use { d ->
             val e = assertThrows(AdbConnectionException::class.java) { AdbConnection.open("127.0.0.1", d.port, tls) }
             assertEquals(AdbConnectionException.Reason.UNAUTHORIZED, e.reason)
+        }
+    }
+
+    @Test
+    fun legacyAuthSignsWithAnAuthorizedKey() {
+        FakeAdbd(listOf(TestTls.client), FakeAdbd.Mode.LEGACY_AUTH).use { d ->
+            AdbConnection.open("127.0.0.1", d.port, tls).use { c -> assertEquals("p\n", c.exec("echo p").readText()) }
+        }
+    }
+
+    @Test
+    fun legacyAuthOffersKeyAndConnectsOnceAllowed() {
+        FakeAdbd(emptyList(), FakeAdbd.Mode.LEGACY_AUTH, allowOfferedKey = true).use { d ->
+            AdbConnection.open("127.0.0.1", d.port, tls, offerKey = true).use { c -> assertTrue(c.banner.startsWith("device::")) }
+            assertTrue(d.received.any { it.command == AdbMessage.AUTH && it.arg0 == AdbMessage.AUTH_RSAPUBLICKEY })
         }
     }
 

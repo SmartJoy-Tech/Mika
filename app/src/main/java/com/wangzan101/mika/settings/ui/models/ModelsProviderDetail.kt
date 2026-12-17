@@ -1,7 +1,6 @@
 package com.wangzan101.mika.settings.ui.models
 
 import com.wangzan101.mika.R
-import com.wangzan101.mika.core.model.usage.TokenBudgetLimits
 import com.wangzan101.mika.i18n.tr
 import androidx.compose.ui.res.stringResource
 import com.wangzan101.mika.ui.components.keepsKeyboard
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaTextField
 import androidx.compose.material3.Text
@@ -30,15 +30,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wangzan101.mika.core.model.ApiKeyText
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.OpenAiServiceTier
+import com.wangzan101.mika.core.net.LocalHosts
+import com.wangzan101.mika.settings.BaseUrlUpdate
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.ProviderStore
+import com.wangzan101.mika.settings.canEditBaseUrl
 import com.wangzan101.mika.ui.components.BarIconButton
 import com.wangzan101.mika.ui.components.ButtonKind
 import com.wangzan101.mika.ui.components.ButtonSize
@@ -57,14 +61,14 @@ import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.voice.model.VoiceModelRef
-import com.wangzan101.mika.settings.ui.TokenBudgetDialog
-import com.wangzan101.mika.settings.ui.tokenBudgetNumber
 
 class ProviderDetailActions(
     val refresh: () -> Unit = {},
     val changeKey: (String) -> Unit = {},
     val addKey: (String) -> Unit = {},
     val removeKey: (String) -> Unit = {},
+    /** 让这家被上游拒绝过的 Key 重新参与轮换。 */
+    val reactivateKeys: () -> Unit = {},
     val remove: () -> Unit = {},
     /**
      * 把这家的一个模型用作某个用途(「用作」面板里点的),存好后调最后一个参数。主模型先试调用,
@@ -85,22 +89,26 @@ class ProviderDetailActions(
     val signIn: () -> Unit = {},
     val signOut: () -> Unit = {},
     val manageUsage: () -> Unit = {},
-    /** 这家所有模型、用途合计的本地每日 Token 预算。 */
-    val setDailyBudget: (Long?) -> Boolean = { false },
     /** 把这家默认的模型设为主模型(账号登录的详情里那一行)。 */
     val useAsMain: () -> Unit = {},
     /** 改这家的备注;null 是去掉备注。 */
     val rename: (String?) -> Unit = {},
+    /** 就地改这家的接口地址。 */
+    val updateBaseUrl: (String) -> BaseUrlUpdate = { BaseUrlUpdate.Unchanged },
 )
 
 /**
- * 服务商详情里的密钥区:标题按池里 Key 的数量说话,每把 Key 一行(多把时可单独移除),末尾常驻「添加」。
- * [keys] 是这家服务商池里的 Key 原文,[showKeys] 为真时才明文显示。
+ * 密钥池的密钥区:标题按池里 Key 的数量说话,每把 Key 一行(多把时可单独移除),末尾常驻「添加」。
+ * [keys] 是池里的 Key 原文,[showKeys] 为真时才明文显示。
+ * [rejected] 是其中被上游拒绝过(401/403)、这次运行里不再参与轮换的 Key:行尾标「被拒绝」,标题行给「重新启用」。
+ * 服务商详情和决策模型设置页(自己填的几把 Key)共用它;[onRemove]、[onAdd] 为 null 时只看状态,不能在这里增删
+ * (决策模型的 Key 在上面的输入框里改)。
  */
 @Composable
 internal fun KeyPoolSection(
     keys: List<String>, showKeys: Boolean,
-    onToggleShow: () -> Unit, onRemove: (String) -> Unit, onAdd: () -> Unit,
+    onToggleShow: () -> Unit, onRemove: ((String) -> Unit)?, onAdd: (() -> Unit)?,
+    rejected: Set<String> = emptySet(), onReactivate: () -> Unit = {},
 ) {
     val c = MikaTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -108,7 +116,7 @@ internal fun KeyPoolSection(
         if (keys.isNotEmpty()) {
             Text(
                 stringResource(if (showKeys) R.string.model_keys_hide else R.string.model_keys_show),
-                color = c.accent,
+                color = c.ink,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
@@ -117,8 +125,20 @@ internal fun KeyPoolSection(
                     .testTag("toggle-show-keys"),
             )
         }
+        if (rejected.isNotEmpty()) {
+            Text(
+                stringResource(R.string.model_key_reactivate),
+                color = c.ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clickable(onClick = onReactivate)
+                    .padding(end = 4.dp, top = 8.dp, bottom = 4.dp)
+                    .testTag("reactivate-keys"),
+            )
+        }
     }
-    GroupCard {
+    GroupCard(note = KeyPoolCopy.footerNote(keys.size)) {
         if (keys.isEmpty()) {
             ListRow(
                 null, stringResource(R.string.model_key_not_configured),
@@ -132,8 +152,9 @@ internal fun KeyPoolSection(
                     else          -> "••••••••"
                 }
                 ListRow(null, stringResource(R.string.model_key_number, i + 1), subtitle = displayKey, first = i == 0) {
-                    RowValue(stringResource(R.string.model_key_active), ValueTone.Ok)
-                    if (keys.size > 1) {
+                    if (k in rejected) RowValue(stringResource(R.string.model_key_rejected), ValueTone.Bad)
+                    else RowValue(stringResource(R.string.model_key_active), ValueTone.Ok)
+                    if (keys.size > 1 && onRemove != null) {
                         Text(
                             stringResource(R.string.model_key_remove),
                             color = c.bad,
@@ -147,7 +168,7 @@ internal fun KeyPoolSection(
                 }
             }
         }
-        ListRow(
+        if (onAdd != null) ListRow(
             icon = MikaIcons.Plus,
             title = stringResource(R.string.model_key_add),
             subtitle = stringResource(if (keys.isEmpty()) R.string.model_key_add_first_hint else R.string.model_key_add_another_hint),
@@ -155,7 +176,6 @@ internal fun KeyPoolSection(
             onClick = onAdd,
         ) { RowChevron() }
     }
-    KeyPoolCopy.footerNote(keys.size)?.let { FooterNote(it) }
 }
 
 /**
@@ -170,10 +190,8 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
     var showKeys by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmRetest by remember(p.id) { mutableStateOf<String?>(null) }
-    var editingBudget by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
-    var customBudget by remember { mutableStateOf("") }
-    var budgetSaveFailed by remember { mutableStateOf(false) }
+    var editingUrl by remember(p.id) { mutableStateOf(false) }
     var using by remember { mutableStateOf<String?>(null) }
     val state = ui.listing[p.id]
     val list = ui.sortedOptions(p)
@@ -196,7 +214,13 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
                         else -> RowValue(ModelsCopy.CONNECTED, ValueTone.Ok)
                     }
                 }
-                ListRow(null, ModelsCopy.BASE_URL) { RowValue(ModelsCopy.shortUrl(p.baseUrl)) }
+                ListRow(
+                    null, ModelsCopy.BASE_URL, onClick = if (p.canEditBaseUrl) ({ editingUrl = true }) else null,
+                    modifier = Modifier.testTag("provider-base-url"),
+                ) {
+                    RowValue(ModelsCopy.shortUrl(p.baseUrl))
+                    if (p.canEditBaseUrl) RowChevron()
+                }
                 ListRow(
                     null, stringResource(R.string.provider_nickname_label), onClick = { renaming = true },
                     modifier = Modifier.testTag("provider-nickname"),
@@ -204,6 +228,13 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
                     RowValue(p.nickname ?: ModelsCopy.UNSET)
                     RowChevron()
                 }
+            }
+            if (editingUrl) {
+                ProviderBaseUrlDialog(
+                    current = p.baseUrl,
+                    onDismiss = { editingUrl = false },
+                    onSave = actions.updateBaseUrl,
+                )
             }
             if (renaming) {
                 ProviderRenameDialog(
@@ -219,19 +250,8 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
                 onToggleShow = { showKeys = !showKeys },
                 onRemove = actions.removeKey,
                 onAdd = { addingKey = true },
-            )
-        }
-
-        GroupCard {
-            ListRow(
-                MikaIcons.Clock, stringResource(R.string.models_daily_token_budget),
-                p.dailyTokenBudget?.let(::tokenBudgetNumber) ?: stringResource(R.string.settings_token_budget_unlimited),
-                first = true,
-                onClick = {
-                    customBudget = p.dailyTokenBudget?.takeIf { it !in TokenBudgetLimits.PRESETS }?.toString().orEmpty()
-                    budgetSaveFailed = false
-                    editingBudget = true
-                },
+                rejected = ui.rejectedProviderKeys[p.id].orEmpty(),
+                onReactivate = actions.reactivateKeys,
             )
         }
 
@@ -239,16 +259,15 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
             GroupLabel(ModelsCopy.MODELS, Modifier.weight(1f))
             BarIconButton(MikaIcons.Refresh, ModelsCopy.REFRESH, actions.refresh, enabled = state != ListState.Running)
         }
-        GroupCard {
+        GroupCard(note = if (list.isNotEmpty()) ModelsCopy.MODELS_NOTE else null) {
             list.take(MODEL_PREVIEW).forEachIndexed { i, o ->
                 ModelListRow(o, ui.rolesOf(p.id, o.id), first = i == 0) { using = o.id }
             }
             if (list.size > MODEL_PREVIEW) {
-                ListRow(null, ModelsCopy.viewAll(list.size), titleColor = c.accent, onClick = actions.showAll) { RowChevron() }
+                ListRow(null, ModelsCopy.viewAll(list.size), titleColor = c.ink, onClick = actions.showAll) { RowChevron() }
             }
             ManualModel(p, state = null, first = list.isEmpty()) { using = it }
         }
-        if (list.isNotEmpty()) FooterNote(ModelsCopy.MODELS_NOTE)
         // 跳过测试直接存下的:说清它还没测过,别说成「这家不提供模型列表」——那个说法对它不成立
         val untested = ui.untested(p)
         val unverified = ui.unverified(p)
@@ -293,18 +312,6 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
         )
     }
 
-    if (editingBudget) TokenBudgetDialog(
-        title = stringResource(R.string.models_daily_token_budget),
-        description = stringResource(R.string.models_daily_token_budget_sub),
-        current = p.dailyTokenBudget,
-        custom = customBudget,
-        onCustom = { customBudget = it.filter(Char::isDigit).take(9); budgetSaveFailed = false },
-        onPick = {
-            if (actions.setDailyBudget(it)) editingBudget = false else budgetSaveFailed = true
-        },
-        onDismiss = { editingBudget = false },
-        saveError = if (budgetSaveFailed) stringResource(R.string.models_daily_token_budget_save_failed) else null,
-    )
     using?.let { model -> UseAsSheet(ui, p, model, actions, onDismiss = { using = null }) }
     if (changingKey) {
         var key by remember { mutableStateOf("") }
@@ -389,7 +396,7 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
                     if (newKeyText.isNotEmpty()) {
                         Text(
                             stringResource(if (showAddKey) R.string.hide else R.string.show),
-                            color = c.accent,
+                            color = c.ink,
                             fontSize = 13.sp,
                             modifier = Modifier
                                 .clickable { showAddKey = !showAddKey }
@@ -501,6 +508,74 @@ internal fun ProviderRenameDialog(current: String?, onDismiss: () -> Unit, onCon
         },
         confirmButton = {
             TextButton({ onConfirm(Provider.cleanNickname(text)) }, modifier = Modifier.testTag("provider-rename-save")) {
+                Text(ModelsCopy.SAVE)
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(ModelSetupCopy.CANCEL) } },
+    )
+}
+
+/** 就地改已保存服务商的接口地址；先做本地校验，保存成功才关掉弹窗。 */
+@Composable
+internal fun ProviderBaseUrlDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> BaseUrlUpdate) {
+    val c = MikaTheme.colors
+    var text by remember { mutableStateOf(current) }
+    var saveError by remember { mutableStateOf<BaseUrlUpdate?>(null) }
+    val problem = baseUrlProblem(text)
+    val errorText = when {
+        problem != null && text.isNotBlank() -> problem
+        saveError == BaseUrlUpdate.Duplicate -> stringResource(R.string.provider_url_duplicate)
+        saveError == BaseUrlUpdate.SaveFailed || saveError == BaseUrlUpdate.Unsupported -> stringResource(R.string.provider_url_save_failed)
+        saveError == BaseUrlUpdate.Invalid -> stringResource(R.string.provider_url_invalid)
+        else -> null
+    }
+    val warnUnencrypted = problem == null && LocalHosts.unencryptedRemote(text)
+    MikaDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.provider_edit_url_title)) },
+        text = {
+            KeyboardDismissArea {
+                Column(Modifier.fillMaxWidth()) {
+                    MikaTextField(
+                        value = text,
+                        onValueChange = {
+                            text = it
+                            saveError = null
+                        },
+                        modifier = Modifier.fillMaxWidth().keepsKeyboard().testTag("provider-url-input"),
+                        singleLine = true,
+                        isError = errorText != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                        label = { Text(ModelsCopy.BASE_URL) },
+                        placeholder = { Text(stringResource(R.string.provider_url_edit_hint)) },
+                        trailingIcon = {
+                            if (text.isNotEmpty()) {
+                                FieldClearButton(stringResource(R.string.clear), { text = ""; saveError = null })
+                            }
+                        },
+                        supportingText = errorText?.let { msg -> { Text(msg) } }
+                            ?: if (warnUnencrypted) {
+                                { Text(stringResource(R.string.model_url_unencrypted), color = c.warn) }
+                            } else {
+                                null
+                            },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val result = onSave(text)
+                    if (result == BaseUrlUpdate.Updated || result == BaseUrlUpdate.Unchanged) {
+                        onDismiss()
+                    } else {
+                        saveError = result
+                    }
+                },
+                enabled = problem == null,
+                modifier = Modifier.testTag("provider-url-save"),
+            ) {
                 Text(ModelsCopy.SAVE)
             }
         },

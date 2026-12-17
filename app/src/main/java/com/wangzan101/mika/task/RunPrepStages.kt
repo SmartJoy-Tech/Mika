@@ -1,7 +1,7 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.diag.MikaLog
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
-import android.util.Log
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.i18n.AppLanguage
 import com.wangzan101.mika.core.agent.SystemPrompt
@@ -15,8 +15,8 @@ import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeStore
 import com.wangzan101.mika.core.learn.knowledge.GuideCatalog
 import com.wangzan101.mika.core.run.record.RunSink
-import com.wangzan101.mika.record.RunStore
 import com.wangzan101.mika.settings.FeatureFlags
+import com.wangzan101.mika.settings.MemorySwitches
 import kotlinx.coroutines.CancellationException
 import androidx.webkit.WebViewCompat
 import com.wangzan101.mika.cap.web.LazyWebPort
@@ -29,7 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import com.wangzan101.mika.core.assembly.legacyNames
 import com.wangzan101.mika.core.cap.web.WEB
 import com.wangzan101.mika.task.TaskRun.Companion.WEB_FRAME_MS
@@ -50,26 +49,26 @@ internal suspend fun TaskRun.assembleModels(snapshot: TaskModelSnapshot): RunMod
     val lightFallbacks = snapshot.lightFallbacks
 
     val (knowledge, skills) = withContext(Dispatchers.IO) {
-        // 用户对某个 App/站点的补充放在私有目录 personal/apps、personal/sites 下
-        val userNotes = KnowledgeStore.loadNotes(File(service.filesDir, "personal"))
+        // 不是主人在说话:只用随 App 带的知识,学到的笔记不给
+        if (guest) return@withContext KnowledgeStore(KnowledgeStore.loadBundled()) to GuideCatalog.loadBundled()
         // 自学的 App 知识里改名前写下的工具名换成现在的
         val learnedNotes = legacyNames().let { legacy -> memoryRuntime.appKnowledge().notes().mapValues { it.value.copy(text = legacy.rewrite(it.value.text)) } }
-        KnowledgeStore(KnowledgeStore.loadBundled(), userNotes, learnedNotes) to GuideCatalog.loadBundled()
+        KnowledgeStore(KnowledgeStore.loadBundled(), learnedNotes) to GuideCatalog.loadBundled()
     }
     return RunModels(model, pageLoan, light, decision, routedLight, vision, visionFallbacks, lightFallbacks,
-        snapshot.mainFallbacks, snapshot.mainProviderIds, knowledge, skills)
+        snapshot.mainFallbacks, knowledge, skills)
 }
 
 internal suspend fun TaskRun.assembleRecord(a: RunAssembly): RunRecord {
     var record by a::record
-    var runStore by a::runStore
+    var runRecords by a::runRecords
     val resources = a.resources
     val traces = a.traces
     val traceTicket = a.traceTicket
     // 记录开不起来就不记,任务照跑
     val sink: RunSink = withContext(Dispatchers.IO) {
         runCatching {
-            val runs = RunStore(service).also { runStore = it }
+            val runs = (service.application as com.wangzan101.mika.MikaApp).runRecords.also { runRecords = it }
             runs.open(goal).also { opened ->
                 record = opened
                 runState._runId.value = opened.runId
@@ -78,7 +77,7 @@ internal suspend fun TaskRun.assembleRecord(a: RunAssembly): RunRecord {
                     (service.application as? com.wangzan101.mika.MikaApp)?.remoteTasks?.rememberRun(ext, opened.runId)
                 }
             }
-        }.onFailure { Log.w(TAG, "run record unavailable, running without it", it) }.getOrNull()
+        }.onFailure { MikaLog.w(TAG, "run record unavailable, running without it", it) }.getOrNull()
     } ?: RunSink.NONE
     val trace = record?.takeIf { traceTicket != null }?.let { run ->
         resources.acquire(Dispatchers.IO, traces.store::finish) { traces.start(traceTicket, run.runId) }
@@ -92,20 +91,23 @@ internal suspend fun TaskRun.assembleMemory(m: RunModels, ph: RunPhone): RunMemo
     // 装了哪些 App:每个任务读一次,读不到就当没有;参考资料用
     val apps = try { phoneScreen.listApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     val speed = FeatureFlags.get(service).speedFlags()
-    // 记忆与个人技能:进程内同一份;总开关关着就不给记忆(不检索、不注入、不提取、没有记忆工具)
-    val switches = memoryRuntime.settings().switches.value.let { sw ->
+    // 记忆与个人技能:进程内同一份;记忆一直用,只有评测和访客按次关
+    val switches = MemorySwitches().let { sw ->
         sw.copy(learnSkills = env.evalHooks.learnSkills ?: sw.learnSkills, autoRemember = env.evalHooks.rememberMemory ?: sw.autoRemember)
+    }.let { sw ->
+        // 不是主人在说话:和记忆总开关关着一样(不检索、不注入、不提取、没有记忆工具),也不学技能、不记任务摘要
+        if (guest) sw.copy(useMemory = false, autoRemember = false, learnSkills = false, rememberTasks = false) else sw
     }
     val memory = if (switches.useMemory) withContext(Dispatchers.IO) { memoryRuntime.store() } else null
     val taskMemory = if (switches.taskMemoryEnabled) withContext(Dispatchers.IO) { memoryRuntime.taskMemory() } else null
     val profileSnapshot = if (switches.useMemory) withContext(Dispatchers.IO) {
-        runCatching { memoryRuntime.profile().snapshot() }.onFailure { Log.w(TAG, "profile unavailable", it) }.getOrDefault(emptyList())
+        runCatching { memoryRuntime.profile().snapshot() }.onFailure { MikaLog.w(TAG, "profile unavailable", it) }.getOrDefault(emptyList())
     } else emptyList()
     // 用户本次说的话:记忆的引文、按用户要求写下技能的引文都据此核对(只在内存里,任务开始清空)
     val utterances = UserUtterances()
     // 改名前沉淀的个人技能:里面的旧工具名载入时换成现在的
     // 插件技能取任务开始时的快照:任务中途启停插件,下一次任务才生效
-    val catalog = GuideCatalog.withPersonal(
+    val catalog = if (guest) skills else GuideCatalog.withPersonal(
         skills, memoryRuntime.skills(), legacyNames()::rewrite,
         plugins = (service.application as MikaApp).plugins.skillsSnapshot(),
     )
@@ -124,6 +126,7 @@ internal suspend fun TaskRun.assembleWeb(a: RunAssembly, ph: RunPhone): LazyWebP
     val web = if (!webInstalled) null else LazyWebPort {
         val stack = resources.acquire(Dispatchers.Main, WebStack::close) { WebStack.create(
                 service, key, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
+                assetLoaders = env.evalHooks.webAssetLoaders,
                 // 下载、上传走当前任务解析出的工作区:只是 App 私有目录里的文件夹,不要求沙箱已装好
                 workspace = SandboxDirs(service).let { d -> WebStack.Workspace(d.workspace(workspaceKey), d.gate, d.tree) },
             ) }
@@ -179,7 +182,6 @@ internal suspend fun TaskRun.lendPage(a: RunAssembly, m: RunModels, ph: RunPhone
 }
 
 internal suspend fun TaskRun.assemblePrompt(a: RunAssembly, priorTurns: List<Turn>): RunPrompt {
-    val tokenBudget = a.tokenBudget
     // 这个对话里用户发来的屏幕(跟着对话存在工作区里)
     val userScreens = (service.application as MikaApp).userScreens.source(conversationId)
     // 人格是设置里选的在用的那一套,对所有对话一样;条件检查是内部只读 JSON 检查,不继承人格。
@@ -195,15 +197,23 @@ internal suspend fun TaskRun.assemblePrompt(a: RunAssembly, priorTurns: List<Tur
     val personaLayer = persona?.let { PersonaPrompt.layer(it.name, it.prompt, it.style, assistant) }
     val appLang = AppLanguage.current(service)
     val promptWithPersona = SystemPrompt.withPersona(SystemPrompt.identity(assistant), personaLayer)
-    val basePrompt = SystemPrompt.withLanguage(promptWithPersona, appLang.tag)
+    // 群里那一轮:告诉模型这是群聊、说话的是不是用户本人
+    val groupPeer = channelPeer?.takeIf { it.group != null }
+    val withGroup = groupPeer?.let { peer ->
+        val owner = (service.application as MikaApp).channels.runtimeFor(peer.channelId)?.isOwnerSender(peer) == true
+        SystemPrompt.inGroup(promptWithPersona, owner, peer.peerId)
+    } ?: promptWithPersona
+    val basePrompt = SystemPrompt.withLanguage(withGroup, appLang.tag)
     // 这一轮用了人格:拼出了人格层,或者只改了称呼;两样都没有就不记
     val personaLabel = if (persona != null && (personaLayer != null || assistant != PersonaPrompt.DEFAULT_NICKNAME)) {
         Redactor.text("${persona.name} · v${persona.revision}")
     } else null
-    val stepLimit = if (conditionCheck) null else FeatureFlags.get(service).taskStepLimit()
     val runSpec = RunSpec(RunId(key), goal, conversationId,
         priorTurns,
         provenance, if (conditionCheck) setOf("web", "sandbox") else null, readOnly = conditionCheck,
-        stepBudget = stepLimit, tokenBudget = tokenBudget, preauthorizedCallNumber = preauthorizedCallNumber)
+        preauthorizedCallNumber = preauthorizedCallNumber,
+        // 条件检查只读、不装小应用,限定只给写入的那一次
+        miniappScope = miniappScope.takeIf { !conditionCheck }, miniappFeed = miniappFeed.takeIf { !conditionCheck },
+        guest = guest, replay = !env.evalHooks.skipReplay)
     return RunPrompt(userScreens, basePrompt, personaLabel, runSpec)
 }

@@ -26,17 +26,21 @@ class MemoryStoreTest {
 
     private fun rejectCode(r: Result<*>) = (r.exceptionOrNull() as MemoryRejected).code
 
-    @Test fun procedureStartsPendingOthersActive() {
-        val s = store()
+    /** 三类都记下即用;做法也不等批准。以前存成待批准的,读进来按生效处理。 */
+    @Test fun everyKindIsActiveAndOldPendingLoadsActive() {
+        val p = FakePersistence()
+        val s = store(p)
         assertEquals(MemoryStatus.active, s.add(MemoryKind.fact, "用户的妈妈备注为老妈", listOf("妈妈"), said).getOrThrow().item.status)
         assertEquals(MemoryStatus.active, s.add(MemoryKind.preference, "外卖不要香菜", listOf("外卖"), said).getOrThrow().item.status)
-        assertEquals(MemoryStatus.pending, s.add(MemoryKind.procedure, "点外卖先比价", listOf("外卖"), said).getOrThrow().item.status)
+        assertEquals(MemoryStatus.active, s.add(MemoryKind.procedure, "点外卖先比价", listOf("外卖"), said).getOrThrow().item.status)
+        p.stored = p.stored.map { if (it.kind == MemoryKind.procedure) it.copy(status = MemoryStatus.pending) else it }
+        assertTrue(store(p).items.value.all { it.status == MemoryStatus.active })
     }
 
     @Test fun limitEnforced() {
         val s = store(limit = 2)
         s.add(MemoryKind.fact, "一", emptyList(), said).getOrThrow()
-        s.add(MemoryKind.procedure, "二", emptyList(), said).getOrThrow() // pending 也算
+        s.add(MemoryKind.procedure, "二", emptyList(), said).getOrThrow()
         assertEquals("memory_full", rejectCode(s.add(MemoryKind.fact, "三", emptyList(), said)))
         assertEquals(2, s.items.value.size)
     }
@@ -55,6 +59,8 @@ class MemoryStoreTest {
         assertEquals("sensitive", rejectCode(s.add(MemoryKind.fact, "支付密码是123456", emptyList(), said)))
         assertEquals("sensitive", rejectCode(s.add(MemoryKind.fact, "用户喜欢清淡", listOf("验证码 8842"), said)))
         assertTrue(s.items.value.isEmpty())
+        // 用户亲口让记的不拦
+        assertTrue(s.add(MemoryKind.fact, "用户家 wifi 密码是 abc12345", emptyList(), said, userAsked = true).isSuccess)
     }
 
     @Test fun updateKeepsBeforeAndUndoRestores() {
@@ -99,15 +105,15 @@ class MemoryStoreTest {
         assertTrue(s.undo(tokens.last()))
     }
 
-    @Test fun approveMakesActive() {
+    /** 改做法(哪怕是模型自动提取的)照样生效,不回到待批准。 */
+    @Test fun updatedProcedureStaysActive() {
         val s = store()
-        val p = s.add(MemoryKind.procedure, "点外卖先比价", emptyList(), said).getOrThrow()
-        assertTrue(s.approve(p.item.id))
-        assertEquals(MemoryStatus.active, s.items.value.single().status)
-        assertFalse(s.approve(p.item.id)) // 已生效
-        assertFalse(s.approve("nope"))
-        s.setPinned(p.item.id, true)
-        assertTrue(s.items.value.single().pinned)
+        val added = s.add(MemoryKind.procedure, "点外卖先比价", emptyList(), said).getOrThrow()
+        val auto = MemorySource(type = "auto", quote = "点外卖时也看看优惠券", conversationId = "c1", atMs = 2L)
+        val updated = s.update(added.item.id, "点外卖先比价", listOf("优惠券"), auto).getOrThrow()
+        assertEquals(MemoryStatus.active, updated.item.status)
+        assertNull(updated.item.replaces)
+        assertEquals(listOf("优惠券"), updated.item.keywords)
     }
 
     @Test fun markUsedCountsAndTimestamps() {
@@ -130,16 +136,15 @@ class MemoryStoreTest {
         val a = s.add(MemoryKind.procedure, "做法", emptyList(), said).getOrThrow()
         assertEquals(1, p.saves)
         s.update(a.item.id, "新做法", listOf("k"), null).getOrThrow(); assertEquals(2, p.saves)
-        s.approve(a.item.id); assertEquals(3, p.saves)
-        s.setPinned(a.item.id, true); assertEquals(4, p.saves)
-        s.markUsed(listOf(a.item.id)); assertEquals(5, p.saves)
-        val f = s.forget(a.item.id).getOrThrow(); assertEquals(6, p.saves)
-        s.undo(f.undoToken); assertEquals(7, p.saves)
-        s.clearAll(); assertEquals(8, p.saves)
+        s.setPinned(a.item.id, true); assertEquals(3, p.saves)
+        s.markUsed(listOf(a.item.id)); assertEquals(4, p.saves)
+        val f = s.forget(a.item.id).getOrThrow(); assertEquals(5, p.saves)
+        s.undo(f.undoToken); assertEquals(6, p.saves)
+        s.clearAll(); assertEquals(7, p.saves)
         assertEquals(s.items.value, p.stored)
         // 被拒的写入不落盘
         s.add(MemoryKind.fact, "", emptyList(), said)
-        assertEquals(8, p.saves)
+        assertEquals(7, p.saves)
         // 重开时从落盘内容读回
         val p2 = FakePersistence()
         val s1 = store(p2)
@@ -155,17 +160,6 @@ class MemoryStoreTest {
         assertFalse(s.undo(a.undoToken)) // 清除后不能撤销回来
     }
 
-    @Test fun updatedProcedureNeedsApprovalAgain() {
-        val s = store()
-        val p = s.add(MemoryKind.procedure, "点外卖先比价", emptyList(), said).getOrThrow()
-        s.approve(p.item.id)
-        assertEquals(MemoryStatus.pending, s.update(p.item.id, "点外卖先比三家", null, said).getOrThrow().item.status)
-        s.approve(p.item.id)
-        val manual = MemorySource(type = "manual", atMs = 3L)
-        assertEquals(MemoryStatus.active, s.update(p.item.id, "点外卖先比两家", null, manual).getOrThrow().item.status)
-        assertEquals(MemoryStatus.active, s.update(p.item.id, "点外卖先比四家", null, null).getOrThrow().item.status)
-    }
-
     @Test fun updateUndoRefusedAfterLaterChange() {
         val s = store()
         val a = s.add(MemoryKind.fact, "甲", emptyList(), said).getOrThrow()
@@ -179,6 +173,15 @@ class MemoryStoreTest {
         s.forget(a.item.id).getOrThrow()
         assertFalse(s.undo(third.undoToken)) // 已忘掉的不会被更新撤销悄悄复活
         assertTrue(s.items.value.isEmpty())
+    }
+
+    /** 新增之后又被改过:新增的撤销不能把后来的改动连同整条一起抹掉(和修改的撤销同一个规矩)。 */
+    @Test fun addUndoRefusedAfterLaterChange() {
+        val s = store()
+        val a = s.add(MemoryKind.fact, "甲", emptyList(), said).getOrThrow()
+        s.update(a.item.id, "乙", null, null).getOrThrow()
+        assertFalse(s.undo(a.undoToken)) // 之后又改过
+        assertEquals("乙", s.items.value.single().content)
     }
 
     @Test fun updateUndoKeepsUsageAndPin() {
@@ -223,6 +226,20 @@ class MemoryStoreTest {
         assertEquals("用户住在 浦东 张江", a.item.content)
         assertEquals(listOf("住 址"), a.item.keywords)
         assertEquals("用户住在 张江", s.update(a.item.id, "用户住在\t\t张江", null, null).getOrThrow().item.content)
+    }
+
+    /** 输入框里显示的字数按存进去的样子算:多打的空白不算数,和能不能存得进去对得上。 */
+    @Test fun storedLengthCountsWhatGetsSaved() {
+        assertEquals(0, MemoryStore.storedLength("   "))
+        // 换行和连续空白压成一个空格、首尾空白不算数
+        assertEquals(10, MemoryStore.storedLength("  用户住在\n浦东   张江 "))
+        // 200 个字加首尾多余的空白:显示 200,存得进去
+        assertEquals(200, MemoryStore.storedLength("  " + "字".repeat(200) + "  \n"))
+        // 真到 201 个字:显示 201,存不进去
+        assertEquals(201, MemoryStore.storedLength("字".repeat(201)))
+        val s = store()
+        assertTrue(s.add(MemoryKind.fact, "  " + "字".repeat(200) + "  \n", emptyList(), said).isSuccess)
+        assertEquals("too_long", rejectCode(s.add(MemoryKind.fact, "字".repeat(201), emptyList(), said)))
     }
 
     @Test fun replacesNotSetWhenContentUnchanged() {

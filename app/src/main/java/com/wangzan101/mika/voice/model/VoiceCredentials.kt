@@ -123,6 +123,21 @@ class VoiceCredentialStore(
 
         /** 凭据编号只收字母、数字和 `._:-`,最长 160 个字符。 */
         internal fun validSecretId(secretId: String): Boolean = SECRET_ID.matches(secretId)
+
+        private val SECRET_ID_UNSAFE = Regex("[^A-Za-z0-9._:-]")
+
+        /**
+         * 任意名字(用户起的中文账号名、带 `/` 的服务编号……)换成能存的凭据编号:[prefix] + [name] 本来就能用的原样返回
+         * (以前存下的 Key 还找得到);不能用的把别的字符换成 `_`、截短,再接一段 [name] 的摘要,两个名字不会换出同一个编号。
+         * 凡是拿外部输入当凭据编号的都先过这里,[VoiceCredentialStore.save] 才不会因为名字里有中文、空格而抛异常。
+         */
+        fun secretIdFor(name: String, prefix: String = ""): String {
+            val plain = prefix + name
+            if (validSecretId(plain)) return plain
+            val digest = MessageDigest.getInstance("SHA-256").digest(name.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }.take(12)
+            return prefix + name.replace(SECRET_ID_UNSAFE, "_").take(120) + "." + digest
+        }
         private fun key(secretId: String) = "voice_owned_$secretId"
     }
 }

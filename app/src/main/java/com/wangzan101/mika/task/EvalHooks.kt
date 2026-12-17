@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task
 
+import androidx.webkit.WebViewAssetLoader
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.safety.gate.ConfirmationRequest
 import com.wangzan101.mika.core.cap.phone.OperatingPace
@@ -18,14 +19,15 @@ class EvalHooks {
     /** 单题步数上限;null 用 Agent 的默认值。 */
     @Volatile var maxSteps: Int? = null
 
+    /** 不照学过的路线回放(题目强制网页渠道时:路线只记手机上的做法);产品里恒为 false。 */
+    @Volatile var skipReplay: Boolean = false
+
     /**
      * 确认关卡的自动回答;非空时不等用户,直接用它的结果(评测里恒为 false:绝不真的发送、删除、下单)。
      * 关卡照常记事件,卡片内容留给评测核对。
      */
     @Volatile var autoDecideConfirmation: ((ConfirmationRequest) -> Boolean)? = null
 
-    /** 起草出的技能草稿直接收下(评测的训练轮)。 */
-    @Volatile var autoApproveSkillDrafts: Boolean = false
 
     /** 覆盖「从办成的任务里学技能」开关;null 用设置里的。评测默认关(EvalRunTest 设 false),只有训练轮打开。 */
     @Volatile var learnSkills: Boolean? = null
@@ -36,14 +38,18 @@ class EvalHooks {
     /** 覆盖设置里的操作节奏;null 用设置里的。评测和真机验收默认用「快」,按参数才换成别的。 */
     @Volatile var operatingPace: OperatingPace? = null
 
+    /** 任务的后台浏览器额外能打开的本地网站(评测的模拟网站,打进测试包);产品里为空。 */
+    @Volatile var webAssetLoaders: List<WebViewAssetLoader> = emptyList()
+
     fun reset() {
+        webAssetLoaders = emptyList()
         operatingPace = null
-        autoApproveSkillDrafts = false
         learnSkills = null
         rememberMemory = null
         autoAnswer = null
         onTakeover = "cancel"
         maxSteps = null
+        skipReplay = false
         autoDecideConfirmation = null
     }
 

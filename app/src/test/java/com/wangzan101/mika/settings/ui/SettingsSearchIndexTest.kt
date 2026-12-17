@@ -50,16 +50,15 @@ class SettingsSearchIndexTest {
         assertEquals(entries.map { it.id }.toSet(), all)
         for (e in entries) assertEquals(e.id, e.requires == null, e.id in none)
         for (id in listOf(
-            "developer", "run_stats", "device_directories", "root", "sandbox", "sandbox_network", "sandbox_usage", "sandbox_reset",
-            "recovery", "recents_exclusion", "recovery_a11y", "recovery_battery", "recovery_boot", "recovery_auto_wireless",
-            "self_check", "mcp_servers", "personal", "personas", "memory",
+            "developer", "run_stats", "root", "sandbox", "sandbox_network", "sandbox_usage", "sandbox_reset",
+            "self_check", "mcp_servers", "personas", "memory", "skills",
             "usage", "voice_stt", "voice_tts", "call_mode", "voice_services", "image_model", "video_model",
-            "live_task_updates", "shizuku", "shell_transport",
+            "live_task_updates", "shizuku", "helper",
         )) {
             assertFalse("$id 不该无条件出现", id in none)
         }
-        // 「同时操作手机的任务」所有版本都有
-        assertTrue("parallel_tasks" in none)
+        // 文件夹在手机操作里,所有版本都有
+        assertTrue("device_directories" in none)
         val devOnly = SettingsSearchIndex.available(setOf(SettingsRequirement.Developer)).map { it.id }
         assertTrue("developer" in devOnly && "run_stats" in devOnly && "root" !in devOnly)
         val modelOnly = SettingsSearchIndex.available(setOf(SettingsRequirement.ModelSubPages)).map { it.id }
@@ -91,9 +90,10 @@ class SettingsSearchIndexTest {
         assertEquals("plans", SettingsSearch.search(items, "定时").first().item.entry.id)
         assertEquals("proxy", SettingsSearch.search(items, "代理").first().item.entry.id)
         assertEquals("appearance", SettingsSearch.search(items, "深色").first().item.entry.id)
-        assertEquals("step_limit", SettingsSearch.search(items, "步数").first().item.entry.id)
-        assertEquals("recovery_auto_wireless", SettingsSearch.search(items, "无线调试").first().item.entry.id)
-        assertTrue(SettingsSearch.search(items, "无线调试").any { it.item.entry.id == "shell_transport" })
+        // 每个任务的 Token 预算、显示任务费用不再是设置项
+        assertTrue(entries.none { it.id == "task_token_budget" || it.id == "show_task_cost" })
+        assertEquals("helper", SettingsSearch.search(items, "无线调试").first().item.entry.id)
+        assertEquals("helper", SettingsSearch.search(items, "内置助手").first().item.entry.id)
         assertEquals("voice_tts", SettingsSearch.search(items, "朗读").first().item.entry.id)
         assertEquals("lock_screen_credential", SettingsSearch.search(items, "锁屏").first().item.entry.id)
         assertTrue(SettingsSearch.search(items, "锁屏").any { it.item.entry.id == "lock_screen_tasks" })
@@ -101,6 +101,44 @@ class SettingsSearchIndexTest {
         // 子页带着它在哪:沙盒在「高级 › 运行环境」下面
         val sandbox = items.single { it.entry.id == "sandbox" }
         assertTrue(sandbox.path.startsWith(ResFileTexts.chinese.strings.getValue("settings_advanced")))
+    }
+
+    /** 操作节奏搜到后打开手机操作并定位;自主模式、口袋模式不再是设置,搜不到。 */
+    @Test
+    fun workItemsLiveInPhoneOpsAndModels() {
+        val e = entries.single { it.id == SettingsFocusKey.OPERATING_PACE }
+        assertEquals(SettingsDestination.Page(SettingsPage.PhoneOps, SettingsFocusKey.OPERATING_PACE), e.destination)
+        assertTrue(entries.none { it.id == "autonomous" || it.id == "pocket_guard" })
+    }
+
+    /** 系统权限搜到后都落到权限页那一行,不再落到手机操作、各功能页。 */
+    @Test
+    fun permissionsLiveInPermissionsPage() {
+        for (key in listOf(
+            SettingsFocusKey.ACCESSIBILITY, SettingsFocusKey.PERM_NOTIFICATIONS, SettingsFocusKey.SCREEN_OFF_BATTERY,
+            SettingsFocusKey.SCREEN_OFF_ALARM, SettingsFocusKey.PERM_NOTIFICATION_ACCESS, SettingsFocusKey.PERM_PHONE, SettingsFocusKey.PERM_CONTACTS,
+        )) assertEquals(key, SettingsDestination.Page(SettingsPage.Permissions, key), entries.single { it.id == key }.destination)
+    }
+
+    /** 侧栏格子里的功能不在设置里;搜索照样找得到,位置写「侧栏」,不写一个设置里找不到的分组。 */
+    @Test
+    fun sidebarFeaturesAreFoundUnderTheSidebar() {
+        val sidebar = listOf("plans", "miniapps", "files", "recommendations")
+        for (id in sidebar) {
+            val e = entries.single { it.id == id }
+            assertEquals(id, com.wangzan101.mika.R.string.settings_path_sidebar, e.path.first())
+        }
+        assertTrue(entries.filter { it.id !in sidebar }.none { it.path.firstOrNull() == com.wangzan101.mika.R.string.settings_path_sidebar })
+    }
+
+    /** 首页不写组名,搜索路径也不写:路径里只有上级页(模型、高级、手机操作……)或「侧栏」。 */
+    @Test
+    fun pathsNeverNameHomeGroups() {
+        val groupNames = setOf("能力", "远程", "偏好", "系统", "数据与隐私")
+        for (e in entries) for (id in e.path) {
+            val text = ResFileTexts.chinese.string(id, emptyArray())
+            assertFalse("${e.id}: $text", text in groupNames)
+        }
     }
 
     private companion object {

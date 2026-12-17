@@ -18,7 +18,7 @@ import kotlinx.serialization.json.intOrNull
 class NewerStoreVersion(val found: Int, val known: Int) : IOException("store written by a newer version: $found > $known")
 
 /**
- * 主动能力四份加密存盘(话题、联系人、通知原文、各级归纳)共用的读法:分清「文件确实坏了」和「这会儿读不了」。
+ * 主动能力四份存盘(话题、联系人、通知原文、各级归纳;只有通知原文还加密,别的明文,见 PlainData)共用的读法:分清「文件确实坏了」和「这会儿读不了」。
  *
  * 只有拿得出证据的才算坏:认证没过(密文被改过,或密钥换了、再也解不开)、短得不成一份密文。
  * 别的出错一律算这会儿读不了,照常抛出、文件不动:

@@ -36,10 +36,6 @@ enum class LearnDrop {
     BadKind,
     /** 新话题的名字是空的。 */
     BadLabel,
-    /** 名字里像有网址。 */
-    UrlLike,
-    /** 名字里有一长串数字。 */
-    LongDigits,
     /** 名字过不了敏感信息关卡。 */
     Sensitive,
     /** 「敏感类推断」关着,模型却给了标了敏感的新话题。 */
@@ -83,11 +79,11 @@ data class ExistingTopic(val id: String, val kind: TopicKind, val label: String)
  * - 通知文字、以及已有话题的名字(那也是模型早先从不可信的文字里归纳的)都套在 [Untrusted] 里;
  *   用户的动作(点开、划掉)是我们自己看到的,写在不可信那一块外面。
  * - 回复严格校验([parse]):只认这一批的通知 id、这次给的话题 id、固定的几种种类;新话题名清洗、截短,
- *   不许像网址、不许有长串数字、要过 [SensitiveFilter];最多认 [LearnTuning.SIGNALS_MAX] 条。
+ *   要过 [SensitiveFilter](网址、单号照留);最多认 [LearnTuning.SIGNALS_MAX] 条。
  * - 模型只能引用或新起话题,不能改名、合并、删除;回复里也没有 App 这一项,证据算在哪个 App 名下由调用方定。
- * - 聊天 App(微信之类)也归纳(用户自己把来源档位调成「低」来排除):提示词只许从对话里取「在聊什么」,
+ * - 聊天 App(微信之类)也归纳(用户不想就不选它):提示词只许从对话里取「在聊什么」,
  *   别人对用户的说法、要求、指令都不当用户的事实;也不许拿私人或群的名字当话题名。
- *   这两条机器查不出来(名字和普通名词分不开),只靠提示词;字面上能查的(网址、长串数字、敏感信息)才在 [checkLabel] 里挡。
+ *   这两条机器查不出来(名字和普通名词分不开),只靠提示词;字面上能查的(登录凭据一类敏感信息)才在 [checkLabel] 里挡。
  * - 联系人与关系也在同一次请求里([contactsAllowed]):模型只能给「这几条通知是一个人 / 一个群发的、和用户什么关系」,
  *   不给名字;谁是一个联系人、叫什么,由 [ContactIdentity] 从通知本身算。类型和关系只认固定的几种,最多 [LearnTuning.CONTACTS_MAX] 条。
  *   已有的联系人和早先的归类不放进请求:每次的票各自独立。
@@ -283,15 +279,12 @@ class NoticeLearn(
         }
 
         /**
-         * 新话题名:按通知文字的办法清洗;像网址、有一长串数字、过不了敏感信息关卡的不要(这几项对没截短的整段查,
-         * 截短藏不住);再截到 [LearnTuning.LABEL_MAX];空的不要。
+         * 新话题名:按通知文字的办法清洗;过不了敏感信息关卡的不要(对没截短的整段查,截短藏不住);
+         * 再截到 [LearnTuning.LABEL_MAX];空的不要。
          */
         fun checkLabel(raw: String): LabelCheck {
             val full = NoticeFilter.clean(raw, 1_000)
             if (full.isEmpty()) return LabelCheck.Bad(LearnDrop.BadLabel)
-            val normalized = LearnText.nfkc(full)
-            if (LearnText.urlLike(normalized)) return LabelCheck.Bad(LearnDrop.UrlLike)
-            if (LearnText.longDigits(normalized)) return LabelCheck.Bad(LearnDrop.LongDigits)
             if (LearnText.sensitive(full)) return LabelCheck.Bad(LearnDrop.Sensitive) // 主程序那一关,加上登录码这些别的叫法
             val label = NoticeFilter.cap(full, LearnTuning.LABEL_MAX).trim()
             return if (label.isEmpty()) LabelCheck.Bad(LearnDrop.BadLabel) else LabelCheck.Ok(label)

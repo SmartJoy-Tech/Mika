@@ -24,6 +24,16 @@ class KeyguardPinPadTest {
         assertTrue(KeyguardPinPad.matches(pad(), window))
     }
 
+    @Test fun acceptsTheCompletePhk110KeypadOnColorOs16() {
+        // PHK110, 1240×2772, ColorOS 16: only the public keypad geometry from the SystemUI tree.
+        val keys = listOf("123", "456", "789").flatMapIndexed { row, digits ->
+            digits.mapIndexed { column, digit -> key(digit, 305 + 315 * column, 1306 + 301 * row, 238, 238) }
+        } + key('0', 620, 2209, 238, 238)
+        val display = KeyguardPinPad.Bounds(0, 0, 1240, 2772)
+        assertTrue(KeyguardPinPad.matches(keys, display))
+        assertFalse(KeyguardPinPad.matches(keys.dropLast(1), display))
+    }
+
     @Test fun parentAndChildNodesForTheSameKeyAreDeduplicated() {
         val keys = pad()
         keys += keys[4].copy()

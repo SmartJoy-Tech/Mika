@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.learn.memory
 
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.screen.observation.ObsKind
 import com.wangzan101.mika.core.screen.observation.PlaceKind
 import com.wangzan101.mika.core.run.record.RunEvent
@@ -41,6 +42,7 @@ object TaskMemoryRecorder {
 
         return TaskMemory(
             id = id,
+            // 照原样存(小应用页面值的标记留着,见 PageValues):按字搜时 TaskMemoryIndex 自己按原字比
             goal = goal.clip(GOAL_MAX),
             conclusion = conclusion(events).clip(CONCLUSION_MAX),
             apps = apps(events, acts),
@@ -112,5 +114,5 @@ object TaskMemoryRecorder {
     private const val APP_MAX = 8
     private const val SITE_MAX = 8
 
-    private fun String.clip(max: Int): String = if (length <= max) this else take(max) + "…"
+    private fun String.clip(max: Int): String = if (length <= max) this else takeWhole(max) + "…"
 }

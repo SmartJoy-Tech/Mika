@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.learn.memory
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -47,5 +48,15 @@ class TaskMemoryIndexTest {
         assertEquals(listOf("com.x"), h.apps)
         assertEquals(2, h.steps)
         assertEquals(9L, h.createdAt)
+    }
+
+    /** 任务记忆的目标照原样存(页面值的标记留着);搜的时候按原字比,跨过模板和页面值交界的词照样搜得到。 */
+    @Test fun keywordSpanningAPageValueStillMatches() {
+        val stored = task("a", goal = "帮我查" + PageValues.mark("牛奶") + "的价格")
+        assertEquals(listOf("a"), TaskMemoryIndex(listOf(stored)).search("查牛奶的", null, null, 10).map { it.id })
+        assertEquals("帮我查" + PageValues.mark("牛奶") + "的价格", TaskMemoryRecorder.record("帮我查" + PageValues.mark("牛奶") + "的价格", listOf(
+            com.wangzan101.mika.core.run.record.RunEvent.Activity(1L, 1, "click", "tap"),
+            com.wangzan101.mika.core.run.record.RunEvent.Activity(2L, 2, "click", "tap"),
+        ), 0L, "x")?.goal)
     }
 }

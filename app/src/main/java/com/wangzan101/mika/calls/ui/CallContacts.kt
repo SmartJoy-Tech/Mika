@@ -95,3 +95,37 @@ internal fun rememberCallContacts(loadRows: Boolean = true): CallContacts {
     }
     return result
 }
+
+/** 从系统号码选择器选来的一个号码。[number] 按外拨规则规整过,拨不了的号码(短号、紧急号码、带分机)为 null;[raw] 是原样。 */
+internal data class PickedPhone(val name: String, val raw: String, val number: String?) {
+    override fun toString() = "PickedPhone(dialable=${number != null})"
+}
+
+/**
+ * 返回「打开系统号码选择器」。选择器只把选中那一条的读权限临时交给 Mika,不需要通讯录权限;
+ * 联系人有多个号码时由选择器让用户挑一个。选了回调 [onPicked];取消不回调;手机上没有选择器时回调 null。
+ */
+@Composable
+internal fun rememberPhoneContactPicker(onPicked: (PickedPhone?) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val latest by rememberUpdatedState(onPicked)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        val picked = runCatching {
+            context.contentResolver.query(uri, arrayOf(Phone.NUMBER, Phone.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (!c.moveToFirst()) null else {
+                    val raw = c.getString(0).orEmpty().trim()
+                    PickedPhone(c.getString(1).orEmpty().trim(), raw, CallPolicy.outgoingNumber(raw))
+                }
+            }
+        }.getOrNull()
+        if (picked != null) latest(picked)
+    }
+    return {
+        try {
+            launcher.launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI))
+        } catch (_: android.content.ActivityNotFoundException) {
+            latest(null)
+        }
+    }
+}

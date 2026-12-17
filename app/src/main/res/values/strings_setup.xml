@@ -16,8 +16,8 @@
     <string name="hide">Hide</string>
     <string name="show">Show</string>
     <string name="model_setup_title">Set up a model</string>
-    <string name="model_setup_lead">Mika thinks with your own model service. Connect a provider first, then pick a model for each job.</string>
-    <string name="model_setup_onboarding_note">Only the main model is required; the other two can wait.</string>
+    <string name="model_setup_lead">Mika thinks with your own model service. Connect a provider first; once it\'s connected, the main model is picked for you.</string>
+    <string name="model_setup_onboarding_note">Only the main model is required; the vision model can wait.</string>
     <string name="model_kind">API type</string>
     <string name="model_base_url">Base URL</string>
     <string name="model_provider_name">Name</string>
@@ -31,7 +31,6 @@
     <string name="model_key_website">Get an API key</string>
     <string name="model_test_save">Test and save</string>
     <string name="model_testing">Testing…</string>
-    <string name="model_test_catalog_note">Mika fetches and saves this provider’s model list. If there’s no main model yet, it also asks the recommended model to call a test tool once and makes it the main model only if that works.</string>
     <string name="next">Next</string>
     <string name="model_failed">Connection failed: %1$s</string>
     <string name="model_list_fail_auth">The API key is invalid or has no permission</string>
@@ -55,7 +54,7 @@
     <string name="model_url_unencrypted">This address isn’t encrypted; your API key and chats could be seen by others on the network.</string>
     <string name="model_probe_failed">Asking %1$s to call a test tool failed: %2$s</string>
     <string name="model_probe_timeout">%1$s didn’t answer a test tool call within %2$d seconds</string>
-    <string name="model_self_hosted_note">127.0.0.1 is this phone. If the server runs on your computer, replace it with the computer’s local network address and let the server accept connections from the network, not only from itself.</string>
+    <string name="model_self_hosted_note">If the server runs on your computer, use the computer’s local network address and let the server accept network connections.</string>
     <string name="preset_custom">Custom</string>
     <string name="model_manual_name">Model name</string>
     <string name="model_no_catalog_note">This provider returned no models. Enter a model ID, choose “Don’t test, save anyway”, then set its role in the provider details.</string>
@@ -64,7 +63,7 @@
     <string name="model_manual_catalog_note">Enter the model ID from the provider’s documentation. After saving, choose its role in the provider details.</string>
     <string name="model_save_untested">Don’t test, save anyway</string>
     <string name="model_save_untested_title">Save without testing?</string>
-    <string name="model_save_untested_body">Mika will save this provider with the address and key you entered, without listing models or making a test call. Mika needs a model that can call tools to get things done, and an untested one may not connect or may not call tools. You can test it later from the provider’s page.</string>
+    <string name="model_save_untested_body">Not tested: this provider may not connect or may not call tools. After saving, you can test it again from the provider’s page.</string>
     <string name="model_save_untested_confirm">Save anyway</string>
     <string name="model_saved_untested">%1$s was saved without testing. You can refresh the model list from the provider’s page.</string>
     <string name="cap_typed">Typed in</string>
@@ -103,6 +102,8 @@
     <string name="model_key_required">Required</string>
     <string name="model_key_number">Key %1$d</string>
     <string name="model_key_active">Active</string>
+    <string name="model_key_rejected">Rejected</string>
+    <string name="model_key_reactivate">Enable again</string>
     <string name="model_key_add">Add API Key</string>
     <string name="model_key_add_first_hint">Paste your key to connect</string>
     <string name="model_key_add_another_hint">Add another key to the rotation pool</string>

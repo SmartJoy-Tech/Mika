@@ -6,12 +6,11 @@ import org.junit.Test
 import java.util.Locale
 
 /**
- * 「连接电脑」页两个「复制」按钮复制出去的整段说明(`mcp_cli_install_prompt` 安装引导、`mcp_usb_client_instructions`
- * MCP 客户端配置说明)是给电脑上的 Agent 看的,按界面语言出;在每种非英语语言里都要有译文。条目数和占位符都对得上、
+ * 「连接电脑」页「复制给电脑上的 AI」复制出去的整段说明(`mcp_cli_install_prompt` 安装引导)是给电脑上的 Agent 看的,按界面语言出;在每种非英语语言里都要有译文。条目数和占位符都对得上、
  * 内容却是英文原句的时候,[StringResourcesTest] 查不出来,4 个语言目录曾留着英文。
  */
 class McpInstructionsTranslationTest {
-    private val names = listOf("mcp_cli_install_prompt", "mcp_usb_client_instructions")
+    private val names = listOf("mcp_cli_install_prompt")
 
     private val others = listOf(
         "values-zh" to Locale.SIMPLIFIED_CHINESE,

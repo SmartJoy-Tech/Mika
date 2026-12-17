@@ -21,6 +21,7 @@ class FakeSandbox(var status: SandboxStatus = SandboxStatus.Ready(network = fals
     var next: (Run) -> CommandResult = { CommandResult(0, false, false, 10, "", 0, false) }
     var free: Long = 10L shl 30
     var used: Long = 0
+    var workspaceMax: Long = SANDBOX_WORKSPACE_MAX_BYTES
     val manifests = mutableMapOf<String, List<ScriptEntry>>()
     private var outputs = 0
 
@@ -67,9 +68,11 @@ class FakeSandbox(var status: SandboxStatus = SandboxStatus.Ready(network = fals
         else -> skillsDir to normalized.removePrefix(SandboxPaths.SKILLS).trimStart('/')
     }
 
-    override suspend fun share(file: File, name: String): String { shared += file to name; return "Download/Mika/$name" }
+    override suspend fun share(file: File, name: String, download: Boolean): String { shared += file to name; downloaded += download; return if (download) "Download/Mika/$name" else name }
+    val downloaded = mutableListOf<Boolean>()
     override fun freeBytes() = free
     override fun workspaceBytes(workspace: String) = used
+    override fun workspaceMaxBytes() = workspaceMax
 
     override fun saveOutput(workspace: String, text: String): String {
         val rel = ".mika/out-${++outputs}.txt"

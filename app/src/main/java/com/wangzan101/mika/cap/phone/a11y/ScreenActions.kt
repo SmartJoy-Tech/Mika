@@ -32,23 +32,25 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         val (node, relocatedTo) = screen.resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
         val target = screen.ancestorOrSelf(node) { screen.isClickableTarget(it) }
         val rect = Rect().also(node::getBoundsInScreen)
+        // 落点附近的画面也看一眼:勾上个复选框这种小变化,整屏的粗格子看不出来
+        val spot = rect.centerX() to rect.centerY()
         val touchFallback: suspend (AndroidScreen.EventClock) -> Boolean = { clock ->
             clock.mark()
             screen.touch(screen.pacing.within(rect.left, rect.top, rect.right, rect.bottom))
         }
-        if (target == null) return@withContext screen.verified(relocatedTo = relocatedTo) {
+        if (target == null) return@withContext screen.verified(relocatedTo = relocatedTo, spot = spot) {
             screen.touch(screen.pacing.within(rect.left, rect.top, rect.right, rect.bottom))
         }
         val outward = ClickFallback.mayBeOutward(ScreenReader.labelOf(node), node.viewIdResourceName) ||
             ClickFallback.mayBeOutward(ScreenReader.labelOf(target), target.viewIdResourceName)
-        screen.verified(relocatedTo = relocatedTo, fallback = touchFallback, retryWhenUnchanged = !outward) {
+        screen.verified(relocatedTo = relocatedTo, fallback = touchFallback, retryWhenUnchanged = !outward, spot = spot) {
             target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
     }
 
     suspend fun tapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        screen.verified(fallback = { clock -> screen.clickNodeAt(x, y, clock) }) { screen.tapAt(x, y) }
+        screen.verified(fallback = { clock -> screen.clickNodeAt(x, y, clock) }, spot = x to y) { screen.tapAt(x, y) }
     }
 
     suspend fun doubleTapRef(ref: String, snapshotId: String): ActionResult = withContext(Dispatchers.IO) {
@@ -61,6 +63,29 @@ internal class ScreenActions(private val screen: AndroidScreen) {
     suspend fun doubleTapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
         screen.verified { doubleTapAt(screen.pacing.near(x, y)) }
+    }
+
+    /** 长按编号:有控件自己的长按动作就发,没有就在控件中心原地按住 [holdMs]。 */
+    suspend fun longPressRef(ref: String, snapshotId: String, holdMs: Long): ActionResult = withContext(Dispatchers.IO) {
+        if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        val (node, relocatedTo) = screen.resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
+        val rect = Rect().also(node::getBoundsInScreen)
+        val at = screen.pacing.within(rect.left, rect.top, rect.right, rect.bottom)
+        val spot = rect.centerX() to rect.centerY()
+        val target = screen.ancestorOrSelf(node) { screen.isLongClickableTarget(it) }
+        if (target == null) return@withContext screen.verified(relocatedTo = relocatedTo, spot = spot) { screen.holdAt(at, holdMs) }
+        // 控件说接下了长按、画面却没动(有的 App 自己认按住手势,长按动作返回成功但什么都不开):原地补按住一次。
+        // 菜单开了画面就变了,不会补,也就不会把刚开的菜单点掉
+        screen.verified(
+            relocatedTo = relocatedTo,
+            fallback = { clock -> clock.mark(); screen.holdAt(at, holdMs) },
+            spot = spot,
+        ) { target.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK) }
+    }
+
+    suspend fun longPressXY(x: Int, y: Int, holdMs: Long): ActionResult = withContext(Dispatchers.IO) {
+        if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        screen.verified(spot = x to y) { screen.holdAt(screen.pacing.near(x, y), holdMs) }
     }
 
     // 双击只能是一次手势里的两笔:分两次下发,中间的回调延迟可能超过系统认双击的时限
@@ -132,7 +157,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         // 按键注入 → 点屏上返回控件。逐级降级,不把某个设备上的单点失败当整体不可用。
         // 不再退回 performGlobalAction(GLOBAL_ACTION_BACK):它作用在服务当前聚焦的屏,焦点在主屏时会把主屏退掉一层(#789)。
         screen.verified(fallback = { clock -> tapBackControl(clock) }) {
-            screen.shell.injectKey(screen.displayId, KeyEvent.KEYCODE_BACK)
+            screen.injectKey(KeyEvent.KEYCODE_BACK)
         }
     }
 
@@ -145,6 +170,6 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun pressKey(keyCode: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        screen.verified { screen.shell.injectKey(screen.displayId, keyCode) }
+        screen.verified { screen.injectKey(keyCode) }
     }
 }

@@ -21,7 +21,7 @@ internal class CalendarData(private val context: Context) {
 
     fun search(args: JsonObject): JsonObject {
         val from = parseTime(args.s("from")) ?: System.currentTimeMillis()
-        val to = parseTime(args.s("to")) ?: (from + 30L * DAY)
+        val to = parseTimeEnd(args.s("to")) ?: (from + 30L * DAY)
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, from); ContentUris.appendId(it, to)
         }.build()
@@ -37,8 +37,9 @@ internal class CalendarData(private val context: Context) {
                 put("id", c.long(CalendarContract.Instances.EVENT_ID).toString())
                 put("title", c.str(CalendarContract.Instances.TITLE))
                 val b = c.long(CalendarContract.Instances.BEGIN); val e = c.long(CalendarContract.Instances.END)
-                put("start", iso(b)); put("end", iso(e)); put("start_ms", b); put("end_ms", e)
-                put("all_day", c.long(CalendarContract.Instances.ALL_DAY) == 1L)
+                val allDay = c.long(CalendarContract.Instances.ALL_DAY) == 1L
+                put("start", calendarTime(b, allDay)); put("end", calendarTime(e, allDay)); put("start_ms", b); put("end_ms", e)
+                put("all_day", allDay)
                 c.str(CalendarContract.Instances.EVENT_LOCATION)?.takeIf { it.isNotBlank() }?.let { put("location", it) }
                 c.str(CalendarContract.Instances.DESCRIPTION)?.takeIf { it.isNotBlank() }?.let { put("description", it) }
                 put("calendar", c.str(CalendarContract.Instances.CALENDAR_DISPLAY_NAME))
@@ -58,13 +59,16 @@ internal class CalendarData(private val context: Context) {
             CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.DESCRIPTION, CalendarContract.Events.DELETED),
         null, null, null,
     )?.use { c ->
-        if (!c.moveToFirst() || c.long(CalendarContract.Events.DELETED) == 1L) null else buildJsonObject {
-            put("id", id); put("title", c.str(CalendarContract.Events.TITLE))
-            put("start", iso(c.long(CalendarContract.Events.DTSTART)))
-            c.long(CalendarContract.Events.DTEND).takeIf { it > 0 }?.let { put("end", iso(it)) }
-            put("all_day", c.long(CalendarContract.Events.ALL_DAY) == 1L)
-            c.str(CalendarContract.Events.EVENT_LOCATION)?.takeIf { it.isNotBlank() }?.let { put("location", it) }
-            c.str(CalendarContract.Events.DESCRIPTION)?.takeIf { it.isNotBlank() }?.let { put("description", it) }
+        if (!c.moveToFirst() || c.long(CalendarContract.Events.DELETED) == 1L) null else {
+            val allDay = c.long(CalendarContract.Events.ALL_DAY) == 1L
+            buildJsonObject {
+                put("id", id); put("title", c.str(CalendarContract.Events.TITLE))
+                put("start", calendarTime(c.long(CalendarContract.Events.DTSTART), allDay))
+                c.long(CalendarContract.Events.DTEND).takeIf { it > 0 }?.let { put("end", calendarTime(it, allDay)) }
+                put("all_day", allDay)
+                c.str(CalendarContract.Events.EVENT_LOCATION)?.takeIf { it.isNotBlank() }?.let { put("location", it) }
+                c.str(CalendarContract.Events.DESCRIPTION)?.takeIf { it.isNotBlank() }?.let { put("description", it) }
+            }
         }
     }
 

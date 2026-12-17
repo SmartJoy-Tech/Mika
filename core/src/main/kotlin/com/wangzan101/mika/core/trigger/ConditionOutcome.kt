@@ -23,7 +23,7 @@ sealed interface ConditionOutcome {
                 ?: return Error("条件检查没有返回可读取的结果")
             val met = (body["met"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
                 ?: return Error("条件检查结果缺少 met 状态")
-            val evidence = text(body["evidence"])?.take(EVIDENCE_MAX)
+            val evidence = text(body["evidence"])?.let { cut(it, EVIDENCE_MAX) }
             val value = text(body["value"])?.let(::normalize)?.ifEmpty { null }
             return Checked(met, evidence, value)
         }
@@ -38,8 +38,11 @@ sealed interface ConditionOutcome {
         /** 观测值会进计划页和下一次的检查指令:去掉格式字符,空白与控制字符合成一个空格,按字符(码点)截到 [VALUE_MAX]。 */
         private fun normalize(raw: String): String {
             val flat = raw.replace(FORMAT, "").replace(BLANK, " ").trim()
-            if (flat.codePointCount(0, flat.length) <= VALUE_MAX) return flat
-            return flat.substring(0, flat.offsetByCodePoints(0, VALUE_MAX)).trimEnd()
+            return cut(flat, VALUE_MAX).trimEnd()
         }
+
+        /** 按字符(码点)截到 [max],emoji 等代理对不会被切成半个。 */
+        private fun cut(s: String, max: Int): String =
+            if (s.codePointCount(0, s.length) <= max) s else s.substring(0, s.offsetByCodePoints(0, max))
     }
 }

@@ -5,10 +5,10 @@ import com.wangzan101.mika.core.screen.user.CapturedScreen
 import kotlinx.coroutines.launch
 
 /**
- * 别处(默认数字助理)交来的一句话 [words] 和此刻的屏幕 [shot](没有时只发字):和双击胶囊发屏幕一样,发给单击会展开的那张卡片里的对话,
+ * 别处(默认数字助理)交来的一句话 [words] 和此刻的屏幕 [shot](没有时只发字):和胶囊上的「发送屏幕」一样,发给 [expand] 会展开的那张卡片里的对话,
  * 空闲时接着用户此刻在的那个对话(见 [loadIdle]);之后卡片跟着那个对话看回答。那张卡片没有输入框(要你接管、同意)时,
  * 发进空闲卡片接着的那个对话。胶囊关着时也照样发(卡片挑哪件只看任务状态,不看胶囊显不显示)。
- * 暂停 Mika、教学中不发,提示一句、返回 false;发出后用这句话交给了谁调 [sent]。在主线程调,跑在胶囊的协程里(助手面板收起也不打断)。
+ * 教学中不发,提示一句、返回 false;发出后用这句话交给了谁调 [sent]。在主线程调,跑在胶囊的协程里(助手面板收起也不打断)。
  */
 internal fun CapsuleController.handIn(shot: CapturedScreen?, words: String, sent: (CardInputKind) -> Unit): Boolean {
     if (sendBlocked()) return false

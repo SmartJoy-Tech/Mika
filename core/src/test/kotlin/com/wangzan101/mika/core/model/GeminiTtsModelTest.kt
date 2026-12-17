@@ -46,6 +46,12 @@ class GeminiTtsModelTest {
         assertEquals("hello", body["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content)
     }
 
+    @Test fun baseUrlEndingInV1betaIsNotDoubled() = runTest {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(response(byteArrayOf(1, 2))))
+        GeminiTtsModel(server.url("/v1beta/").toString(), "gk", "tts-x", caps(), OkHttpClient()).synthesize(TtsRequest("hello", "Kore"))
+        assertEquals("/v1beta/models/tts-x:generateContent", server.takeRequest().path)
+    }
+
     @Test fun honorsRateInMime() = runTest {
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(response(byteArrayOf(1, 2), "audio/L16;rate=16000")))
         val r = model().synthesize(TtsRequest("hello", "Puck"))

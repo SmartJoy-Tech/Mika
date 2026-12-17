@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.web
 
+import com.wangzan101.mika.core.tool.HandoverActivity
 import org.junit.Rule
 import com.wangzan101.mika.ChineseUi
 import android.view.Display
@@ -15,7 +16,6 @@ import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.tool.HandBack
 import com.wangzan101.mika.core.tool.HandBackOutcome
-import com.wangzan101.mika.takeover.HandoverActivity
 import com.wangzan101.mika.takeover.Takeover
 import com.wangzan101.mika.takeover.TakeoverPort
 import kotlinx.coroutines.CoroutineScope
@@ -77,7 +77,7 @@ class WebStackTakeoverTest {
             override suspend fun resume(result: HandBack) { results += result }
             override fun cancel() {}
             override suspend fun showWeb(reason: String, key: Int): Boolean? = withContext(Dispatchers.Main) {
-                stack.showForTakeover(reason, "请登录示例商城\n金额:9.90", key, actions = { a ->
+                stack.showForTakeover(reason, "请登录示例商城\n金额：9.90", key, actions = { a ->
                     scope.launch {
                         when (a) {
                             WebHandover.Action.HandBack, WebHandover.Action.Done -> takeover.handBack(key)
@@ -137,7 +137,7 @@ class WebStackTakeoverTest {
         assertTrue(withContext(Dispatchers.Main) { stack.pool.isLocked(tab.id) })
         // 用户手上的页面 Agent 动不了
         assertEquals(ActionResult.Failed("handed_over"), s.tapXY(10, 10))
-        assertEquals("请登录示例商城\n金额:9.90", WebHandover.session.value?.message)
+        assertEquals("请登录示例商城\n金额：9.90", WebHandover.session.value?.message)
         assertEquals("\"填了一半\"", js(tab, "document.getElementById('plain').value"))
 
         DeviceSupport.pollUntil(3_000) { WebHandover.session.value?.url }

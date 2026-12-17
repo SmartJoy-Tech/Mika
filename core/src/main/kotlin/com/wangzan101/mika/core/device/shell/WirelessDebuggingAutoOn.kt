@@ -60,8 +60,6 @@ class WirelessDebuggingAutoOn(
     private val read: () -> Boolean?,
     /** 把无线调试开关写成打开;系统不让写时返回 false 或抛异常。 */
     private val write: () -> Boolean,
-    /** 把无线调试开关写成关闭:起助手时替用户打开过、随后用户暂停了 Mika,就关回去。写不了返回 false。 */
-    private val writeOff: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
     private val settleMs: Long = SETTLE_MS,
     private val pollMs: Long = POLL_MS,
@@ -69,6 +67,10 @@ class WirelessDebuggingAutoOn(
     private val _blocked = MutableStateFlow<AutoOnBlock?>(null)
     /** 停下来的原因;没停下为 null。给设置页和状态说一句。 */
     val blocked: StateFlow<AutoOnBlock?> = _blocked.asStateFlow()
+
+    /** [AutoOnBlock.Refused] 时系统给的原因(写入抛出的异常);没有为 null。在 [blocked] 变化之前写好。 */
+    @Volatile var refusal: String? = null
+        private set
 
     /** 正在写、等系统处理:这段时间里开关的变化由这里判断,别人不要跟着动。 */
     @Volatile var writing = false
@@ -91,7 +93,9 @@ class WirelessDebuggingAutoOn(
             lastWriteAt = now()
         }
         try {
-            val accepted = runCatching(write).getOrDefault(false)
+            val written = runCatching(write)
+            val accepted = written.getOrDefault(false)
+            if (!accepted) refusal = written.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
             if (!accepted || read() == false) return false.also { block(if (accepted) AutoOnBlock.NotAllowedHere else AutoOnBlock.Refused) }
             var waited = 0L
             while (waited < settleMs) {
@@ -105,14 +109,12 @@ class WirelessDebuggingAutoOn(
         }
     }
 
-    /** 把替用户打开的无线调试关回去(用户在连接途中暂停了 Mika)。 */
-    fun turnOff(): Boolean = canWrite() && runCatching(writeOff).getOrDefault(false)
-
     /** 换了 Wi-Fi、用户亲手打开了无线调试或点了重试、助手起来了:从头算。 */
     @Synchronized
     fun reset() {
         writes = 0
         lastWriteAt = 0L
+        refusal = null
         _blocked.value = null
     }
 

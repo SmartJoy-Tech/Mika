@@ -54,12 +54,6 @@ interface SelfPort {
 
     /** 常用网站:list / add / remove;[host] 在 add/remove 时必填。返回改动后的列表。 */
     suspend fun favorites(op: String, host: String?): List<SelfFavorite> = emptyList()
-
-    /** 打开链接的同意文案(用 App 当前语言);[query] 不为 null 时是搜索。 */
-    fun browserConsent(url: String, query: String?, replaces: Boolean): SelfConsent = SelfConsent("", "", "")
-
-    /** 代登录的同意文案。 */
-    fun loginConsent(host: String, replaces: Boolean): SelfConsent = SelfConsent("", "", "")
 }
 
 /** 用户浏览器此刻的样子;不含历史。 */
@@ -80,8 +74,6 @@ data class SelfSite(val host: String, val loggedIn: Boolean, val challenged: Boo
 /** 常用网站的一格。 */
 data class SelfFavorite(val host: String, val loggedIn: Boolean)
 
-/** 一次同意的文案与两个选项(已按 App 语言写好)。 */
-data class SelfConsent(val prompt: String, val allow: String, val deny: String)
 
 /** Mika 自己的顶层页面;只给这些,不给权限/root/开发者等高级子页。 */
 enum class SelfScreen(val wire: String) {
@@ -92,7 +84,6 @@ enum class SelfScreen(val wire: String) {
     Browser("browser"),
     Models("models"),
     Usage("usage"),
-    Screens("screens"),
     About("about"),
     ;
 
@@ -131,8 +122,6 @@ data class SelfStatus(
     val appBuild: String = "",
     val beta: Boolean = false,
     val sdk: Int = 0,
-    val selfOperate: Boolean = false,
-    val selfConfigure: Boolean = false,
     val foreground: Boolean = false,
     val mainModel: String? = null,
     val accessibility: String = "",
@@ -141,7 +130,7 @@ data class SelfStatus(
     val batteryUnrestricted: Boolean? = null,
     val browserAvailable: Boolean = false,
     val webSearchConfigured: Boolean = false,
-    /** 用户浏览器此刻的站点主机名(只在「操作自己」打开时给)。 */
+    /** 用户浏览器此刻的站点主机名。 */
     val userPageHost: String? = null,
     val userPageTitle: String? = null,
     val keptPages: Int = 0,
@@ -169,8 +158,6 @@ fun SelfStatus.toJson(): JsonObject = buildJsonObject {
         put("sdk", sdk)
     }
     putJsonObject("self") {
-        put("operate", selfOperate)
-        put("configure", selfConfigure)
         put("foreground", foreground)
     }
     putJsonObject("model") {

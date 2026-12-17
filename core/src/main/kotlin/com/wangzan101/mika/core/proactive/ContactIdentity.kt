@@ -3,14 +3,12 @@ package com.wangzan101.mika.core.proactive
 import com.wangzan101.mika.core.learn.memory.SensitiveFilter
 
 /**
- * 联系人身份怎么算。用的是 [Title];另两种留着,是为了认得出以前按它们算出来的 id(存着的联系人、「不再记录」的名单)。
+ * 联系人身份怎么算。用的是 [Title];[KeyAndTitle] 留着,是为了认得出以前按它算出来的 id(存着的联系人、「不再记录」的名单)。
  *
  * 为什么不用通知键:键是发通知的 App 自己定的,不保证一个会话一个。真机上看到两种都有:有的 App 一个会话一个固定的键;
  * 有的 App 的通知 id 顺着往上加,同一个群隔一会儿就是另一个键。没测过的 App 是哪一种无从知道,所以不拿它认会话。
  */
 enum class ContactIdStrategy(val prefix: String) {
-    /** 只看通知键(不再用):要求键一个会话一个,而这一点不成立。 */
-    Key("k"),
     /**
      * 只看会话名(现在用的):同一个 App 里名字一样的就是同一个联系人。名字是通知给的、去掉了未读条数的会话名
      * (带会话样式的群聊用系统另给的会话名,见 [NoticeShapes])。
@@ -73,7 +71,6 @@ object ContactIdentity {
     fun of(packageName: String, key: String, title: String, strategy: ContactIdStrategy = LearnTuning.CONTACT_ID): Identity? {
         val name = displayName(title)
         val material = when (strategy) {
-            ContactIdStrategy.Key -> key
             ContactIdStrategy.Title -> identityName(title).ifEmpty { return null }
             // 以前的算法原样留着:按它算出来的 id 还存在「不再记录」的名单里
             ContactIdStrategy.KeyAndTitle -> key + "\n" +
@@ -87,15 +84,13 @@ object ContactIdentity {
         if (strategy == ContactIdStrategy.Title) of(packageName, "", name, strategy)?.id else null
 
     /**
-     * 显示名:按通知文字的办法清洗,截到 [LearnTuning.CONTACT_NAME_MAX]。空的为 null;和新话题名一样,像网址、有一长串数字、
-     * 过不了 [SensitiveFilter] 的也为 null(对没截短的整段查):标题就是一个电话号码的发件人、带单号的推送,不当名字存下来。
-     * 所以只显示成号码的发件人不会成为联系人(第一次见就给不出名字的不记)。
+     * 显示名:按通知文字的办法清洗,截到 [LearnTuning.CONTACT_NAME_MAX]。空的为 null;过不了 [SensitiveFilter] 的
+     * (登录凭据一类)也为 null(对没截短的整段查)。只显示成电话号码的发件人照样记,号码就是它的名字。
      */
     fun displayName(title: String): String? {
         val full = withoutUnreadCount(NoticeFilter.clean(title, 1_000))
         if (full.isEmpty()) return null
-        val normalized = LearnText.nfkc(full)
-        if (LearnText.urlLike(normalized) || LearnText.longDigits(normalized) || LearnText.sensitive(full)) return null
+        if (LearnText.sensitive(full)) return null
         return conversationName(title).ifEmpty { null }
     }
 }

@@ -22,6 +22,7 @@
     <string name="tool_phone_run">Birkaç telefon eylemi</string>
     <string name="tool_list_device_files">Cihaz dosyalarına göz at</string>
     <string name="tool_copy_device_file">Cihaz dosyasını kopyala</string>
+    <string name="tool_copy_media">Fotoğraf ve dosyaları kopyala</string>
     <string name="tool_process_files">Dosyalarla çalış</string>
     <string name="tool_run_script">Yerleşik betiği çalıştır</string>
     <string name="tool_read_file">Dosyayı oku</string>
@@ -33,7 +34,7 @@
     <string name="tool_job_status">Arka plan komutunu kontrol et</string>
     <string name="tool_job_output">Arka plan çıktısını oku</string>
     <string name="tool_job_stop">Arka plan komutunu durdur</string>
-    <string name="tool_export_file">Dosyayı dışa aktar</string>
+    <string name="tool_hand_over_file">Dosyayı teslim et</string>
     <string name="tool_open_page">Web sayfasını aç</string>
     <string name="tool_switch_tab">Sekmeyi değiştir</string>
     <string name="tool_switch_version">Sayfa sürümünü değiştir</string>
@@ -54,6 +55,7 @@
     <string name="tool_list_settings">Ayarları oku</string>
     <string name="tool_set_setting">Bir ayarı değiştir</string>
     <string name="tool_save_skill">Beceri kaydet</string>
+    <string name="tool_import_skill">Beceri içe aktar</string>
     <string name="tool_memory_search">Bellekte ara</string>
     <string name="tool_memory_save">Belleğe yaz</string>
     <string name="tool_memory_edit">Belleği düzenle</string>
@@ -85,10 +87,27 @@
     <string name="tool_mika_login_site">Bir sitede oturum aç</string>
     <string name="tool_mika_confirm_login">Oturumu onayla</string>
     <string name="tool_mika_favorites">Sık kullanılan siteler</string>
-    <string name="tool_wechat_owner">WeChat\'ıma gönder</string>
+    <string name="tool_channel_owner">Sohbetime gönder</string>
     <string name="tool_phone_data_read">Telefon verilerini oku</string>
     <string name="tool_phone_data_write">Telefon verilerini değiştir</string>
     <string name="tool_sms_send">SMS gönder</string>
     <string name="tool_take_user_app">Ekranındaki uygulamayı devral</string>
     <string name="tool_present_to_user">Uygulamayı ekranına geri koy</string>
+    <string name="tool_open_link">Bağlantıyı aç</string>
+    <string name="tool_spawn_agent">Araştırma için alt görev başlat</string>
+    <string name="tool_schedule_task">Zamanlanmış görevleri yönet</string>
+    <string name="tool_profile_edit">“Hakkınızda” bilgisini düzenle</string>
+    <string name="tool_do_each">Her öğe için tekrarla</string>
+    <string name="tool_history_read">Bu sohbete geri bak</string>
+    <string name="tool_notices_read">Bildirimleri oku</string>
+    <string name="tool_view_user_screen">Gönderdiğiniz ekrana bak</string>
+    <string name="tool_view_past_screens">Önceki ekranlara geri bak</string>
+    <string name="tool_describe_screen">Ekranı görüntüden oku</string>
+    <string name="tool_find_visually">Ekranda görüntüyle bul</string>
+    <string name="tool_web_script">Sayfada betik çalıştır</string>
+    <string name="tool_web_interact">Fare veya klavye eylemi</string>
+    <string name="tool_task_memory_search">Geçmiş görevlerde ara</string>
+    <string name="tool_task_memory_timeline">Geçmiş bir görevin adımlarını oku</string>
+    <string name="tool_task_memory_step">Geçmiş bir görevin bir adımını oku</string>
+    <string name="tool_update_directory_description">Klasör açıklamasını güncelle</string>
 </resources>

@@ -108,7 +108,10 @@ class ConversationTitlerTest {
         assertEquals("附近的川菜", ConversationTitler.clean("「附近的川菜」"))
         assertEquals("附近的川菜", ConversationTitler.clean("标题：附近的川菜。"))
         assertEquals("Book train", ConversationTitler.clean("\"Book train\"\n多余的解释"))
-        assertEquals(16, ConversationTitler.clean("一".repeat(40))!!.length)
+        // 超长的回复不是标题(在回答、解释或拒绝这句话):不收,不截一段凑数
+        assertNull(ConversationTitler.clean("一".repeat(40)))
+        assertNull(ConversationTitler.clean("抱歉，我无法直接打开您设备上的设置，但可以告诉你怎么看"))
+        assertEquals("一".repeat(16), ConversationTitler.clean("一".repeat(16)))
         assertNull(ConversationTitler.clean("  \n "))
         assertNull(ConversationTitler.clean("「」"))
     }
@@ -136,19 +139,43 @@ class ConversationTitlerTest {
     }
 
     @Test fun cjkAndAlphabeticTitlesUseDifferentLimits() = runBlocking {
-        val generatedCjkTitle = ConversationTitler.generate(listOf(Titler("界".repeat(40))), "name this", language = "en")
-        val generatedAlphabeticTitle = ConversationTitler.generate(listOf(Titler("a".repeat(60))), "name this", language = "en")
-        assertEquals(16, generatedCjkTitle!!.length)
-        assertEquals(40, generatedAlphabeticTitle!!.length)
+        assertEquals("界".repeat(16), ConversationTitler.generate(listOf(Titler("界".repeat(16))), "name this", language = "en"))
+        assertNull(ConversationTitler.generate(listOf(Titler("界".repeat(17))), "name this", language = "en"))
+        assertEquals("a".repeat(40), ConversationTitler.generate(listOf(Titler("a".repeat(40))), "name this", language = "en"))
+        assertNull(ConversationTitler.generate(listOf(Titler("a".repeat(41))), "name this", language = "en"))
     }
 
     @Test fun mixedScriptTitleUsesDeterministicLimit() = runBlocking {
-        for (cjk in listOf("界", "豈", "𠀀")) {
-            val reply = "a".repeat(20) + cjk + "b".repeat(30)
-            val generatedTitle = ConversationTitler.generate(listOf(Titler(reply)), "name this", language = "en")
-            assertEquals(cjk, 16, generatedTitle!!.length)
-            assertEquals(cjk, "a".repeat(16), generatedTitle)
+        for (cjk in listOf("界", "豈", "\uD840\uDC00")) {
+            // 含中日韩文字就按 16 算:超了不收
+            assertNull(cjk, ConversationTitler.generate(listOf(Titler("a".repeat(20) + cjk)), "name this", language = "en"))
+            assertEquals(cjk, "a".repeat(10) + cjk, ConversationTitler.generate(listOf(Titler("a".repeat(10) + cjk)), "name this", language = "en"))
         }
+    }
+
+    /** 轻量模型回答了这句话(不像标题)时换下一个模型起;都不像就不记,界面用第一句话。 */
+    @Test fun aReplyInsteadOfATitleFallsToTheNextModel() = runBlocking {
+        val answering = Titler("抱歉，我无法直接打开您设备上的设置，不过你可以在设置里查看电池")
+        assertEquals("查看电池状态", ConversationTitler.generate(listOf(answering, Titler("查看电池状态")), "打开设置看看电池"))
+        assertNull(ConversationTitler.generate(listOf(answering), "打开设置看看电池"))
+    }
+
+    /** 旧版手动标题也没有来源标记，长度刚好等于模型上限时仍要保留。 */
+    @Test fun legacyAndRenamedTitlesAtTheLimitSurviveReopening() {
+        val dir = tmp.newFolder("titles")
+        val s = ConversationStore(dir)
+        val legacy = s.newConversation()
+        val renamed = s.newConversation()
+        java.io.File(dir, "$legacy.title").writeText("项目".repeat(8))
+        assertTrue(s.setTitle(renamed, "模型标题"))
+        assertTrue(s.titleByModel(renamed))
+        assertTrue(s.rename(renamed, "a".repeat(40)))
+
+        val reopened = ConversationStore(dir)
+        assertEquals("项目".repeat(8), reopened.title(legacy))
+        assertEquals("a".repeat(40), reopened.title(renamed))
+        assertFalse(reopened.titleByModel(renamed))
+        assertFalse(reopened.setTitle(legacy, "新标题"))
     }
 
     @Test fun titleRoundTripsAndShowsInTheList() {

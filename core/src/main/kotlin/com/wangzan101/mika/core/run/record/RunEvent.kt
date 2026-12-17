@@ -2,7 +2,8 @@ package com.wangzan101.mika.core.run.record
 
 import com.wangzan101.mika.core.learn.replay.Anchors
 import com.wangzan101.mika.core.learn.replay.Selector
-import com.wangzan101.mika.core.model.usage.DeepSeekCost
+import com.wangzan101.mika.core.model.takeWhole
+import com.wangzan101.mika.core.model.usage.TaskCost
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -25,7 +26,10 @@ sealed interface RunEvent {
         val succeeded: Boolean = true, val source: String = "model",
     ) : RunEvent
 
-    /** [origin] 是谁发起的这次运行(`RunOrigin` 的小写名);手机上发起的不写。两个预算不限制时都为 null。 */
+    /**
+     * [origin] 是谁发起的这次运行(`RunOrigin` 的小写名);手机上发起的不写。[stepLimit] 不限制时为 null。
+     * [tokenBudget] 只为读旧记录留着(早先的任务级 Token 预算),现在不再写。
+     */
     @Serializable @SerialName("task_started")
     data class TaskStarted(
         override val atMs: Long, val goal: String, val model: String,
@@ -191,7 +195,17 @@ sealed interface RunEvent {
     ) : RunEvent
 
     @Serializable @SerialName("state")
-    data class State(override val atMs: Long, val name: String, val detail: String) : RunEvent
+    data class State(override val atMs: Long, val name: String, val detail: String) : RunEvent {
+        /** 界面按名字跟着做事的几种状态(插话协调);其余名字只进记录和时间线。 */
+        companion object {
+            /** 插话撤掉了正在说的回复;[detail] 是已经说出的那段。 */
+            const val REPLY_INTERRUPTED = "reply_interrupted"
+            /** 插话到时回复已经说完;[detail] 是那段回复。 */
+            const val REPLY_FINISHED_BEFORE_STEER = "reply_finished_before_steer"
+            /** 插话已交给模型;[detail] 是插话的消息编号。 */
+            const val STEER_RECEIVED = "steer_received"
+        }
+    }
 
     @Serializable @SerialName("confirmation")
     data class Confirmation(
@@ -264,11 +278,13 @@ sealed interface RunEvent {
      * [unreported] / [httpUnreported] 分别是没报用量的逻辑调用数、没有对应最终用量的实际请求数,不估算失败请求的 token。
      * 收尾时记一条,在 [TaskEnded] 之后;交出回答后的结局判定、记忆提取不在其中(Token 用量页都算)。
      */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @Serializable @SerialName("model_calls")
     data class ModelCalls(
         override val atMs: Long, val calls: Int, val unreported: Int, val inputTokens: Long, val outputTokens: Long, val cachedTokens: Long,
         val httpCalls: Int? = null, val httpUnreported: Int? = null,
-        val deepSeekCost: DeepSeekCost? = null,
+        /** 费用估算(见 [com.wangzan101.mika.core.model.usage.RunCost]);旧记录里叫 deepSeekCost,照旧读出。 */
+        @kotlinx.serialization.json.JsonNames("deepSeekCost") val cost: TaskCost? = null,
     ) : RunEvent
 
     /**
@@ -294,10 +310,10 @@ sealed interface RunEvent {
         /** 运行记录里写的地方:App 是包名,站点是「网站 域名」(和以往的记录同一写法)。 */
         fun placeLabel(p: Place?): String? = p?.let { if (it.kind == com.wangzan101.mika.core.screen.observation.PlaceKind.Site) "网站 ${it.name}" else it.name }
 
-        fun clip(s: String): String = if (s.length <= MAX_FIELD) s else s.take(MAX_FIELD) + "…(已截短)"
+        fun clip(s: String): String = if (s.length <= MAX_FIELD) s else s.takeWhole(MAX_FIELD) + "…(已截短)"
 
         fun clipResult(s: String): String =
-            if (s.length <= MAX_RESULT) s else s.take(MAX_RESULT) + "…(已截短,原长 ${s.length} 字)"
+            if (s.length <= MAX_RESULT) s else s.takeWhole(MAX_RESULT) + "…(已截短,原长 ${s.length} 字)"
     }
 }
 

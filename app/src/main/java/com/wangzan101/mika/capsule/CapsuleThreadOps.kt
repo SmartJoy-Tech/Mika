@@ -14,18 +14,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.wangzan101.mika.capsule.CapsuleController.Companion.IME_SHRINK_JUMP_DP
 
 // 胶囊:空闲对话的加载、翻历史与定时淡出
 /** 点开空闲图标:先读用户此刻在哪个对话([loadIdle]),再展开(来回由 [updateThread] 读)。 */
-internal fun CapsuleController.openIdle() {
+internal fun CapsuleController.openIdle(): Job =
     scope.launch {
         idle = loadIdle()
         open()
         refresh()
     }
-}
 
 /**
  * 空闲卡片接着的那段对话:用户在 App 里所在的那个,没有记录时接着最近那个(见 [CapsuleIdle]);一个都没有时开新对话。
@@ -102,7 +102,7 @@ internal fun CapsuleController.loadPast(id: String) {
 
 /** 那次运行操作过的 App 和网站;记录已清掉或读不了时为空(当作纯聊天)。在后台线程调。 */
 internal fun CapsuleController.placesIn(runId: String): List<String> = runCatching {
-    CapsuleThreads.places(runStore.events(runId).filterIsInstance<RunEvent.Activity>()) { ConfirmationNotifier.appLabel(context, it) }
+    CapsuleThreads.places(runRecords.events(runId).filterIsInstance<RunEvent.Activity>()) { ConfirmationNotifier.appLabel(context, it) }
 }.getOrDefault(emptyList())
 
 /** 滚到了顶:往前多排 [CapsuleThreads.PAGE] 轮(先读出它们操作过的 App)。 */
@@ -148,7 +148,7 @@ internal fun CapsuleController.fade() {
     val v = view ?: return
     val idleFor = if (lastActive == 0L) CapsuleFade.IDLE_MS else (System.currentTimeMillis() - lastActive).coerceAtLeast(0L)
     val wantHidden = CapsuleEdge.hidden(last?.hideAtEdge == true, v.kind, v.pill, v.needCount,
-        expanded || capturing, dragging, talk.active, note != null, idleFor)
+        expanded || arcOpen || capturing, dragging, talk.active, note != null, idleFor)
     // 收起:先让一颗放一遍收起动效([OverlayMotion] 的 open=false),播完由 [finishTuck] 挪窗口、下一帧换半圆;
     // 收起过程中又醒了(点它、拖它、来了新事项)就把动效放回去
     if (tucking && !wantHidden) tucking = false

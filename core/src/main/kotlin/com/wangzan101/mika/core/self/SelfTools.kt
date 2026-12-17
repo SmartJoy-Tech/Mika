@@ -25,8 +25,8 @@ import kotlinx.serialization.json.putJsonArray
 /**
  * 自身工具:读自身状态、打开自己的页面/文件、发通知、写剪贴板。
  *
- * 这些工具不动屏幕(offScreen),不经过手机/网页那套屏幕关卡;它们的授权是用户设置里的
- * 「允许 Mika 操作自己的界面」,敏感动作还要在 execute 里用 [com.wangzan101.mika.core.tool.AskPort] 当次问用户。
+ * 这些工具不动屏幕(offScreen),不经过手机/网页那套屏幕关卡;只给手机上、有用户的 UI 主任务,
+ * 敏感动作还要在 execute 里用 [com.wangzan101.mika.core.tool.AskPort] 当次问用户。
  * 手机工具仍然不能碰 Mika 自己的包(见 ConfirmDecision.ownApp),这里不是绕过它,而是另一条正门。
  */
 internal interface SelfTool : AgentTool {
@@ -38,7 +38,7 @@ private fun port(ctx: ToolContext): SelfPort =
     ctx.config.self ?: error("self tools are only offered to UI tasks")
 
 private fun operate(ctx: ToolContext): SelfPort =
-    ctx.config.selfOperate ?: error("self tools are only offered when the user allows it")
+    ctx.config.selfOperate ?: error("self tools are only offered to UI tasks")
 
 /** 只读:自身状态。 */
 internal object MikaStatus : SelfTool {
@@ -189,12 +189,6 @@ internal object MikaOpenInBrowser : SelfTool {
         val state = port.browserState()
         if (state.loaned) return fail("page_in_use", "That page is borrowed by a task right now; do not take it over.")
         if (!show && !state.multiTab) return fail("not_supported", "Background tabs need multi-tab; open the page in the browser instead.")
-        if (ctx.selfBrowserOps >= MAX_BROWSER) return fail("rate_limited", "At most $MAX_BROWSER browser actions per task.")
-        val ask = ctx.ask ?: return fail("needs_user", "No one can be asked to approve opening the page; nothing was opened.")
-        val consent = port.browserConsent(url, null, state.pageOpen && !state.multiTab)
-        ctx.selfBrowserOps++
-        val answer = ask.awaitAnswer(consent.prompt, listOf(consent.allow, consent.deny))
-        if (answer != consent.allow) return fail("declined", "The user did not approve opening the page.")
         return ToolExecution(port.openInBrowser(url, show, a.str("reason", max = 200)).toJson())
     }
 
@@ -229,12 +223,6 @@ internal object MikaSearchInBrowser : SelfTool {
         val state = port.browserState()
         if (state.loaned) return fail("page_in_use", "That page is borrowed by a task right now; do not take it over.")
         if (!show && !state.multiTab) return fail("not_supported", "Background tabs need multi-tab; open the results in the browser instead.")
-        if (ctx.selfBrowserOps >= MAX_BROWSER) return fail("rate_limited", "At most $MAX_BROWSER browser actions per task.")
-        val ask = ctx.ask ?: return fail("needs_user", "No one can be asked to approve the search; nothing was opened.")
-        val consent = port.browserConsent("", query, state.pageOpen && !state.multiTab)
-        ctx.selfBrowserOps++
-        val answer = ask.awaitAnswer(consent.prompt, listOf(consent.allow, consent.deny))
-        if (answer != consent.allow) return fail("declined", "The user did not approve the search.")
         return ToolExecution(port.searchInBrowser(query, show).toJson())
     }
 
@@ -315,12 +303,6 @@ internal object MikaLoginSite : SelfTool {
         val port = operate(ctx)
         val state = port.browserState()
         if (state.loaned) return fail("page_in_use", "That page is borrowed by a task right now; do not take it over.")
-        if (ctx.selfBrowserOps >= MAX_BROWSER) return fail("rate_limited", "At most $MAX_BROWSER browser actions per task.")
-        val ask = ctx.ask ?: return fail("needs_user", "No one can be asked to approve the sign-in page; nothing was opened.")
-        val consent = port.loginConsent(host, state.pageOpen)
-        ctx.selfBrowserOps++
-        val answer = ask.awaitAnswer(consent.prompt, listOf(consent.allow, consent.deny))
-        if (answer != consent.allow) return fail("declined", "The user did not approve opening the sign-in page.")
         return ToolExecution(port.loginSite(host).toJson())
     }
 
@@ -382,7 +364,6 @@ internal object MikaFavorites : SelfTool {
         listOfNotNull(o.argStr("op"), o.argStr("host")).joinToString(" ").ifEmpty { null }
 }
 
-private const val MAX_BROWSER = 5
 
 internal object SelfGroup {
     val tools: List<AgentTool> = listOf(

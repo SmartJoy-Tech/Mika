@@ -62,6 +62,12 @@ class ReadScriptProtocolTest {
         assertTrue(cut.truncated)
     }
 
+    /** 结果按单元截短:切点落在 emoji 中间时退一格,不以半个代理结尾(「\" + (上限 - 2) 个 x + 🎉 + \"」的上限处是高代理)。 */
+    @Test fun aResultIsNotCutInsideAnEmoji() {
+        val r = ReadScriptProtocol.result(o("""{"ok":true,"json":"\"${"x".repeat(EVAL_RESULT_MAX_CHARS - 2)}🎉\"","truncated":false}"""), fresh = false)
+        assertEquals(EvalJs.Ok("\"" + "x".repeat(EVAL_RESULT_MAX_CHARS - 2), truncated = true, fresh = false), r)
+    }
+
     @Test fun failuresKeepTheirCodeAndLine() {
         assertEquals(EvalJs.Failed("read_only", "line 3: read_only: changing the page is not allowed"),
             ReadScriptProtocol.result(o("""{"ok":false,"error":"read_only","message":"read_only: changing the page is not allowed","line":3}"""), false))

@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.remote
 
+import com.wangzan101.mika.core.mcp.McpEndpoint
 import com.wangzan101.mika.core.mcp.FakeRemoteTasks
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -58,7 +59,7 @@ class RemoteTaskFilesTest {
                 return object : RemoteTasks by scoped { override val fileAccess = access.scope(owner) }
             }
         }
-        val host = RemoteHost(tasks, { "unit-file-test" }, 0, false, "test")
+        val host = RemoteHost(tasks, { "unit-file-test" }, 0, false, "test", protocol = McpEndpoint)
         fun read(id: String, offset: Int = 0, auth: Boolean = true): HttpResponse = host.handle(HttpRequest("GET",
             "/api/v1/tasks/$id/files/csv", if (auth) mapOf("authorization" to "Bearer unit-file-test") else emptyMap(),
             byteArrayOf(), InetAddress.getLoopbackAddress(), "offset=$offset"))
@@ -86,7 +87,7 @@ class RemoteTaskFilesTest {
         assertThrows(RemoteTaskError::class.java) { restarted.scope("one").consume(listOf(id)) { fail() } }
     }
 
-    @Test fun crossTokenTaskReadsMutationsAndResultDownloadsAreDenied() {
+    @Test fun crossSlotTaskReadsMutationsAndResultDownloadsAreDeniedButRotationKeepsTasks() {
         val fake = FakeRemoteTasks()
         val access = object : RemoteTaskFiles {
             override val uploads = PendingUploads(temp.newFolder())
@@ -101,14 +102,16 @@ class RemoteTaskFilesTest {
             }
         }
         var token = "one"
-        val host = RemoteHost(tasks, { token }, 0, false, "test")
+        var bearer = token
+        val host = RemoteHost(tasks, { token }, 0, false, "test", loopbackToken = { "usb-token" }, protocol = McpEndpoint)
         fun request(path: String, method: String = "GET", body: ByteArray = byteArrayOf(), query: String = "") = host.handle(HttpRequest(method, path,
-            mapOf("authorization" to "Bearer $token", "content-type" to "application/json"), body, InetAddress.getLoopbackAddress(), query))
+            mapOf("authorization" to "Bearer $bearer", "content-type" to "application/json"), body, InetAddress.getLoopbackAddress(), query))
         val created = request("/api/v1/tasks", "POST", """{"goal":"private"}""".toByteArray())
         assertEquals(201, created.status)
         val conversation = Json.parseToJsonElement(created.body.decodeToString()).jsonObject.getValue("conversation")
         fake.tasks["t1"] = fake.tasks.getValue("t1").copy(files = listOf(TaskFile("out", "out.txt", 1)))
-        token = "two"
+        // 另一个令牌位(USB)看不到、动不了网络令牌位的任务
+        bearer = "usb-token"
         assertEquals(404, request("/api/v1/tasks", "POST", """{"goal":"intrude","conversation":$conversation}""".toByteArray()).status)
         assertEquals(404, request("/api/v1/tasks/t1").status)
         assertEquals(404, request("/api/v1/tasks/t1/answer", "POST", """{"text":"no"}""".toByteArray()).status)
@@ -117,5 +120,12 @@ class RemoteTaskFilesTest {
         assertEquals(404, request("/api/v1/tasks/t1/files/out", query = "offset=0").status)
         assertEquals("[]", Json.parseToJsonElement(request("/api/v1/tasks").body.decodeToString()).jsonObject["tasks"].toString())
         assertTrue(fake.answers.isEmpty() && fake.steered.isEmpty() && fake.cancelled.isEmpty())
+        // 网络令牌换了:旧令牌进不来,新令牌照样读得到原来的任务和结果文件
+        token = "two"
+        bearer = "one"
+        assertEquals(401, request("/api/v1/tasks/t1").status)
+        bearer = "two"
+        assertEquals(200, request("/api/v1/tasks/t1").status)
+        assertEquals(200, request("/api/v1/tasks/t1/files/out", query = "offset=0").status)
     }
 }

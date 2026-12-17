@@ -1,5 +1,7 @@
 package com.wangzan101.mika.core.learn.replay
 
+import com.wangzan101.mika.core.miniapp.PageValues
+
 /**
  * 从模板的固定字面片段之间取参数,保留完整原文(包括参数首尾的空白)。只接受唯一的分法。
  * 不做语义改写;复杂/歧义模板交还原模型,且两条路径都经 RouteMatcher.validated 校验。
@@ -10,13 +12,16 @@ internal object RouteSlots {
     private const val MAX_SLOTS = 8
     private const val MAX_SEARCH = 128
 
-    fun extract(route: Route, goal: String): List<String>? {
-        if (goal.length > MAX_CHARS || route.template.length > MAX_CHARS || route.slots !in 0..MAX_SLOTS) return null
-        val holes = SLOT.findAll(route.template).toList()
+    fun extract(route: Route, said: String): List<String>? {
+        // 原话和模板都按原字比(去掉小应用页面值的标记,见 PageValues)
+        val goal = PageValues.plain(said)
+        val template = PageValues.plain(route.template)
+        if (goal.length > MAX_CHARS || template.length > MAX_CHARS || route.slots !in 0..MAX_SLOTS) return null
+        val holes = SLOT.findAll(template).toList()
         val ids = holes.map { it.groupValues[1].toIntOrNull() ?: return null }
         // 记录器按操作先后编号,不一定按原话顺序;重复或缺少编号的模板不猜。
         if (ids.sorted() != (1..route.slots).toList()) return null
-        val parts = SLOT.split(route.template)
+        val parts = SLOT.split(template)
         if (holes.isEmpty()) return emptyList<String>().takeIf {
             goal.filterNot(Char::isWhitespace) == parts.single().filterNot(Char::isWhitespace)
         }

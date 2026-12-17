@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.selfcheck
 
+import com.wangzan101.mika.core.model.takeWhole
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -17,6 +18,7 @@ object SelfCheckReport {
         appendLine("$HEADER ${f?.appVersion ?: "?"} (build ${f?.appBuild ?: "?"})")
         if (f != null) {
             appendLine("Device: ${f.modelName}, Android ${f.androidRelease} (SDK ${f.sdk}), ${f.abis.firstOrNull() ?: "unknown ABI"}, RAM ${gb(f.ramBytes)}, ${f.screenWidth}x${f.screenHeight}")
+            f.rom?.let { appendLine("ROM: $it") }
             appendLine("Wireless debugging: ${when (f.wirelessDebugging) { true -> "present"; false -> "missing"; null -> "unknown" }}")
             f.developerOptionsPage?.let { appendLine("Developer options page: ${if (it) "present" else "missing"}") }
             if (f.phoneControlUnavailable) appendLine("Phone control: unavailable in this environment")
@@ -53,7 +55,7 @@ object SelfCheckReport {
 
     private fun oneLine(s: String): String {
         val flat = s.replace(Regex("\\s+"), " ").trim()
-        return if (flat.length <= MAX_DETAIL) flat else flat.take(MAX_DETAIL - 1) + "…"
+        return if (flat.length <= MAX_DETAIL) flat else flat.takeWhole(MAX_DETAIL - 1) + "…"
     }
 
     private fun gb(bytes: Long): String =

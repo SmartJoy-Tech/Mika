@@ -1,6 +1,6 @@
 package com.wangzan101.mika.core.run.record
 
-import com.wangzan101.mika.core.model.usage.DeepSeekCost
+import com.wangzan101.mika.core.model.usage.TaskCost
 import kotlinx.serialization.Serializable
 
 /**
@@ -28,6 +28,7 @@ import kotlinx.serialization.Serializable
  * - [steps]:主循环走到第几轮(真执行了的回复里最大的步号);[observeCalls] / [actCalls] 是读、操作各做了几次(含子步)。
  * - [outcome]:[RunEvent.TaskEnded.outcome],没结束为 unfinished;[failKind] 是失败的类别;[judged] 是交出回答后另判的结局。
  */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class RunMetrics(
     val runId: String = "",
@@ -64,7 +65,7 @@ data class RunMetrics(
     val outcome: String = UNFINISHED,
     val failKind: String? = null,
     val judged: String? = null,
-    val deepSeekCost: DeepSeekCost? = null,
+    @kotlinx.serialization.json.JsonNames("deepSeekCost") val cost: TaskCost? = null,
 ) {
     val otherMs: Long get() = (totalMs - modelMs - observeMs - actMs).coerceAtLeast(0)
 
@@ -197,7 +198,7 @@ data class RunMetrics(
                 outcome = end?.outcome ?: UNFINISHED,
                 failKind = end?.kind,
                 judged = judged,
-                deepSeekCost = all?.deepSeekCost,
+                cost = all?.cost,
             )
         }
     }

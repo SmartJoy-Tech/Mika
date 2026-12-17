@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.phone.shell
 
+import com.wangzan101.mika.diag.MikaLog
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.content.ClipData
@@ -18,13 +19,17 @@ import android.os.IBinder
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.os.SystemClock
 import android.os.UserHandle
 import android.util.Log
 import android.view.Display
 import android.view.KeyCharacterMap
 import android.view.Surface
 import com.wangzan101.mika.core.device.shell.DevtoolsSocket
+import com.wangzan101.mika.core.device.shell.HelperHandoff
+import com.wangzan101.mika.core.device.shell.KeyInjection
 import com.wangzan101.mika.core.screen.uistate.AppCopies
+import com.wangzan101.mika.device.MainScreen
 import java.io.File
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
@@ -51,11 +56,13 @@ class ShellService(
     internal val requestedOrientations = ConcurrentHashMap<Int, Int>()
     /** 被静音的包 → 静音前的 PLAY_AUDIO 模式("default" 表示原先未设置),落在 [stateDir] 里,进程被杀后下次启动接着恢复。 */
     internal val muted = AudioMuteLedger(File(stateDir, "mika_audio_mute_$allowedUid"))
+    /** PLAY_AUDIO 拦不住、改给播放器套静音曲线的键([AppAudioKey])→ 套过的播放器编号;恢复 PLAY_AUDIO 时一并撤掉。 */
+    internal val silencedPlayers = HashMap<String, MutableSet<Int>>()
     internal val callAudio = ShellCallAudio(context)
     // Bundle 将嵌套的 PFD 复制到 reply，但不会关掉服务端原件。写完 reply 后关闭，
     // 否则客户端关掉管道时，音频线程永远收不到 EOF。
     internal val returnedCallPipes = ThreadLocal<List<ParcelFileDescriptor>>()
-    internal data class FilePolicyState(val session: String, val revision: Long, val roots: List<String>, val recursive: List<Boolean>, val policy: DeviceFilePolicy)
+    internal data class FilePolicyState(val session: String, val revision: Long, val policy: DeviceFilePolicy)
     internal val filePolicyLock = Any()
     @Volatile internal var filePolicy: FilePolicyState? = null
     /** Mika 所在的用户:本来那份 App 装在这里;别的用户里的是另一份(分身、工作资料)。 */
@@ -91,16 +98,16 @@ class ShellService(
         createVirtualDisplay(surface, width, height, dpi, trusted = true)
     } catch (t: Throwable) {
         if (!retryWithoutTrust(t)) {
-            Log.e(TAG, "createDisplay failed", t)
+            MikaLog.e(TAG, "createDisplay failed", t)
             -1
         } else {
             // shell 没有 ADD_TRUSTED_DISPLAY 时(有的系统不给):去掉只对可信屏可用的几项再建一次。
             // 退回后这块屏没有自己的焦点,自检页读它的标志会报「own focus no」并给出主屏焦点可能受影响的提示(Advice.FocusShared)。
-            Log.w(TAG, "createDisplay without trusted display flags, retrying", t)
+            MikaLog.w(TAG, "createDisplay without trusted display flags, retrying", t)
             try {
                 createVirtualDisplay(surface, width, height, dpi, trusted = false)
             } catch (t: Throwable) {
-                Log.e(TAG, "createDisplay failed", t)
+                MikaLog.e(TAG, "createDisplay failed", t)
                 -1
             }
         }
@@ -119,7 +126,7 @@ class ShellService(
             true
         } catch (e: Exception) {
             runCatching { vd.resize(oldMode.physicalWidth, oldMode.physicalHeight, old.densityDpi); vd.surface = oldSurface }
-            Log.w(TAG, "resizeDisplay failed", e)
+            MikaLog.w(TAG, "resizeDisplay failed", e)
             false
         }
     }
@@ -127,20 +134,43 @@ class ShellService(
     /** 自成一组的虚拟屏一直不睡,见 [DisplayAwake]。 */
     internal val awake by lazy {
         val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "mika-display-awake").apply { isDaemon = true } }
-        DisplayAwake(::pokeDisplay) { r ->
+        DisplayAwake(::pokeDisplay, { r ->
             val f = timer.scheduleWithFixedDelay(r, 0, DisplayAwake.PERIOD_MS, TimeUnit.MILLISECONDS)
             return@DisplayAwake { f.cancel(false) }
-        }
+        }, wake = ::wakeOwnDisplay, mainOn = { mainScreen.on }, now = SystemClock::uptimeMillis, pause = SystemClock::sleep)
+    }
+
+    /** 用户的主屏亮没亮(不看 Mika 虚拟屏那一组),见 [MainScreen]。 */
+    internal val mainScreen by lazy { MainScreen(context) }
+
+    /**
+     * 只唤醒 Mika 自己这块虚拟屏所在的组,主屏不动,见 [DisplayWake]。主屏和别人的屏不碰;
+     * 系统没有按屏号唤醒的接口时返回 false,不退回会点亮主屏的全局唤醒。
+     */
+    internal fun wakeOwnDisplay(displayId: Int): Boolean =
+        displayId > Display.DEFAULT_DISPLAY && ownDisplay(displayId) &&
+            DisplayWake.wake(powerService, wakeWithDisplay, context.opPackageName, SystemClock.uptimeMillis(), displayId)
+
+    /** 系统的 IPowerManager;拿不到为 null。 */
+    @get:SuppressLint("PrivateApi")
+    private val powerService: Any? by lazy {
+        runCatching {
+            val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "power")
+            Class.forName("android.os.IPowerManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)!!
+        }.onFailure { MikaLog.w(TAG, "IPowerManager unavailable: ${it.message}") }.getOrNull()
     }
 
     /** IPowerManager 和它按屏报用户操作的方法;拿不到为 null(只记一次,屏照常用,只是没人替它续亮)。 */
-    @get:SuppressLint("PrivateApi")
     internal val userActivity: Pair<Any, Method>? by lazy {
         runCatching {
-            val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "power")
-            val power = Class.forName("android.os.IPowerManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)!!
+            val power = powerService ?: error("no IPowerManager")
             power to (DisplayAwake.userActivityMethod(power.javaClass) ?: error("no per-display userActivity"))
-        }.onFailure { Log.w(TAG, "display keep-awake unavailable: ${it.message}") }.getOrNull()
+        }.onFailure { MikaLog.w(TAG, "display keep-awake unavailable: ${it.message}") }.getOrNull()
+    }
+
+    /** IPowerManager 上按屏号唤醒的方法,见 [DisplayWake];没有为 null。 */
+    private val wakeWithDisplay: Method? by lazy {
+        powerService?.let { DisplayWake.method(it.javaClass) }.also { if (it == null) Log.i(TAG, "no wakeUpWithDisplayId: legacy main-screen wake, no per-display wake") }
     }
 
     override fun releaseDisplay(displayId: Int) {
@@ -168,7 +198,7 @@ class ShellService(
         runCatching {
             val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "launcherapps")
             Class.forName("android.content.pm.ILauncherApps\$Stub").getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)
-        }.onFailure { Log.w(TAG, "launcherapps service unavailable", it) }.getOrNull()
+        }.onFailure { MikaLog.w(TAG, "launcherapps service unavailable", it) }.getOrNull()
     }
 
     /**
@@ -185,11 +215,11 @@ class ShellService(
         val usable = try {
             users()?.let { AppCopies.usable(myUser, it) }
         } catch (t: Throwable) {
-            Log.e(TAG, "cannot read users", t)
+            MikaLog.e(TAG, "cannot read users", t)
             null
         } ?: return START_ERROR
         if (userId !in usable) {
-            Log.w(TAG, "refused to start $packageName in user $userId")
+            MikaLog.w(TAG, "refused to start $packageName in user $userId")
             return START_USER_NOT_ALLOWED
         }
         return if (cold) restart(displayId, packageName, userId) else start(displayId, packageName, userId)
@@ -203,7 +233,7 @@ class ShellService(
             }
         }
     } catch (t: Throwable) {
-        Log.e(TAG, "appCopyUsers failed", t)
+        MikaLog.e(TAG, "appCopyUsers failed", t)
         null
     }
 
@@ -239,7 +269,7 @@ class ShellService(
     override fun displayOfTask(taskId: Int): Int = try {
         task(taskId)?.let { TASK_INFO.getField("displayId").getInt(it) } ?: -1
     } catch (t: Throwable) {
-        Log.e(TAG, "displayOfTask failed", t)
+        MikaLog.e(TAG, "displayOfTask failed", t)
         -1
     }
 
@@ -248,7 +278,7 @@ class ShellService(
         val displayField = TASK_INFO.getField("displayId")
         allTasks().filter { packageName in packagesOf(it) }.map { displayField.getInt(it) }.firstOrNull { it in ours } ?: -1
     } catch (t: Throwable) {
-        Log.e(TAG, "displayOfPackage failed", t)
+        MikaLog.e(TAG, "displayOfPackage failed", t)
         -1
     }
 
@@ -257,7 +287,7 @@ class ShellService(
         val displayField = TASK_INFO.getField("displayId")
         allTasks().filter { isCopy(it, packageName, userId) }.map { displayField.getInt(it) }.firstOrNull { it in ours } ?: -1
     } catch (t: Throwable) {
-        Log.e(TAG, "displayOfPackageInUser failed", t)
+        MikaLog.e(TAG, "displayOfPackageInUser failed", t)
         -1
     }
 
@@ -266,7 +296,7 @@ class ShellService(
             listOf("topActivity", "baseActivity").firstNotNullOfOrNull { (TASK_INFO.getField(it).get(t) as? ComponentName)?.packageName }
         }
     } catch (t: Throwable) {
-        Log.e(TAG, "packageOfTask failed", t)
+        MikaLog.e(TAG, "packageOfTask failed", t)
         null
     }
 
@@ -286,14 +316,14 @@ class ShellService(
         if (current == null) intArrayOf()
         else intArrayOf(TASK_INFO.getField("taskId").getInt(current), display.getInt(current))
     } catch (e: Exception) {
-        Log.w(TAG, "findTaskForPackage failed", e)
+        MikaLog.w(TAG, "findTaskForPackage failed", e)
         null
     }
 
     override fun topTaskId(displayId: Int): Int = try {
         tasksOn(displayId).firstOrNull()?.let { TASK_INFO.getField("taskId").getInt(it) } ?: -1
     } catch (t: Throwable) {
-        Log.e(TAG, "topTaskId failed", t)
+        MikaLog.e(TAG, "topTaskId failed", t)
         -1
     }
 
@@ -302,7 +332,7 @@ class ShellService(
             (TASK_INFO.getField("topActivity").get(it) as? ComponentName)?.className
         }
     } catch (t: Throwable) {
-        Log.e(TAG, "topActivity failed", t)
+        MikaLog.e(TAG, "topActivity failed", t)
         null
     }
 
@@ -315,15 +345,16 @@ class ShellService(
             .invoke(taskManager, taskId, displayId)
         true
     } catch (t: Throwable) {
-        Log.w(TAG, "moveRootTaskToDisplay unavailable, falling back to am", t)
+        MikaLog.w(TAG, "moveRootTaskToDisplay unavailable, falling back to am", t)
         exec("am", "display", "move-stack", "$taskId", "$displayId") == 0
     }
 
     /**
-     * 任务结束时留在主屏后面的任务:任务编号 → 键([AppsAfterTask.keyOf])。下次 Mika 打开同一份 App 时把它挪回来([resumeKept])。
+     * 任务结束时留在主屏后面的任务:任务编号 → 键([AppsAfterTask.keyOf])和记下的时刻。下次 Mika 打开同一份 App 时把它挪回来([resumeKept])。
+     * 之后用户自己把它拉到过前台的就是用户的了,不再挪、不再关([KeptTask.userTookOver])。
      * 只在内存里:助手重启后不认得,打开时照常走启动入口(系统多半也会把这个后台任务拉过来)。
      */
-    internal val kept = HashMap<Int, String>()
+    internal val kept = HashMap<Int, KeptTask>()
 
     /**
      * 任务结束:按 [AppsAfterTask] 定下这块屏上每个任务的去留,留下的挪到主屏最后面,再释放这块屏(屏带着
@@ -367,22 +398,35 @@ class ShellService(
     override fun watchMainScreen(windowMs: Int): Int = try {
         mainWatch.watch(windowMs)
     } catch (t: Throwable) {
-        Log.e(TAG, "watchMainScreen failed", t)
+        MikaLog.e(TAG, "watchMainScreen failed", t)
         -1
     }
 
     override fun mainArrivals(sinceUptimeMs: Long): Bundle? = try {
         mainWatch.arrivals(sinceUptimeMs)
     } catch (t: Throwable) {
-        Log.e(TAG, "mainArrivals failed", t)
+        MikaLog.e(TAG, "mainArrivals failed", t)
         null
     }
 
     override fun userOfTask(taskId: Int): Int = try {
         task(taskId)?.let { TASK_INFO.getField("userId").getInt(it) } ?: -1
     } catch (t: Throwable) {
-        Log.e(TAG, "userOfTask failed", t)
+        MikaLog.e(TAG, "userOfTask failed", t)
         -1
+    }
+
+    /** 最近一次按键注入的结果([KeyInjection] 的取值),在 ShellInputOps.kt 的注入入口里记。 */
+    @Volatile internal var keyInjectResult = KeyInjection.UNKNOWN
+
+    /** 还没注入过按键时,查一下助手有没有 INJECT_EVENTS:有的系统关着调试安全开关时 shell 没有它(#1107)。 */
+    override fun keyInjectState(): Int {
+        val r = keyInjectResult
+        if (r != KeyInjection.UNKNOWN) return r
+        val granted = runCatching {
+            context.checkPermission(INJECT_EVENTS, Process.myPid(), Process.myUid()) == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(true)
+        return if (granted) KeyInjection.UNKNOWN else KeyInjection.NOT_GRANTED
     }
 
     // 按键、文字、触摸的注入见 ShellInputOps.kt
@@ -401,6 +445,16 @@ class ShellService(
      * 按下之后中途哪个点没注入成功也照样往下走,最后一定补发抬起,不让手指一直按着。
      */
     override fun injectStroke(displayId: Int, xs: IntArray, ys: IntArray, times: LongArray): Boolean = sendStroke(displayId, xs, ys, times)
+
+    override fun injectTouchEvent(
+        displayId: Int,
+        action: Int,
+        downTime: Long,
+        eventTime: Long,
+        pointerIds: IntArray?,
+        xs: FloatArray?,
+        ys: FloatArray?,
+    ): Boolean = sendTouchEvent(displayId, action, downTime, eventTime, pointerIds, xs, ys)
 
     override fun listUsers(): String? = sh("pm", "list", "users").takeIf { it.first == 0 }?.second
 
@@ -449,6 +503,28 @@ class ShellService(
     }
 
     /**
+     * [keys](静音的键,见 [AppAudioKey])里的 App 和 Mika 的屏 [displayId] 上的 App 里,此刻真在出声的(在播且没被任何原因静掉,
+     * 规则见 [AudiblePlayback])。系统不报播放器的静音原因(安卓 14 以前)或读不到时为 null。
+     */
+    override fun audibleApps(displayId: Int, keys: Array<String>?): Array<String>? = try {
+        audibleKeysOn(displayId, keys)
+    } catch (t: Throwable) {
+        MikaLog.w(TAG, "cannot read audible apps", t)
+        null
+    }
+
+    /** PLAY_AUDIO 拦不住时的第二条路:给这份 App 此刻在播的播放器套静音曲线;套上了至少一个返回 true。恢复 PLAY_AUDIO 时一并撤掉。 */
+    override fun silencePlayers(packageName: String, userId: Int): Boolean {
+        val user = if (userId == myUser) null else otherUser(userId) ?: return false
+        return try {
+            silenceApp(packageName, user)
+        } catch (t: Throwable) {
+            MikaLog.w(TAG, "cannot silence players", t)
+            false
+        }
+    }
+
+    /**
      * 该包([userId] 那份用户里的)在主屏上有看得见的任务:用户正在主屏用它。静音按包作用,这时静了它用户手上的也没声了,
      * Mika 据此不去静它。看不清主屏时按「在用」答,宁可不静也不把用户正在用的静了。
      */
@@ -456,7 +532,7 @@ class ShellService(
         try {
             inUseOnMainScreen(packageName, userId)
         } catch (t: Throwable) {
-            Log.e(TAG, "cannot inspect main-screen tasks", t)
+            MikaLog.e(TAG, "cannot inspect main-screen tasks", t)
             true
         }
 
@@ -484,7 +560,7 @@ class ShellService(
         info.putAll(meta)
         fd
     } catch (t: Throwable) {
-        Log.w(TAG, "recordSystemAudio failed", t)
+        MikaLog.w(TAG, "recordSystemAudio failed", t)
         info.putString("error", t.message ?: t.javaClass.simpleName)
         null
     }
@@ -506,30 +582,30 @@ class ShellService(
         }
     }
 
-    override fun setDeviceFilePolicy(protocol: Int, session: String?, revision: Long, roots: Array<out String>?, recursive: BooleanArray?): Bundle = asCallAudioShell {
+    override fun setDeviceFilePolicy(protocol: Int, session: String?, revision: Long, enabled: Boolean): Bundle = asCallAudioShell {
         synchronized(filePolicyLock) {
-            fun reply(status: String) = Bundle().apply { putString("status", status); putInt("protocol", 1); putString("session", session); putLong("revision", revision) }
-            if (protocol != 1 || session.isNullOrBlank() || session.length > 64 || revision < 0 || roots == null || recursive == null) return@synchronized reply("invalid")
-            val previous = filePolicy?.takeIf { it.session == session }
-            val paths = roots.toList()
-            val flags = recursive.toList()
-            if (previous != null && (revision < previous.revision || (revision == previous.revision && (paths != previous.roots || flags != previous.recursive)))) {
-                return@synchronized reply("stale_policy")
+            fun reply(status: String) = Bundle().apply {
+                putString("status", status); putInt("protocol", DEVICE_FILE_POLICY_PROTOCOL)
+                putString("session", session); putLong("revision", revision)
             }
-            if (previous != null && revision == previous.revision) return@synchronized reply("ok")
-            val policy = try { DeviceFilePolicy.create(roots, recursive, myUser) } catch (_: Exception) { return@synchronized reply("invalid") }
-            filePolicy = FilePolicyState(session, revision, paths, flags, policy)
+            if (protocol != DEVICE_FILE_POLICY_PROTOCOL || session.isNullOrBlank() || session.length > 64 || revision < 0)
+                return@synchronized reply("invalid")
+            val previous = filePolicy?.takeIf { it.session == session }
+            if (previous != null && revision <= previous.revision) {
+                return@synchronized reply(if (revision == previous.revision && enabled == previous.policy.enabled) "ok" else "stale_policy")
+            }
+            filePolicy = FilePolicyState(session, revision, DeviceFilePolicy(myUser, enabled))
             reply("ok")
         }
     }
 
-    override fun listFiles(path: String?, afterName: String?, limit: Int): Bundle =
-        deviceFileCall { ShellFiles.list(path, afterName, limit, myUser, it) }
+    override fun listFiles(afterName: String?, limit: Int): Bundle = deviceFileCall { ShellFiles.list(afterName, limit, it) }
 
-    override fun searchFiles(path: String?, name: String?, extension: String?, modifiedAfter: Long, modifiedBefore: Long, maxDepth: Int, maxEntries: Int, timeoutMs: Int): Bundle =
-        deviceFileCall { ShellFiles.search(path, name, extension, modifiedAfter, modifiedBefore, maxDepth, maxEntries, timeoutMs, myUser, it) }
+    override fun searchFiles(name: String?, extension: String?, modifiedAfter: Long, modifiedBefore: Long,
+        maxResults: Int, maxEntries: Int, timeoutMs: Int,
+    ): Bundle = deviceFileCall { ShellFiles.search(name, extension, modifiedAfter, modifiedBefore, maxResults, maxEntries, timeoutMs, it) }
 
-    override fun openFile(path: String?): Bundle = deviceFileCall { ShellFiles.open(path, myUser, it) }
+    override fun openFile(name: String?): Bundle = deviceFileCall { ShellFiles.open(name, it) }
 
     override fun probeCallAudio(mode: Int): Bundle = asCallAudioShell { callAudio.probe(mode) }
 
@@ -551,6 +627,26 @@ class ShellService(
 
     override fun identity(): IntArray = intArrayOf(Process.myUid(), Process.myPid())
 
+    /**
+     * 本服务是 root 时(Shizuku 的 root 模式下 UserService 跟着 Shizuku 是 uid 0)起一个内置助手:它也是 root,
+     * 入口里照 adbd 是 root 时的做法降成 shell 再起(见 HelperProcess.relaunchAsShell),交接和无线调试起的一样。
+     * 本进程不能自己降:Binder 认的是打开 /dev/binder 时的身份,而且降了这个服务就没法再用。
+     */
+    override fun startShellHelper(apkPath: String, packageName: String, appUid: Int, certPin: String, nonce: String): Boolean {
+        if (!HelperHandoff.mustDropRoot(Process.myUid())) return false
+        return try {
+            val p = ProcessBuilder(HelperHandoff.helperArgs(packageName, appUid, certPin))
+                .apply { environment()["CLASSPATH"] = apkPath }
+                .redirectOutput(File("/dev/null")).redirectError(File("/dev/null"))
+                .start()
+            p.outputStream.use { it.write(HelperHandoff.stdinLine(nonce)) }
+            true
+        } catch (t: Throwable) {
+            MikaLog.w(TAG, "could not start a shell helper", t)
+            false
+        }
+    }
+
     override fun runSystemCommand(displayId: Int, command: String): Bundle {
         if (!ownDisplay(displayId)) return commandResult(-1, "No task display is active.")
         return exec(command, displayId)
@@ -568,7 +664,8 @@ class ShellService(
     internal val deviceUnlock by lazy { DeviceUnlockInput(context,
         inject = { inject(it, Display.DEFAULT_DISPLAY, waitForFinish = true) },
         injectTo = { event, uid -> injectTo(event, Display.DEFAULT_DISPLAY, uid) },
-        command = { exec(*it.toTypedArray()) == 0 }) }
+        command = { exec(*it.toTypedArray()) == 0 },
+        wakeMain = { DisplayWake.wake(powerService, wakeWithDisplay, context.opPackageName, SystemClock.uptimeMillis(), Display.DEFAULT_DISPLAY) }) }
 
     override fun wakeDevice(): Boolean = deviceUnlock.wake()
     override fun dismissDeviceKeyguard(): Boolean = deviceUnlock.dismiss()
@@ -581,7 +678,7 @@ class ShellService(
         // 只连 Mika 自己进程的调试套接字:别的 App 的网页不经这里
         val uid = runCatching { DevtoolsSocket.procUid(File("/proc/$pid/status").readText()) }.getOrNull()
         if (uid != allowedUid) {
-            Log.w(TAG, "devtools socket refused: pid $pid is not Mika's (uid $uid)")
+            MikaLog.w(TAG, "devtools socket refused: pid $pid is not Mika's (uid $uid)")
             return null
         }
         val socket = LocalSocket()
@@ -589,7 +686,7 @@ class ShellService(
             socket.connect(LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT))
             ParcelFileDescriptor.dup(socket.fileDescriptor)
         } catch (e: Exception) {
-            Log.w(TAG, "devtools socket $name: ${e.message}")
+            MikaLog.w(TAG, "devtools socket $name: ${e.message}")
             null
         } finally {
             // 交出去的是复制的 fd,这一份关掉
@@ -619,6 +716,7 @@ class ShellService(
 
     companion object {
         internal const val TAG = "MikaShell"
+        internal const val INJECT_EVENTS = "android.permission.INJECT_EVENTS"
         internal const val MAX_TASKS = 100
         internal const val TAP_MS = 50L
         // injectStroke 一笔的上限:点数、从按下到抬起的毫秒数
@@ -733,6 +831,9 @@ class ShellService(
 
         /** 只有缺权限(SecurityException,如 shell 没有 ADD_TRUSTED_DISPLAY)才值得去掉可信标志再试;别的失败照旧报错。 */
         internal fun retryWithoutTrust(t: Throwable): Boolean = t is SecurityException
+
+        /** 注入被系统以缺权限拒绝:反射调用时 SecurityException 包在 InvocationTargetException 里,顺着 cause 找。 */
+        internal fun deniedByPermission(t: Throwable): Boolean = generateSequence(t) { it.cause }.any { it is SecurityException }
 
         // WindowManager.DISPLAY_IME_POLICY_LOCAL = 0, _FALLBACK_DISPLAY = 1, _HIDE = 2。
         // 真机(安卓 14)实测 LOCAL:在虚拟屏聚焦输入框后输入法窗口出现在虚拟屏上,主屏焦点不变,无需 HIDE。

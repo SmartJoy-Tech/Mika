@@ -118,6 +118,12 @@ A skill describes how to do "this kind of task", regardless of industry or produ
 Drop: `risk`, `status`, `updated`, `verified_on` (metadata not used at runtime).
 `terms` is for skills only; apps and websites use `aliases`.
 
+## Imported skills
+
+Skills imported from elsewhere are read by the Agent Skills standard (header `name`, `description`, optional `license`, `compatibility`, `allowed-tools`, `metadata`; free-form body).
+They don't need the five sections above and are stored as-is. Claude Code extensions such as `when_to_use` (appended to the index description) and `disable-model-invocation` (kept out of the opening index) are honoured.
+When a Mika skill is shared as a zip, the header fields only Mika uses move into `metadata`, so other tools can install it directly.
+
 ## How the agent uses these files
 
 Knowledge (apps and websites) and skills each have a pair of "search / read" tools:
@@ -128,6 +134,7 @@ Knowledge (apps and websites) and skills each have a pair of "search / read" too
 | `knowledge_read` | Reads one piece of app or website knowledge, or one of its attachments | `name` (can be written as `app:<id>` or `site:<domain>`); optional `file_path` (an attachment in `references/`) |
 | `skill_search` | Skills, built-in and the user's personal ones together, up to 10 entries | `query` |
 | `skill_read` | Reads a full skill, or one of its attachments | `name` (can be written as `skill:<id>`, or `personal:<id>` for a personal skill); optional `file_path` |
+| `skill_import` | Imports skills from a link the user gave into Pending | `source` (the link or `owner/repo` in the user's words); optional `skills` |
 
 - When Mika enters an app or website, the body of its knowledge has already been given to the model; `knowledge_read` is mainly for reading attachments, or for apps and websites it hasn't entered yet.
 - The results of `knowledge_read` and `skill_read` list runnable scripts and their `scriptSource`; run them in the sandbox with `run_bundled_script` (`source`, `script`, `args`), see `docs/dev/skill-scripts.md`.

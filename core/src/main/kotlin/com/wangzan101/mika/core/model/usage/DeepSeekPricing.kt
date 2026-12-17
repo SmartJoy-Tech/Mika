@@ -2,10 +2,8 @@ package com.wangzan101.mika.core.model.usage
 
 import com.wangzan101.mika.core.model.HttpSupport
 import com.wangzan101.mika.core.model.ModelError
-import com.wangzan101.mika.core.model.Usage
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -16,17 +14,32 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
-/** 金额按人民币保留原始精度。没有可估的调用时，金额为空。 */
-@Serializable
-data class DeepSeekCost(val minCny: String? = null, val maxCny: String? = null, val partial: Boolean = false)
+/** DeepSeek 官方接口的计价:人民币;北京时间工作日的高峰时段可能按高峰价,时段记成 [PEAK]。 */
+object DeepSeekTariff : Tariff {
+    override val id = "deepseek"
+    override val currency = "CNY"
+    const val OFF_PEAK = 0
+    const val PEAK = 1
+    private val china = ZoneId.of("Asia/Shanghai")
+    private val peakWindows = listOf(LocalTime.of(9, 0) to LocalTime.of(12, 0), LocalTime.of(14, 0) to LocalTime.of(18, 0))
 
-internal data class DeepSeekRates(val hit: BigDecimal, val miss: BigDecimal, val output: BigDecimal) {
-    fun cost(hitTokens: Long, missTokens: Long, outputTokens: Long): BigDecimal =
-        (hit * hitTokens.toBigDecimal() + miss * missTokens.toBigDecimal() + output * outputTokens.toBigDecimal()).movePointLeft(6)
+    override fun matches(baseUrl: String) = DeepSeekPriceTable.isOfficialEndpoint(baseUrl)
+
+    override fun bucket(time: Instant): Int {
+        val local = time.atZone(china)
+        // 工作日名义高峰也可能是法定假日，按两种价分别计算区间。
+        val peak = local.dayOfWeek.value <= 5 && peakWindows.any { (from, to) -> local.toLocalTime() >= from && local.toLocalTime() < to }
+        return if (peak) PEAK else OFF_PEAK
+    }
+
+    override fun source(http: OkHttpClient): PriceSource = DeepSeekPriceCache(http).let { cache -> PriceSource { cache.prices() } }
 }
 
-class DeepSeekPriceTable private constructor(private val models: Map<String, Pair<DeepSeekRates, DeepSeekRates>>) {
-    internal fun rates(model: String) = models[model]
+class DeepSeekPriceTable private constructor(private val models: Map<String, Pair<Rates, Rates>>) : PriceTable {
+    /** 空闲时段只有空闲价;可能的高峰时段在空闲价与高峰价之间。 */
+    override fun rates(model: String, bucket: Int): Pair<Rates, Rates>? = models[model]?.let { (offPeak, peak) ->
+        if (bucket == DeepSeekTariff.PEAK) offPeak to peak else offPeak to offPeak
+    }
 
     companion object {
         private val directUrls = setOf("https://api.deepseek.com", "https://api.deepseek.com/v1", "https://api.deepseek.com/anthropic")
@@ -65,7 +78,7 @@ class DeepSeekPriceTable private constructor(private val models: Map<String, Pai
             }
             if (prices.size != 6) return null
             val rates = ids.mapIndexed { i, id ->
-                fun at(peak: Boolean) = DeepSeekRates(
+                fun at(peak: Boolean) = Rates(
                     prices.getValue(peak to 0)[i], prices.getValue(peak to 1)[i], prices.getValue(peak to 2)[i],
                 )
                 id to (at(false) to at(true))
@@ -109,66 +122,5 @@ class DeepSeekPriceCache(http: OkHttpClient, private val now: () -> Instant = In
 
     companion object {
         private const val PRICE_URL = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing.md"
-    }
-}
-
-/** 只按模型和时段累计数字，避免为长任务保留逐次调用数据。 */
-class DeepSeekRunCost {
-    private data class Tokens(var hit: Long = 0, var miss: Long = 0, var output: Long = 0)
-    private val calls = mutableMapOf<Pair<String, Boolean>, Tokens>()
-    private var deepSeekUsed = false
-    private var partial = false
-
-    @Synchronized
-    internal fun add(model: String?, time: Instant, usage: Usage?, httpAttempts: Int) {
-        if (httpAttempts <= 0) return
-        if (model == null) {
-            partial = true
-            return
-        }
-        deepSeekUsed = true
-        if (httpAttempts > 1) partial = true
-        if (usage == null || usage.outputTokens < 0 || usage.cachedInputTokens !in 0..usage.inputTokens) {
-            partial = true
-            return
-        }
-        val tokens = calls.getOrPut(model to potentiallyPeak(time)) { Tokens() }
-        tokens.hit += usage.cachedInputTokens.toLong()
-        tokens.miss += (usage.inputTokens - usage.cachedInputTokens).toLong()
-        tokens.output += usage.outputTokens.toLong()
-    }
-
-    @Synchronized
-    fun hasUsage(): Boolean = calls.isNotEmpty()
-
-    @Synchronized
-    fun estimate(table: DeepSeekPriceTable?): DeepSeekCost? {
-        if (!deepSeekUsed) return null
-        var low: BigDecimal? = null
-        var high: BigDecimal? = null
-        var incomplete = partial
-        for ((key, tokens) in calls) {
-            val rates = table?.rates(key.first)
-            if (rates == null) {
-                incomplete = true
-                continue
-            }
-            val offPeak = rates.first.cost(tokens.hit, tokens.miss, tokens.output)
-            val possiblePeak = if (key.second) rates.second.cost(tokens.hit, tokens.miss, tokens.output) else offPeak
-            low = (low ?: BigDecimal.ZERO) + minOf(offPeak, possiblePeak)
-            high = (high ?: BigDecimal.ZERO) + maxOf(offPeak, possiblePeak)
-        }
-        return DeepSeekCost(low?.stripTrailingZeros()?.toPlainString(), high?.stripTrailingZeros()?.toPlainString(), incomplete)
-    }
-
-    companion object {
-        private val china = ZoneId.of("Asia/Shanghai")
-        private val peakWindows = listOf(LocalTime.of(9, 0) to LocalTime.of(12, 0), LocalTime.of(14, 0) to LocalTime.of(18, 0))
-
-        private fun potentiallyPeak(time: Instant): Boolean {
-            val local = time.atZone(china)
-            // 工作日名义高峰也可能是法定假日，按两种价分别计算区间。
-            return local.dayOfWeek.value <= 5 && peakWindows.any { (from, to) -> local.toLocalTime() >= from && local.toLocalTime() < to }
-        }
     }
 }

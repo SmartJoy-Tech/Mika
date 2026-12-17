@@ -37,7 +37,7 @@ class ToolGroupsTest {
     /** 只聊天时发给模型的:通用工具(接管、报障碍、回看画面不在内)加各能力的入口。 */
     private val chatOnly = listOf(
         "wait", "ask_user", "request_confirmation", "end_not_done",
-        "phone_list_apps", "phone_launch_app", "phone_take_user_app", "phone_set_alarm", "phone_set_timer", "phone_add_calendar_event",
+        "phone_system_command", "phone_list_apps", "phone_launch_app", "phone_take_user_app", "phone_set_alarm", "phone_set_timer", "phone_add_calendar_event",
         "phone_calendar_bulk_insert", "web_navigate", "web_read_page", "run_command",
     )
 
@@ -55,6 +55,24 @@ class ToolGroupsTest {
         }
         // 全部工具(每组都展开)一个不少
         assertTrue(names(d.definitions()).containsAll(listOf("phone_tap", "web_tap", "read_file", "hand_to_user", "handle_obstacle", "view_past_screens")))
+    }
+
+    /**
+     * 不靠屏幕也能用的工具,收着时模型也得知道有它:要么自己是入口,要么在发给模型的入口说明或系统提示词里点了名。
+     * 漏了模型就会拿别的工具硬试(#1045:看不到 phone_system_command,拿沙箱的 run_command 跑 pm、settings,报没有通道)。
+     * 要读屏、要先打开 App 或网页才有用的工具不在此列,入口说明会说「带出操作屏幕的工具」。
+     */
+    @Test fun offScreenToolsAreNamedWhileTheirGroupIsFolded() {
+        val d = allCapabilitiesDispatcher()
+        val now = d.offeredNow()
+        val shown = names(now).toSet()
+        val folded = (now.map { it.description } + d.promptSections(now)).joinToString("\n")
+        val unnamed = d.definitions().map { it.name }
+            .filter { it !in shown && d.offScreen(it) && !Regex("\\b$it\\b").containsMatchIn(folded) }
+        assertEquals(emptyList<String>(), unnamed)
+        // 安卓 shell 和沙箱分得清:手机的 shell 收着时也在,沙箱的入口说明它不是手机的 shell
+        assertTrue("phone_system_command" in shown)
+        assertTrue(now.first { it.name == "run_command" }.description.contains("not the phone's own Android shell"))
     }
 
     @Test fun entryCallExpandsItsGroup() = runTest {
@@ -111,7 +129,7 @@ class ToolGroupsTest {
         d.execute(call("run_command", """{"command":"ls"}"""))
         val everything = d.offeredNow()
         // 一直都在的那几个始终在最前面、逐字不变
-        val base = collapsed.takeWhile { it.name !in setOf("phone_list_apps", "phone_launch_app") }
+        val base = collapsed.takeWhile { it.name !in setOf("phone_system_command", "phone_list_apps", "phone_launch_app") }
         for (l in listOf(web, both, everything)) assertEquals(base, l.take(base.size))
         // 先开网页再开手机,和反过来一样:顺序只看组,不看展开的先后
         assertEquals(both, toolDispatcher(FakeScreen(), web = FakeWebPort(), sandbox = FakeSandbox(), workspace = { "w" }).also {
@@ -138,7 +156,7 @@ class ToolGroupsTest {
         val now = names(d.offeredNow(listOf(batch)))
         // 排在有屏的通用工具一组的末尾,后面就是手机一组(收着,只有入口)
         assertEquals(now.indexOf("handle_obstacle") + 1, now.indexOf("do_steps"))
-        assertEquals("phone_list_apps", now[now.indexOf("do_steps") + 1])
+        assertEquals("phone_system_command", now[now.indexOf("do_steps") + 1])
     }
 
     @Test fun preloadRules() {
@@ -172,16 +190,17 @@ class ToolGroupsTest {
     }
 
     @Test fun childAndScheduledRunsUseTheSameLayers() = runTest {
-        // 子任务只有网页和(只读的)沙箱:网页一样只给入口,用到才展开;只读的沙箱没有入口(跑命令不给),那一组一开始就展开
+        // 并排派的子任务有网页和沙箱(没有手机屏):和主任务一样只给入口,用到才展开
         val child = toolDispatcher(FakeScreen(), web = FakeWebPort(), sandbox = FakeSandbox(), workspace = { "w" },
-            runSpec = RunSpec(RunId("c"), "查", "t", provenance = RunProvenance(RunOrigin.Child, Attendance.Unattended)))
+            runSpec = RunSpec(RunId("c"), "查", "t", provenance = RunProvenance(RunOrigin.Child, Attendance.Unattended),
+                capabilities = setOf("web", "sandbox"), parallelChild = true))
         val start = names(child.offeredNow())
         assertEquals(listOf("web_navigate", "web_read_page"), start.filter { it.startsWith("web_") || it.startsWith("phone_") })
-        assertTrue("read_file" in start && "search_files" in start && "run_command" !in start)
-        assertEquals(setOf("sandbox"), child.expanded)
+        assertTrue("run_command" in start)
+        assertTrue(child.expanded.isEmpty())
         child.execute(call("web_navigate", """{"url":"https://example.com"}"""))
-        assertEquals(setOf("sandbox", "web"), child.expanded)
-        assertTrue("web_observe" in names(child.offeredNow()))
+        assertEquals(setOf("web"), child.expanded)
+        assertTrue("web_observe" in names(child.offeredNow()) && "web_tap" in names(child.offeredNow()))
         // 定时触发的任务(没人在场):接管不给,其余同样分层
         val scheduled = toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = RunSpec(RunId("s"), "查", "t",
             provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended)))

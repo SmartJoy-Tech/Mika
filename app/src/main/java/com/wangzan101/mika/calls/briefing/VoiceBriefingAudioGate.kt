@@ -1,5 +1,8 @@
 package com.wangzan101.mika.calls.briefing
 
+import com.wangzan101.mika.calls.CallMsg
+import com.wangzan101.mika.calls.CallText
+
 import kotlinx.coroutines.CancellationException
 
 /** A deliberate media stop is child cancellation, not a failure of the owner conversation.
@@ -9,5 +12,5 @@ import kotlinx.coroutines.CancellationException
  */
 internal fun requireVoiceBriefingAudioActive(stopped: Boolean, allowed: () -> Boolean) {
     if (stopped) throw CancellationException("Voice briefing media stopped")
-    if (!allowed()) throw VoiceBriefingFailure("语音交代已停止，未拨号")
+    if (!allowed()) throw VoiceBriefingFailure(CallMsg.BRIEF_STOPPED())
 }

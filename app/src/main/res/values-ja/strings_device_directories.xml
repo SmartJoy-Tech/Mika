@@ -1,30 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="device_dirs_title">端末のフォルダ</string>
-    <string name="device_dirs_explanation">フォルダの手がかりは Mika がファイルを見つけるのに役立ちます。手がかりの追加だけではアクセスは許可されません。保存したフォルダごとに許可してください。</string>
-    <string name="device_dirs_authorize">このフォルダの読み取りを許可</string>
-    <string name="device_dirs_recursive">サブフォルダを含める</string>
-    <string name="device_dirs_not_synced">許可は未同期です</string>
-    <string name="device_dirs_synced">許可は同期済みです</string>
-    <string name="device_dirs_retry_sync">同期を再試行</string>
-    <string name="device_dirs_edit_path">フォルダのパスを編集して、もう一度お試しください。</string>
-    <string name="device_dirs_not_authorized">未許可</string>
-    <string name="device_dirs_write_failed">フォルダ設定を保存できませんでした。アプリを再起動して、もう一度お試しください。</string>
-    <string name="device_dirs_add">フォルダの手がかりを追加</string>
-    <string name="device_dirs_edit">フォルダの手がかり</string>
-    <string name="device_dirs_name">名前</string>
-    <string name="device_dirs_path">端末のパス</string>
-    <string name="device_dirs_description">説明</string>
-    <string name="device_dirs_invalid">名前と、重複しない共有ストレージのパスを入力してください。</string>
-    <string name="device_dirs_delete">手がかりを削除</string>
+    <string name="device_dirs_title">フォルダのアクセス</string>
+    <string name="device_dirs_group">Mika が読めるフォルダ</string>
+    <string name="device_dirs_entry">フォルダのアクセス</string>
+    <string name="device_dirs_folder">端末のフォルダ</string>
+    <string name="device_dirs_add">フォルダを追加</string>
+    <string name="device_dirs_available">読み取り専用</string>
+    <string name="device_dirs_description">フォルダの説明</string>
+    <string name="device_dirs_download">ダウンロードフォルダのファイルを読む</string>
+    <string name="device_dirs_download_note">Mika が Download 直下のファイルを読み取ります。サブフォルダは対象外です。内蔵アシスタントが必要です。</string>
+    <string name="device_dirs_disconnected">一時的に利用できません。内蔵アシスタントに接続してください</string>
+    <string name="device_dirs_unreadable">読み取れません</string>
+    <string name="device_dirs_repick">選び直す</string>
+    <string name="device_dirs_remove">削除</string>
     <string name="device_dirs_save">保存</string>
     <string name="device_dirs_cancel">キャンセル</string>
-    <string name="device_dirs_available">読み取り・インポートのみ</string>
-    <string name="device_dirs_missing">フォルダが見つかりません</string>
-    <string name="device_dirs_denied">アクセスが拒否されました</string>
-    <string name="device_dirs_unknown">状態を確認できません</string>
-    <string name="device_dirs_entry">フォルダの手がかり</string>
-    <string name="device_dirs_source_preset">プリセット</string>
-    <string name="device_dirs_source_user">あなたが編集</string>
-    <string name="device_dirs_source_mika">Mika が編集</string>
+    <string name="device_dirs_footer">Mika は選んだフォルダを閲覧・検索できます。書き込み権限があれば、テキストファイルも保存できます。</string>
+    <string name="device_dirs_write_failed">フォルダ設定を保存できませんでした。アプリを再起動して、もう一度お試しください。</string>
+    <string name="device_dirs_internal">内部ストレージ</string>
+    <string name="device_dirs_remove_hint">このフォルダへの Mika のアクセス権を取り消しますか？取り込み済みのファイルは引き続き使えます。</string>
+    <string name="device_dirs_allow_write">書き込みを許可</string>
+    <string name="device_dirs_provider_read_only">このフォルダはシステムによって読み取り専用になっています。</string>
+    <plurals name="device_dirs_count">
+        <item quantity="other">%1$d 件</item>
+    </plurals>
 </resources>

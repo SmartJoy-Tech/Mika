@@ -49,6 +49,32 @@ class PhoneSetupFlowTest {
     }
 
     @Test
+    fun accessibilityComesFirstOnlyWhenMikaCanHelp() {
+        // 不能替用户点设置:和原来一样,无障碍在第三步
+        assertEquals(SetupStep.entries, PhoneSetupFlow.view(fresh).order)
+        assertEquals(SetupStep.DeveloperOptions, PhoneSetupFlow.view(fresh.copy(accessibilityConfirmationPending = true)).current)
+
+        // 能替用户点:无障碍挪到最前面,开了还要回到 Mika 确认
+        val assist = fresh.copy(accessibilityFirst = true, accessibilityConfirmationPending = true)
+        val first = PhoneSetupFlow.view(assist)
+        assertEquals(SetupStep.Accessibility, first.order.first())
+        assertEquals(SetupStep.Accessibility, first.current)
+        assertFalse(first.canConfirmAccessibility)
+        val on = PhoneSetupFlow.view(assist.copy(accessibility = true))
+        assertEquals(SetupStep.Accessibility, on.current)
+        assertTrue(on.canConfirmAccessibility)
+        val confirmed = PhoneSetupFlow.view(assist.copy(accessibility = true, accessibilityConfirmationPending = false))
+        assertEquals(SetupStep.DeveloperOptions, confirmed.current)
+        assertEquals(StepMark.Done, confirmed.marks.getValue(SetupStep.Accessibility))
+        assertEquals(StepMark.Todo, confirmed.marks.getValue(SetupStep.UsbDebugging))
+
+        // 跳过无障碍:退回手动,照常往下走,无障碍记成跳过
+        val skipped = PhoneSetupFlow.view(assist.copy(accessibilityConfirmationPending = false, accessibilitySkipped = true))
+        assertEquals(SetupStep.DeveloperOptions, skipped.current)
+        assertEquals(StepMark.Skipped, skipped.marks.getValue(SetupStep.Accessibility))
+    }
+
+    @Test
     fun everyStepCanBePassedByHandWhenDetectionReadsOff() {
         // 这台手机什么都读成关着:用户一步步点「我已经打开了,下一步」,照样走到配对
         var i = fresh

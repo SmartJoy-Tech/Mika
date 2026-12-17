@@ -41,4 +41,16 @@ class KeyguardRevealTest {
     @Test fun centerIsTheMidpoint() {
         assertEquals(540 to 2000, KeyguardReveal.center(b(200, 1800, 880, 2200)))
     }
+
+    // 返回下标:定向点击被拒时调用方对同一个节点改用无障碍点击
+    @Test fun fallbackIndexPointsAtTheSameCandidateAsTheTarget() {
+        val candidates = listOf(
+            KeyguardReveal.Candidate(b(0, 2250, 260, 2350), clickable = true, digit = false),
+            KeyguardReveal.Candidate(b(100, 1800, 980, 2150), clickable = true, digit = false),
+            KeyguardReveal.Candidate(b(200, 1600, 880, 2300), clickable = true, digit = true),
+        )
+        assertEquals(1, KeyguardReveal.fallbackIndex(candidates, window, 0.08f))
+        assertEquals(candidates[1].bounds, KeyguardReveal.fallbackTarget(candidates, window, 0.08f))
+        assertNull(KeyguardReveal.fallbackIndex(candidates.take(1), window, 0.08f))
+    }
 }

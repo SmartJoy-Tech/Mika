@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="trace_switch">Ghi dấu vết chi tiết</string>
-    <string name="trace_switch_detail">Cho các lần chạy mới. Văn bản yêu cầu có thể chứa thông tin riêng tư. Tắt tính năng này sẽ dừng ghi ngay lập tức.</string>
+    <string name="trace_switch_detail">Có nội dung yêu cầu, có thể riêng tư</string>
     <string name="trace_storage_limit">Giới hạn lưu trữ dấu vết</string>
-    <string name="trace_storage_hint">Các dấu vết đã hoàn thành cũ hơn sẽ bị xóa khi cần dung lượng.</string>
+    <string name="trace_storage_hint">Đầy thì xóa cái cũ nhất</string>
     <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">Dấu vết chi tiết</string>
     <string name="trace_partial">Bản ghi một phần</string>

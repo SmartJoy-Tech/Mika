@@ -4,6 +4,7 @@ import com.wangzan101.mika.core.model.InferenceProtocol
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.tool.Verb
 import kotlinx.serialization.json.*
@@ -69,7 +70,7 @@ internal object TracePayload {
             }
         }
         val reason = view.reasonFor(visible)
-        return CapturedReply(if (reason != null) visible.take(MAX_BLOCK) + "\n[truncated]" else visible, reason)
+        return CapturedReply(if (reason != null) visible.takeWhole(MAX_BLOCK) + "\n[truncated]" else visible, reason)
     }
 
     fun errorBody(body: String): CapturedReply {

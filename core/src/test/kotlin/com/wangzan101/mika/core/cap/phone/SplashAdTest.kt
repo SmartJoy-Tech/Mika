@@ -103,12 +103,42 @@ class SplashAdTest {
         assertEquals(1, launch(s).content["splashAdSkipped"]!!.jsonPrimitive.content.toInt())
     }
 
+    @Test fun launchStillSucceedsWhenReadingTheScreenTextFails() = runTest {
+        // 识字出错:App 已经打开了,只是没跳成
+        val s = object : ScreenPort by SplashScreen(mutableListOf(frame(content = 1))) {
+            override suspend fun readVisibleText(): List<VisibleTextLine>? = throw IllegalStateException("text recognition failed")
+        }
+        val r = launch(s).content
+        assertEquals(r.toString(), "true", r["ok"]?.jsonPrimitive?.content)
+        assertNull(r["splashAdSkipped"])
+    }
+
     @Test fun backgroundWatchTapsAnAdThatShowsUpAfterHandover() = runTest {
         val s = SplashScreen(mutableListOf(frame(content = 40), frame(content = 40), frame(node("3 跳过"), content = 40)))
         val seen = mutableListOf<SplashAd.Target>()
         SplashAdSkipper.watch(this, s, "com.shop") { seen += it }.join()
         assertEquals(listOf(7), s.clicks)
         assertEquals(1, seen.size)
+    }
+
+    @Test fun backgroundWatchEndsQuietlyWhenABlockedAppComesToTheFront() = runTest {
+        // 盯着的时候前台换成了用户禁用的 App:端口拒绝,盯的协程不能把异常抛给没人接的作用域
+        var probes = 0
+        val port = com.wangzan101.mika.core.screen.uistate.AppAccessScreenPort(
+            SplashScreen(mutableListOf(frame(content = 40))),
+            com.wangzan101.mika.core.device.access.AppAccessPolicy {
+                com.wangzan101.mika.core.device.access.AppAccessState(blocked = setOf("com.landing"))
+            },
+            packages = { listOf(if (++probes > 2) "com.landing" else "com.shop") },
+        )
+        var uncaught: Throwable? = null
+        val scope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher(testScheduler) +
+                kotlinx.coroutines.CoroutineExceptionHandler { _, e -> uncaught = e },
+        )
+        SplashAdSkipper.watch(scope, port, "com.shop").join()
+        assertTrue(probes > 2)
+        assertNull(uncaught)
     }
 
     @Test fun aSkipButtonThatWorkedIsRememberedAndAskedForFirstNextTime() = runTest {

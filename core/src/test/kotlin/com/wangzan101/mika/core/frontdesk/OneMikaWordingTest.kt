@@ -54,4 +54,9 @@ class OneMikaWordingTest {
         val text = (Conversation.context(turns)!!.parts.single() as Part.Text).text
         assertNoInsideWords("之前几轮", text)
     }
+
+    /** 聊天页历史开头被截掉时折成的摘要(见 `LlmBrain`):同样只说 Mika。 */
+    @Test fun foldedEarlierTurnsShowOnlyMika() {
+        assertNoInsideWords("历史开头被截掉的几轮", LlmBrain.FOLDED_HEADER)
+    }
 }

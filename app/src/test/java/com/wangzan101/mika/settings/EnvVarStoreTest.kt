@@ -34,4 +34,16 @@ class EnvVarStoreTest {
         s.set("A", "")
         assertFalse(s.all().containsKey("A"))
     }
+
+    @Test fun setWithPreviousKeyRenamesInOneWrite() {
+        val s = EnvVarStore(tmp.root)
+        s.set("OLD_KEY", "v1")
+        s.set("B", "2")
+
+        s.set("NEW_KEY", "v2", previousKey = "OLD_KEY")
+        assertEquals(mapOf("NEW_KEY" to "v2", "B" to "2"), EnvVarStore(tmp.root).all())
+
+        s.set("B", "3", previousKey = "NEW_KEY")
+        assertEquals(mapOf("B" to "3"), EnvVarStore(tmp.root).all())
+    }
 }

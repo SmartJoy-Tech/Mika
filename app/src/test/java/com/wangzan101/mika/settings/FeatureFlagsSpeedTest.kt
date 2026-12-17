@@ -7,19 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FeatureFlagsSpeedTest {
-    @Test fun freshInstallTurnsOnDefaultsIncludingReplay() {
-        val f = FeatureFlags(FeatureFlagsCapsuleTest.MemoryPrefs()).speedFlags()
-        assertTrue(f.inlineScreen && f.batchSteps && f.adaptiveVision && f.replay && f.lightSteps && f.tablesAtBirth)
+    private val promoted = SpeedFlags(inlineScreen = true, batchSteps = true, replay = true, lightSteps = true, adaptiveVision = true, tablesAtBirth = true)
+
+    @Test fun freshInstallTurnsOnPromotedSpeedups() {
+        assertEquals(promoted, FeatureFlags(FeatureFlagsCapsuleTest.MemoryPrefs()).speedFlags())
     }
 
-    @Test fun earlierUpgradeOnlyAddsReplayOnce() {
+    @Test fun promotedSpeedupsTurnBackOnOnceAndDeepLinksStayAsTheyWere() {
         val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
-        // 上一版升级过、用户又关掉了连续操作:这次只加上回放、大小模型分工和界面压表,不动别的
-        prefs.edit().putString("speed_flags", "inlineScreen,adaptiveVision").putBoolean("speed_defaults_applied_v2", true).commit()
+        // 以前各版升级都做过,在调试版里关掉了连续操作和回放、开着直接打开页面:转正时六项都打开,直接打开页面照旧
+        prefs.edit().putString("speed_flags", "deepLinks,inlineScreen")
+            .putBoolean("speed_defaults_applied_v2", true).putBoolean("speed_defaults_applied_v3", true)
+            .putBoolean("speed_defaults_applied_v4", true).putBoolean("speed_defaults_applied_v5", true).commit()
         val flags = FeatureFlags(prefs)
-        assertEquals(SpeedFlags(inlineScreen = true, adaptiveVision = true, replay = true, lightSteps = true, tablesAtBirth = true), flags.speedFlags())
-        // 升级之后用户手动关掉回放就保持关闭
+        assertEquals(promoted.copy(deepLinks = true), flags.speedFlags())
+        // 之后评测临时关掉一项,读回来就是关的,不会再被打开
         flags.setSpeed(flags.speedFlags().copy(replay = false))
         assertFalse(FeatureFlags(prefs).speedFlags().replay)
+        assertTrue(FeatureFlags(prefs).speedFlags().batchSteps)
     }
 }

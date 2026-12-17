@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_title">مكالمات هاتفية بالذكاء الاصطناعي</string>
+    <string name="calls_title">مكالمات الذكاء الاصطناعي</string>
     <string name="calls_action_failed">تعذّر تنفيذ إجراء المكالمة. تحقّق من الجاهزية وحاول مجددًا.</string>
     <string name="calls_ai_active">الذكاء الاصطناعي يتولى المكالمة</string>
     <string name="calls_answer_pending">الرد التلقائي قيد الانتظار</string>
@@ -12,12 +12,11 @@
     <string name="calls_sim">شريحة SIM للمكالمات الصادرة</string>
     <string name="calls_default">افتراضي</string>
     <string name="calls_key_missing">لم يتم الإعداد</string>
-    <string name="calls_profile">التحية وهدف المكالمة</string>
     <string name="calls_auto_answer">الرد تلقائيًا على المكالمات الواردة</string>
     <string name="calls_all_incoming">تضمين جميع الأرقام الواردة</string>
     <string name="calls_all_note">يشمل الأرقام غير المدرجة والمتصلين مجهولي الرقم</string>
     <string name="calls_allowlist">الأرقام الواردة المسموح بالرد عليها تلقائيًا</string>
-    <string name="calls_privacy_note">لا يُرسل صوت المكالمة إلى خدمة الصوت المحددة إلا أثناء تولّي الذكاء الاصطناعي لها. لا تُحفظ تسجيلات صوتية. يُحفظ النص مشفّرًا على هذا الهاتف، ويمكن تولّي المكالمة يدويًا في أي وقت.</string>
+    <string name="calls_privacy_note">يُرسل صوت المكالمة إلى خدمة الصوت فقط أثناء تولّي الذكاء الاصطناعي المكالمة. لا يُسجَّل شيء افتراضيًا.</string>
     <string name="calls_history_empty">لا توجد مكالمات بالذكاء الاصطناعي في السجل بعد</string>
     <string name="calls_collapse">طيّ</string>
     <string name="calls_transcript">إظهار نص المكالمة</string>
@@ -33,12 +32,9 @@
     <string name="calls_save">حفظ</string>
     <string name="calls_cancel">إلغاء</string>
     <string name="calls_greeting">التحية</string>
-    <string name="calls_instructions">الغرض والتعليمات</string>
-    <string name="calls_duration">الحد الأقصى للمدة بالذكاء الاصطناعي (0 = بلا حدود، 15–600 ثانية)</string>
+    <string name="calls_greeting_empty">بلا تحية؛ انتظر أن يتكلم الطرف الآخر أولًا</string>
     <string name="calls_speaker">معرّف الصوت في خدمة الصوت المحددة</string>
     <string name="calls_audio_route">مسار صوت المكالمة</string>
-    <string name="calls_audio_verified">تحقّقت من أن الطرفين يسمعان الصوت في مكالمات الذكاء الاصطناعي على هذا الهاتف</string>
-    <string name="calls_verify_note">أجرِ مكالمة اختبار أو ردّ عليها يدويًا أولًا وتحقّق من وصول الصوت في الاتجاهين، ثم فعّل الرد التلقائي.</string>
     <string name="calls_tool_state">حالة المكالمة</string>
     <string name="calls_tool_dial">إجراء مكالمة</string>
     <string name="calls_tool_hangup">إنهاء المكالمة</string>
@@ -63,7 +59,6 @@
     <string name="calls_no_transcript">لم يُحفظ نص لهذه المكالمة.</string>
     <string name="calls_only_list">الأرقام المدرجة في القائمة فقط</string>
     <string name="calls_original_transcript">نص المكالمة</string>
-    <string name="calls_rules">قواعد الرد</string>
     <string name="calls_setup_shell">اتصل بمساعد Mika المدمج أولًا.</string>
     <string name="calls_sim_preferred">بطاقة SIM المفضلة: %1$s</string>
     <string name="calls_sim_unavailable">بطاقة SIM المفضلة غير متاحة. اختر بطاقة أخرى.</string>
@@ -91,6 +86,9 @@
     <string name="calls_history_search">البحث برقم أو نتيجة أو نص المكالمة</string>
     <string name="calls_history_write_failed">تعذر حفظ سجل المكالمات على هذا الهاتف. قد لا تبقى التغييرات الأخيرة.</string>
     <string name="calls_instructions_entry">تعليمات الذكاء الاصطناعي</string>
+    <string name="calls_notes_moved_situation">كل المكالمات</string>
+    <string name="calls_notes_moved_title">ملاحظات المكالمة</string>
+    <string name="calls_instructions_count">%1$d نشطة</string>
     <string name="calls_live_transcript">النص المباشر</string>
     <string name="calls_live_waiting">بانتظار الحديث…</string>
     <string name="calls_cancel_ai_answer">إلغاء رد الذكاء الاصطناعي</string>
@@ -136,8 +134,9 @@
     <string name="calls_default_greeting">مرحباً، أنا ميكا، مساعد المكالمات بالذكاء الاصطناعي. هل هناك أي شيء تود أن أنقله؟</string>
     <string name="calls_task_greeting">مرحباً، أنا ميكا، مساعد المكالمات بالذكاء الاصطناعي. هل الوقت مناسب للتحدث الآن؟</string>
     <string name="calls_closing_line">لقد أوشك وقتنا على الانتهاء، لنختتم المكالمة هنا. مع السلامة.</string>
-    <string name="calls_audio_probe_ready">مسار الصوت جاهز، لكن الصوت ثنائي الاتجاه لا يزال يحتاج إلى مكالمة اختبار فعلية</string>
+    <string name="calls_audio_probe_ready">مسار الصوت جاهز</string>
     <string name="calls_audio_probe_unavailable">تعذّر على المساعد المدمج اكتشاف صوت المكالمة</string>
+    <string name="calls_audio_needs_shell">يجب أن يعمل صوت المكالمات بصلاحية shell، لكن المساعد يعمل بصلاحية root. شغّل Shizuku عبر التصحيح اللاسلكي بدلًا من root، أو اضبط «وسيلة نقل Shell» في Mika على «التصحيح اللاسلكي».</string>
     <string name="calls_history_summary_updated">تم تحديث الملخص</string>
     <string name="calls_voice_briefing_left_foreground">تمت مغادرة الواجهة، لم يتم إجراء المكالمة</string>
     <string name="calls_voice_briefing_greeting">من فضلك أخبرني بالغرض من هذه المكالمة، أنا أستمع.</string>
@@ -152,4 +151,15 @@
     <string name="calls_result_handed_off_to_dialer">تم تسليم المكالمة إلى تطبيق الهاتف</string>
     <string name="calls_result_answer_canceled">تم إلغاء الرد بالذكاء الاصطناعي</string>
     <string name="calls_label_value">%1$s: %2$s</string>
+    <string name="calls_prepare_done">تم إعداد وضع مرافق المكالمات</string>
+    <string name="calls_turned_off_dialer_works">تم إيقاف مكالمات الذكاء الاصطناعي؛ يعمل تطبيق الهاتف كالمعتاد</string>
+    <string name="calls_audio_conflict_hint">إذا كان يُسمع طرف واحد فقط أثناء المكالمات، فقد تكون ميزة أخرى في الهاتف تستخدم صوت المكالمة، مثل التسجيل التلقائي للمكالمات أو مساعد المكالمات بالذكاء الاصطناعي. أوقفها ثم حاول مجددًا.</string>
+    <string name="calls_audio_conflict_hint_xiaomi">في هواتف Xiaomi وRedmi وPOCO: من إعدادات تطبيق الهاتف، أوقف التسجيل التلقائي للمكالمات ومساعد المكالمات بالذكاء الاصطناعي (مكالمات Xiao Ai).</string>
+    <string name="calls_voice_openai_key">مفتاح API OpenAI</string>
+    <string name="calls_audio_check_title">هل سمع الطرفان بعضهما؟</string>
+    <string name="calls_audio_check_text">في مكالمة الذكاء الاصطناعي تلك، هل سمع Mika والطرف الآخر بعضهما؟ يوضح سجل المكالمة ما سُمع.</string>
+    <string name="calls_audio_check_ok">نعم</string>
+    <string name="calls_audio_check_bad">لا</string>
+    <string name="calls_audio_check_off">تم إيقاف الرد التلقائي. جرّب طريقة أخرى في «%1$s» ثم أعد تشغيله.</string>
+    <string name="calls_audio_check_note">بعد أول مكالمة للذكاء الاصطناعي يسألك Mika مرة واحدة هل سمع الطرفان بعضهما؛ وإن لم يحدث يتوقف الرد التلقائي.</string>
 </resources>

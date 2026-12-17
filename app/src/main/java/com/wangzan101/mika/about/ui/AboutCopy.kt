@@ -13,8 +13,6 @@ object AboutCopy {
     const val BETA = "Beta"
 
     val CHECK: String get() = tr(R.string.about_check)
-    val CHECK_SUB: String get() = tr(R.string.about_check_sub)
-    val CHECK_SUB_NEW: String get() = tr(R.string.about_check_sub_new)
     val UP_TO_DATE: String get() = tr(R.string.about_up_to_date)
     val UP_TO_DATE_TOAST: String get() = tr(R.string.about_up_to_date_toast)
     val NO_RELEASE: String get() = tr(R.string.about_no_release)
@@ -24,12 +22,10 @@ object AboutCopy {
     val OFFLINE: String get() = tr(R.string.about_offline)
     val OFFLINE_TOAST: String get() = tr(R.string.about_offline_toast)
     val CHANGELOG: String get() = tr(R.string.about_changelog)
-    val CHANGELOG_SUB: String get() = tr(R.string.about_changelog_sub)
     val CHANGELOG_EMPTY: String get() = tr(R.string.about_changelog_empty)
     val CHANGELOG_ALL: String get() = tr(R.string.about_changelog_all)
 
     val FEEDBACK: String get() = tr(R.string.about_feedback)
-    val FEEDBACK_SUB: String get() = tr(R.string.about_feedback_sub)
     val FEEDBACK_SHEET_SUB: String get() = tr(R.string.about_feedback_sheet_sub)
     val FEEDBACK_GITHUB: String get() = tr(R.string.about_feedback_github)
     val FEEDBACK_GITHUB_SUB: String get() = tr(R.string.about_feedback_github_sub)
@@ -44,7 +40,6 @@ object AboutCopy {
     val QR_SAVE_FAILED: String get() = tr(R.string.about_qr_save_failed)
 
     val FOLLOW: String get() = tr(R.string.about_follow)
-    val FOLLOW_SUB: String get() = tr(R.string.about_follow_sub, MikaLinks.X_HANDLE)
 
     val DIAGNOSTICS: String get() = tr(R.string.diagnostics_copy)
     val DIAGNOSTICS_SUB: String get() = tr(R.string.diagnostics_copy_sub)
@@ -56,9 +51,7 @@ object AboutCopy {
     val DIAGNOSTICS_LOADING: String get() = tr(R.string.diagnostics_loading)
 
     val REPO: String get() = tr(R.string.about_repo)
-    val REPO_SUB: String get() = tr(R.string.about_repo_sub, MikaLinks.REPO_LABEL)
     val GUIDE: String get() = tr(R.string.about_guide)
-    val GUIDE_SUB: String get() = tr(R.string.about_guide_sub)
 
     val DATA_NOTE: String get() = tr(R.string.about_data_note)
     val LICENSE_LINK: String get() = tr(R.string.about_license_link)
@@ -98,6 +91,4 @@ object AboutCopy {
         if (updateVersion != null) CheckValue(available(updateVersion), dot = true, highlight = true)
         else CheckValue(versionName.takeIf { it.isNotEmpty() })
 
-    /** 侧栏「关于 Mika」上的红点。 */
-    fun drawerDot(s: UpdateState): Boolean = s.hasUpdate
 }

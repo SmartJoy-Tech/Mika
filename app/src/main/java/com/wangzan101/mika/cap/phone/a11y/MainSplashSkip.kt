@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.phone.a11y
 
+import com.wangzan101.mika.device.SystemPackages
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
@@ -35,7 +36,7 @@ internal class MainSplashSkip(private val service: ScreenAccessibility, private 
     private val ignored: Set<String> by lazy {
         val home = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
             .mapNotNull { it.activityInfo?.packageName }
-        setOf(service.packageName, "com.android.systemui", "android") + home
+        setOf(service.packageName, SystemPackages.SYSTEM_UI, "android") + home
     }
 
     private val scan = SplashScan(

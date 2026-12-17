@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -28,6 +29,25 @@ class WebInput(private val tab: WebTab) {
         touch(down, down, MotionEvent.ACTION_DOWN, xPx.toFloat(), yPx.toFloat())
         delay(TAP_HOLD_MS)
         touch(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, xPx.toFloat(), yPx.toFloat())
+    }
+
+    /** 在这一点上按住 [holdMs] 毫秒再抬手(长按):手指按下不动,到点抬起。 */
+    suspend fun hold(xPx: Int, yPx: Int, holdMs: Long) {
+        val x = xPx.toFloat()
+        val y = yPx.toFloat()
+        val down = SystemClock.uptimeMillis()
+        touch(down, down, MotionEvent.ACTION_DOWN, x, y)
+        var lifted = false
+        try {
+            delay(holdMs.coerceAtLeast(1))
+            touch(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y)
+            lifted = true
+        } finally {
+            // 等待期间被取消(停止任务、换了动作)时抬起不会发出:补一笔取消,别让页面停在按下态
+            if (!lifted) withContext(NonCancellable + Dispatchers.Main) {
+                dispatchTouch(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, x, y)
+            }
+        }
     }
 
     suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long = 300) {
@@ -71,8 +91,12 @@ class WebInput(private val tab: WebTab) {
     private fun keyEvent(down: Long, at: Long, action: Int, code: Int, meta: Int) =
         KeyEvent(down, at, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
 
-    // 标明是手指:不设工具类型时页面看到的 pointerType 是空串,真手指是 touch
     private suspend fun touch(down: Long, at: Long, action: Int, x: Float, y: Float) = withContext(Dispatchers.Main) {
+        dispatchTouch(down, at, action, x, y)
+    }
+
+    // 必须在主线程调用。标明是手指:不设工具类型时页面看到的 pointerType 是空串,真手指是 touch
+    private fun dispatchTouch(down: Long, at: Long, action: Int, x: Float, y: Float) {
         val props = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }
         val coords = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f }
         val e = MotionEvent.obtain(down, at, action, 1, arrayOf(props), arrayOf(coords), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)

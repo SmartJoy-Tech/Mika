@@ -17,6 +17,18 @@ object SensitiveFilter {
     private const val DIGIT_KEYWORDS = "(?<![A-Za-z])(?:pin|otp)(?![A-Za-z])"
     private const val GAP = "[\\s:：=,，是为叫]{0,4}(?:(?:is|was|are)\\s+)?"
     private const val OWNER = "\\s*(?:就是|是|为)(?:我的|我|用户的)?\\s*"
+    // 关键词和密码之间包着一层的引号
+    private const val OPEN_QUOTE = "[\"'“‘「『]"
+    private const val CLOSE_QUOTE = "[\"'”’」』]"
+    // 密码里的符号:ASCII 可见字符,除字母、数字和引号(撇号是英文缩写 don't / can't 的一部分,不算)
+    private const val SYMBOL = "[!#-&(-/:-@\\[-`{-~]"
+    /**
+     * 带符号的一段密码:字母或数字开头,夹着符号,字母数字合计至少 4 个、至少 1 个字母(P@ssw0rd、Abc@1234、my_pass123)。
+     * 不以字母数字开头的不算（`$DB_PASSWORD`、`<your-password>` 是变量和占位符）;没有字母的不算(「密码为 12-32 位」)。
+     * 各项都用前瞻看,本体只认开头那一个字母数字。
+     */
+    private const val SYMBOL_SECRET =
+        "(?=(?:$SYMBOL*[A-Za-z0-9]){4})(?=[A-Za-z0-9$SYMBOL]*[A-Za-z])[A-Za-z0-9](?=[A-Za-z0-9]*$SYMBOL)"
 
     // 关键词与 4 位以上数字/字母串之间只允许很短的连接(「是」「:」「 is 」),免得一句普通话里的数字被误判
     private val KEYWORD_RULES = listOf(
@@ -24,6 +36,11 @@ object SensitiveFilter {
         Regex("(?<![A-Za-z0-9])[A-Za-z0-9]{4,}$OWNER(?:$KEYWORDS)", RegexOption.IGNORE_CASE),
         Regex("$DIGIT_KEYWORDS$GAP[0-9]{4,}", RegexOption.IGNORE_CASE),
         Regex("(?<![A-Za-z0-9])[0-9]{4,}$OWNER$DIGIT_KEYWORDS", RegexOption.IGNORE_CASE),
+        // 包在引号里的、带符号的密码:上面前两条只认紧跟关键词的连续字母数字,这两种写法漏过去
+        Regex("(?:$KEYWORDS)$GAP$OPEN_QUOTE[A-Za-z0-9]{4,}", RegexOption.IGNORE_CASE),
+        Regex("(?<![A-Za-z0-9])[A-Za-z0-9]{4,}$CLOSE_QUOTE$OWNER(?:$KEYWORDS)", RegexOption.IGNORE_CASE),
+        Regex("(?:$KEYWORDS)$GAP$OPEN_QUOTE?$SYMBOL_SECRET", RegexOption.IGNORE_CASE),
+        Regex("(?<![A-Za-z0-9])(?=(?:$SYMBOL*[A-Za-z0-9]){4})(?=[A-Za-z0-9$SYMBOL]*[A-Za-z])[A-Za-z0-9](?:[A-Za-z0-9]*$SYMBOL)+[A-Za-z0-9$SYMBOL]*$CLOSE_QUOTE?$OWNER(?:$KEYWORDS)", RegexOption.IGNORE_CASE),
     )
     private val ID_NUMBER = Regex("(?<![0-9])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z])")
     // 数字之间允许单个空格或连字符(卡号常分组书写)

@@ -12,4 +12,5 @@
     <string name="confirm_in_app">%1$s에서</string>
     <string name="confirm_target">받는 사람: %1$s</string>
     <string name="confirm_content">내용: %1$s</string>
+    <string name="confirm_allow_task">이번 작업 동안 허용</string>
 </resources>

@@ -3,7 +3,6 @@ package com.wangzan101.mika.core.cap.web
 import com.wangzan101.mika.core.safety.gate.GateTarget
 import com.wangzan101.mika.core.prompt.Feedback
 import com.wangzan101.mika.core.prompt.Prompts
-import com.wangzan101.mika.core.tool.ArgError
 import com.wangzan101.mika.core.tool.Args
 import com.wangzan101.mika.core.tool.Risk
 import com.wangzan101.mika.core.tool.ToolContext
@@ -20,12 +19,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import com.wangzan101.mika.core.workspace.WorkspacePathCheck
 import com.wangzan101.mika.core.screen.uistate.action
-import com.wangzan101.mika.core.screen.uistate.session
+import com.wangzan101.mika.core.screen.uistate.withPortRef
 
-/** 页面脚本给文件选择控件(input type=file)的角色。 */
-private const val FILE_ROLE = "file"
-
-/** 把工作区里的文件交给页面上的文件控件;要点文件控件,和点击一样判不可逆。 */
+/**
+ * 把工作区里的文件交给页面上的文件控件;要点文件控件,和点击一样判不可逆。
+ * 做法是真实点一下、接住页面弹出的文件选择框,所以点的可以是文件输入框本身(role file),也可以是页面自己做的「选择文件」按钮
+ * (常见写法把真正的输入框藏起来,读屏里没有它);点了没弹出选择框时端口报 upload_not_opened。
+ */
 internal object Upload : WebTool {
     override val verb = Verb.Upload
     override val label = "上传文件"
@@ -36,7 +36,7 @@ internal object Upload : WebTool {
     override val def = ToolDef("web_upload",
         Prompts.tool("web_upload", "max_files" to UPLOAD_MAX_FILES, "workspace" to WORKSPACE_PREFIX),
         mapOf(
-            "ref" to str("ref of the file control from the latest web_observe/web_list_elements."),
+            "ref" to str("ref of the file input (role file) or of the page's own button for choosing files, from the latest web_observe/web_list_elements."),
             "snapshotId" to str("snapshotId of that web_observe/web_list_elements result."),
             "paths" to buildJsonObject {
                 put("type", "array"); put("description", "1-$UPLOAD_MAX_FILES workspace paths, e.g. /workspace/inbox/photo.jpg.")
@@ -47,10 +47,6 @@ internal object Upload : WebTool {
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
         val ref = a.ref()!!
         val paths = a.strList("paths", 1, UPLOAD_MAX_FILES)!!.map(String::trim)
-        val target = ctx.session.recentSnapshots.lastOrNull { it.snapshotId == ref.second }?.elements?.firstOrNull { it.ref == ref.first }
-        if (target != null && target.role != FILE_ROLE) {
-            throw ArgError("ref", "${ref.first} is a ${target.role}, not a file control; pass the ref of the file input (role $FILE_ROLE)")
-        }
         // 没接工作区检查时一律当越界:宁可传不了,不能把工作区外的文件交给页面
         val pathCheck = ctx.workspacePath ?: { WorkspacePathCheck.Outside }
         for (p in paths) {
@@ -62,7 +58,8 @@ internal object Upload : WebTool {
                 WorkspacePathCheck.Ok -> Unit
             }
         }
-        return ctx.action(ctx.web!!.upload(ref.first, ref.second, paths))
+        // 稳定编号开着时,模型手里的编号要先换回端口编号与端口那一屏;过期原因原样交给统一的 ref_expired
+        return ctx.withPortRef(ref) { r -> ctx.action(ctx.web!!.upload(r!!.first, r.second, paths)) }
     }
 
     /** /workspace/ 下、没有 . 和 .. 段、没有连续斜杠的路径;其余交给 app 侧规范化后再判。 */

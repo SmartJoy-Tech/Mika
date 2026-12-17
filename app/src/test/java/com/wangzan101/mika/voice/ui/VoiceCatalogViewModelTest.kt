@@ -30,8 +30,10 @@ import com.wangzan101.mika.voice.model.VoiceCatalogStore
 import com.wangzan101.mika.voice.model.voiceTestEnvironment
 import com.wangzan101.mika.voice.model.voiceTestProvider
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -90,28 +92,36 @@ class VoiceCatalogViewModelTest {
         playAudio: suspend (ByteArray, String) -> Unit = { _, _ -> },
     ) = VoiceCatalogViewModel(env, VoiceAccountManager(env.catalog, testStore()), probe, scope, playAudio, io)
 
+    /** 录音一直等着 [gate],放开后才说出「hello」。 */
+    private fun gatedProbe(env: VoiceModelEnvironment, gate: CompletableDeferred<Unit>) = VoiceModelProbe(
+        env,
+        startStt = { FakeSession(flow { gate.await(); emit(SpeechEvent.Final("hello")) }) },
+        synthesize = { _, _ -> TtsResponse(byteArrayOf(), "audio/wav") },
+        connectRealtime = {},
+    )
+
     @Test fun `late probe cannot verify changed configuration`() = runTest {
         val env = environment()
-        val viewModel = viewModel(env, backgroundScope, StandardTestDispatcher(testScheduler))
-        val pending = viewModel.probeAsync(ref)
-        viewModel.updateEndpoint(ref, "https://new.example")
-        pending.complete(ProbeResult.Success)
+        val gate = CompletableDeferred<Unit>()
+        val viewModel = viewModel(env, backgroundScope, StandardTestDispatcher(testScheduler), gatedProbe(env, gate))
+        viewModel.verifyStt(ref)
+        runCurrent()
+        val model = env.catalog.requireModel(ref)
+        env.catalog.upsertModel(model.copy(stt = model.stt!!.copy(endpoint = "https://new.example")))
+        gate.complete(Unit)
+        runCurrent()
         assertEquals(VoiceVerification.Unverified, env.catalog.verification(ref))
     }
 
-    @Test fun `a current probe success marks the model verified`() = runTest {
+    @Test fun `a stopped probe leaves verification unchanged`() = runTest {
         val env = environment()
-        val viewModel = viewModel(env, backgroundScope, StandardTestDispatcher(testScheduler))
-        val pending = viewModel.probeAsync(ref)
-        pending.complete(ProbeResult.Success)
-        assertEquals(VoiceVerification.Verified, env.catalog.verification(ref))
-    }
-
-    @Test fun `a cancelled probe leaves verification unchanged`() = runTest {
-        val env = environment()
-        val viewModel = viewModel(env, backgroundScope, StandardTestDispatcher(testScheduler))
-        val pending = viewModel.probeAsync(ref)
-        pending.cancel()
+        val gate = CompletableDeferred<Unit>()
+        val viewModel = viewModel(env, backgroundScope, StandardTestDispatcher(testScheduler), gatedProbe(env, gate))
+        viewModel.verifyStt(ref)
+        runCurrent()
+        viewModel.stopProbe(ref)
+        gate.complete(Unit)
+        runCurrent()
         assertEquals(VoiceVerification.Unverified, env.catalog.verification(ref))
     }
 
@@ -195,7 +205,9 @@ class VoiceCatalogViewModelTest {
         viewModel.deleteModel(TtsSelectionController.SYSTEM_TTS_REF)
         assertTrue(env.catalog.state.value.models.any { it.id == "system-tts" })
 
-        viewModel.deleteService(SttSelectionController.SYSTEM_STT_SERVICE.id)
+        var deleteResult: Boolean? = null
+        viewModel.deleteService(SttSelectionController.SYSTEM_STT_SERVICE.id) { deleteResult = it }
+        assertEquals(false, deleteResult)
         assertTrue(env.catalog.state.value.services.any { it.id == "android-system" })
     }
 
@@ -425,5 +437,37 @@ class VoiceCatalogViewModelTest {
         advanceTimeBy(SttSilencePolicy.HARD_TIMEOUT_MS)
         runCurrent()
         assertEquals("a released recording is never cancelled by the timer", 0, session.cancels)
+    }
+
+    /**
+     * 「保存并测试」在点按里同步开始测试:配置解析不出来(这里是借用的对话账号已经不在)时,开始测试这一步不能抛
+     * (抛在点按里就是闪退),三种能力都照样开测,原因在后台报出来,显示成失败。
+     */
+    @Test fun `a probe whose account cannot be resolved fails on screen instead of throwing`() = runTest {
+        val catalog = VoiceCatalogStore(MemoryVoiceCatalogBackend(), migrated = true)
+        catalog.upsertService(VoiceService("provider:gone", "Gone", VoiceAccount.ExistingProvider("gone")))
+        catalog.upsertModel(
+            VoiceModel(
+                "provider:gone", "m1", "M1",
+                stt = SttBinding(SttProtocol.AudioTranscriptions), tts = TtsBinding(TtsProtocol.OpenAiSpeech),
+            ),
+        )
+        val env = voiceTestEnvironment(catalog, FakeVoiceProviderAccountSource())
+        val probe = VoiceModelProbe(
+            env,
+            startStt = { throw VoiceModelError.MissingAccount("gone") },
+            synthesize = { _, _ -> throw VoiceModelError.MissingAccount("gone") },
+            connectRealtime = { throw VoiceModelError.MissingAccount("gone") },
+        )
+        val vm = viewModel(env, backgroundScope, StandardTestDispatcher(testScheduler), probe)
+        val stt = VoiceModelRef("provider:gone", "m1", VoiceCapability.STT)
+        val tts = VoiceModelRef("provider:gone", "m1", VoiceCapability.TTS)
+        vm.verifyStt(stt)
+        runCurrent()
+        assertTrue(vm.probeState(stt) is VoiceProbeUi.Failed)
+        vm.verifyTts(tts, TtsRequest("hi"))
+        runCurrent()
+        assertTrue(vm.probeState(tts) is VoiceProbeUi.Failed)
+        assertEquals(VoiceVerification.Unverified, env.catalog.verification(stt))
     }
 }

@@ -8,6 +8,8 @@ import com.wangzan101.mika.core.cap.mcp.McpStdioLauncher
 import com.wangzan101.mika.core.cap.mcp.McpStdioProcess
 import com.wangzan101.mika.core.run.ResourceScope
 import com.wangzan101.mika.core.workspace.SandboxTree
+import com.wangzan101.mika.i18n.ResFileTexts
+import com.wangzan101.mika.i18n.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -27,6 +29,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +52,21 @@ class McpServerStoreTest {
     }
 
     private fun store() = McpServerStore(tmp.root, ReverseCipher(), OkHttpClient())
+
+    @Test fun oauthCallbackPageFollowsUiLanguage() {
+        val prev = UiText.source
+        try {
+            UiText.source = ResFileTexts.english
+            val s = store()
+            assertTrue(s.oauthPage(true).contains("Sign-in complete. You can return to Mika."))
+            assertTrue(s.oauthPage(false).contains("Sign-in failed. Return to Mika and try again."))
+            assertFalse(Regex("[\\u4e00-\\u9fff]").containsMatchIn(s.oauthPage(true) + s.oauthPage(false)))
+            UiText.source = ResFileTexts.chinese
+            assertTrue(s.oauthPage(true).contains("登录成功"))
+        } finally {
+            UiText.source = prev
+        }
+    }
 
     @Test fun addsKeepsAndEncryptsToken() {
         val s = store()
@@ -298,9 +316,10 @@ class McpServerStoreTest {
             s.update(cf.copy(url = fast.url("/mcp").newBuilder().host("127.0.0.1").build().toString(), allowLocalHttp = true)).getOrThrow()
             val cs = s.add(McpServerConfig(name = "silent", url = "", transport = "stdio", command = "silent", timeoutSec = 600)).getOrThrow()
             val started = System.nanoTime()
-            val connections = s.connections(budgetMs = 1_500)
+            // 时限要宽到忙的机器上快的那个也一定连得上(它和时限是真实时间赛跑);上界只证明没等慢的那个
+            val connections = s.connections(budgetMs = 3_000)
             val tookMs = (System.nanoTime() - started) / 1_000_000
-            assertTrue("took $tookMs ms", tookMs < 5_000)
+            assertTrue("took $tookMs ms", tookMs < 15_000)
             assertEquals(listOf(cf.id), connections.connections.map { it.endpoint.serverId })
             assertEquals(listOf(cs.id), connections.failures.map { it.first })
             assertFalse(s.health.value.getValue(cs.id).ok)
@@ -319,6 +338,34 @@ class McpServerStoreTest {
         assertTrue(s.add(McpServerConfig(name = "local", url = "", transport = "stdio", command = "python3 /root/server.py")).isSuccess)
         assertTrue(s.add(McpServerConfig(name = "bad", url = "", transport = "stdio", command = " ")).isFailure)
         assertTrue(s.add(McpServerConfig(name = "bad", url = "", transport = "stdio", command = "a\nb")).isFailure)
+    }
+
+    @Test fun timeoutRangeFollowsTransport() {
+        val s = store()
+        fun remote(timeoutSec: Int, transport: String = "streamable-http") =
+            McpServerConfig(name = "r", url = "https://example.com/mcp", transport = transport, timeoutSec = timeoutSec)
+        val local = McpServerConfig(name = "l", url = "", transport = "stdio", command = "python3 /root/server.py")
+        assertEquals(null, s.validate(remote(600)))
+        assertNotNull("http 900 s", s.validate(remote(900)))
+        assertNotNull("http-sse 900 s", s.validate(remote(900, transport = "http-sse")))
+        assertNotNull("http 0 s", s.validate(remote(0)))
+        assertEquals(null, s.validate(local.copy(timeoutSec = 3600)))
+        assertNotNull("stdio 3601 s", s.validate(local.copy(timeoutSec = 3601)))
+        assertTrue(s.add(remote(900)).isFailure)
+        assertTrue(s.servers.value.isEmpty())
+    }
+
+    @Test fun storedConfigWithOutOfRangeTimeoutStillLoads() = runBlocking {
+        val id = "old-timeout"
+        File(tmp.root, "mcp-servers.json").writeText("""[{"id":"$id","name":"Old","url":"https://old.example/mcp","timeoutSec":900}]""")
+        val s = store()
+        val config = s.servers.value.single()
+        assertEquals(900, config.timeoutSec)
+        // 旧配置照常读出、可以停用;测试连接按校验规则报错,不发请求
+        s.setEnabled(id, false)
+        assertEquals(false, s.servers.value.single().enabled)
+        val tested = s.test(config)
+        assertTrue(tested.exceptionOrNull()?.message.orEmpty(), tested.exceptionOrNull()?.message.orEmpty().contains("1..600"))
     }
 
     @Test fun oauthTokensAreEncryptedAndSurviveRestart() {
@@ -610,5 +657,160 @@ class McpServerStoreTest {
         assertTrue(s.secrets(old.id).isEmpty())
         assertEquals(null, s.oauthTokens(old.id))
         assertEquals(1, s.servers.value.size)
+    }
+
+    @Test fun removeClearsHealth() = runBlocking {
+        val server = MockWebServer().also { it.start() }
+        try {
+            scriptTools(server, "search")
+            val s = store()
+            val added = s.add("demo", "https://localhost/mcp").getOrThrow()
+            val config = added.copy(url = server.url("/mcp").newBuilder().host("127.0.0.1").build().toString(), allowLocalHttp = true)
+            s.update(config).getOrThrow()
+            s.test(config).getOrThrow()
+            assertTrue(s.health.value.containsKey(config.id))
+
+            s.remove(config.id)
+            assertFalse(s.health.value.containsKey(config.id))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun updateConnectionFieldClearsStaleHealth() = runBlocking {
+        val server = MockWebServer().also { it.start() }
+        try {
+            scriptTools(server, "search")
+            val s = store()
+            val added = s.add("demo", "https://localhost/mcp").getOrThrow()
+            val config = added.copy(url = server.url("/mcp").newBuilder().host("127.0.0.1").build().toString(), allowLocalHttp = true)
+            s.update(config).getOrThrow()
+            s.test(config).getOrThrow()
+            assertTrue(s.health.value.containsKey(config.id))
+
+            // Changing display name only preserves cached health.
+            s.update(config.copy(name = "Demo Renamed")).getOrThrow()
+            assertTrue(s.health.value.containsKey(config.id))
+
+            // Changing URL invalidates stale health.
+            s.update(config.copy(name = "Demo Renamed", url = "https://other.example/mcp")).getOrThrow()
+            assertFalse(s.health.value.containsKey(config.id))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun clearTokenRemovesTokenClearsHealthAndStopsAuthHeader() = runBlocking {
+        val server = MockWebServer().also { it.start() }
+        try {
+            val s = store()
+            val addedA = s.add("Demo", "https://localhost/mcp", "secret-token").getOrThrow()
+            val addedB = s.add("Other", "https://other.example/mcp", "other-token").getOrThrow()
+            val configA = addedA.copy(
+                url = server.url("/mcp").newBuilder().host("127.0.0.1").build().toString(),
+                allowLocalHttp = true,
+            )
+            s.update(configA).getOrThrow()
+            assertTrue(s.hasToken(addedA.id))
+            assertEquals("secret-token", s.token(addedA.id))
+            assertTrue(addedA.id in s.savedTokenIds.value)
+            assertTrue(addedB.id in s.savedTokenIds.value)
+
+            scriptTools(server, "private_tool")
+            val before = s.test(configA).getOrThrow()
+            assertEquals(listOf("private_tool"), before.tools)
+            repeat(3) {
+                assertEquals("Bearer secret-token", server.takeRequest().getHeader("Authorization"))
+            }
+            assertTrue(s.health.value.getValue(addedA.id).ok)
+            assertEquals(listOf("private_tool"), s.health.value.getValue(addedA.id).tools)
+
+            s.setToken(addedA.id, "rotated-token")
+            assertEquals("rotated-token", s.token(addedA.id))
+            assertTrue(s.hasToken(addedA.id))
+            assertNull(s.health.value[addedA.id])
+
+            scriptTools(server, "rotated_tool")
+            s.test(configA).getOrThrow()
+            repeat(3) {
+                assertEquals("Bearer rotated-token", server.takeRequest().getHeader("Authorization"))
+            }
+            assertNotNull(s.health.value[addedA.id])
+
+            s.clearToken(addedA.id)
+            assertNull(s.token(addedA.id))
+            assertFalse(s.hasToken(addedA.id))
+            assertFalse(addedA.id in s.savedTokenIds.value)
+            assertNull(s.health.value[addedA.id])
+            assertEquals("other-token", s.token(addedB.id))
+            assertTrue(s.hasToken(addedB.id))
+
+            val secretsBytes = File(tmp.root, "mcp-server-secrets.bin").readBytes()
+            assertFalse(String(secretsBytes, Charsets.UTF_8).contains("rotated-token"))
+
+            val reopened = store()
+            assertNull(reopened.token(addedA.id))
+            assertFalse(reopened.hasToken(addedA.id))
+            assertFalse(addedA.id in reopened.savedTokenIds.value)
+            assertEquals("other-token", reopened.token(addedB.id))
+            assertTrue(addedB.id in reopened.savedTokenIds.value)
+
+            scriptTools(server, "public_tool")
+            val after = reopened.test(configA).getOrThrow()
+            assertEquals(listOf("public_tool"), after.tools)
+            repeat(3) {
+                assertNull(server.takeRequest().getHeader("Authorization"))
+            }
+
+            reopened.remove(addedB.id)
+            assertFalse(addedB.id in reopened.savedTokenIds.value)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun clearTokenAndSavedTokenIdsIgnoreOAuthAndPresetSecrets() {
+        val s = store()
+        val custom = s.add("Custom", "https://custom.example/mcp").getOrThrow()
+
+        val oauthServer = s.add(McpServerConfig(name = "OAuth", url = "https://oauth.example/mcp", auth = "oauth")).getOrThrow()
+        s.setOAuthTokens(
+            oauthServer.id,
+            McpOAuthTokens(accessToken = "oauth-at", clientId = "cid", tokenEndpoint = "https://oauth.example/token"),
+        )
+
+        val presetSnapshot = McpPreset(
+            id = "demo", name = "Demo", summary = McpCopy(mapOf("en" to "Demo")),
+            category = "data", transport = "streamable-http", auth = "fields",
+            endpoint = "https://demo.example/mcp",
+            fields = listOf(McpPresetField("apiKey", McpCopy(mapOf("en" to "API key")), secret = true, required = true, target = "bearer")),
+            officialSource = "https://demo.example/docs",
+        )
+        val presetServer = s.add(
+            McpServerConfig(
+                name = "Demo", url = presetSnapshot.endpoint, auth = "fields",
+                presetId = presetSnapshot.id, presetSnapshot = presetSnapshot,
+            ),
+        ).getOrThrow()
+        s.setSecret(presetServer.id, "apiKey", "preset-secret")
+
+        assertFalse(s.hasToken(oauthServer.id))
+        assertFalse(oauthServer.id in s.savedTokenIds.value)
+        assertFalse(s.hasToken(presetServer.id))
+        assertFalse(presetServer.id in s.savedTokenIds.value)
+
+        s.setToken(custom.id, "first")
+        assertTrue(s.hasToken(custom.id))
+        assertTrue(custom.id in s.savedTokenIds.value)
+
+        s.setToken(custom.id, "   ")
+        assertNull(s.token(custom.id))
+        assertFalse(s.hasToken(custom.id))
+        assertFalse(custom.id in s.savedTokenIds.value)
+
+        s.clearToken(oauthServer.id)
+        s.clearToken(presetServer.id)
+        assertEquals("oauth-at", s.oauthTokens(oauthServer.id)?.accessToken)
+        assertEquals("preset-secret", s.secret(presetServer.id, "apiKey"))
     }
 }

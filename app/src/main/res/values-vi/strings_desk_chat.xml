@@ -24,7 +24,11 @@
     <string name="desk_need_takeover_foot">Sau khi bạn nhấn xong trên màn hình, tôi sẽ tiếp tục.</string>
     <string name="desk_need_stop">Dừng tác vụ này</string>
     <string name="desk_tray_stop">Dừng</string>
-    <string name="desk_tray_detail">Xem toàn bộ quá trình ›</string>
     <string name="chat_menu_tasks">Tác vụ trong cuộc trò chuyện này</string>
     <string name="desk_tasks_empty">Chưa có tác vụ nào được giao trong cuộc trò chuyện này.</string>
+    <string name="desk_card_earlier">%1$d bước trước đó</string>
+    <string name="desk_card_detail">Xem quá trình ›</string>
+    <string name="desk_pill_many">%1$d việc đang làm</string>
+    <string name="desk_pill_waiting">· %1$d việc cần bạn</string>
+    <string name="desk_card_preparing">Đang chuẩn bị</string>
 </resources>

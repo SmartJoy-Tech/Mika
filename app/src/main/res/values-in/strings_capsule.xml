@@ -23,7 +23,6 @@
     <string name="capsule_stopped">Dihentikan</string>
     <string name="capsule_stop">Hentikan</string>
     <string name="capsule_expand">Buka tugas ini</string>
-    <string name="capsule_talk">Bicara dengan Mika</string>
     <string name="capsule_swap_side">Pindah ke sisi lain</string>
     <string name="capsule_desc_needs">%1$s, ketuk untuk menangani</string>
     <string name="capsule_desc_running">Mika sedang bekerja: %1$s, ketuk untuk melihat detail</string>
@@ -48,4 +47,22 @@
     <string name="and_more">" dan lainnya"</string>
     <string name="capsule_hide">Matikan kapsul</string>
     <string name="capsule_hidden_hint">Kapsul mengambang dimatikan. Aktifkan lagi di %1$s › %2$s.</string>
+    <string name="capsule_hidden_hint_tile">Kapsul mengambang dimatikan. Aktifkan lagi di %1$s › %2$s, atau ketuk ubin “%3$s” di Setelan Cepat.</string>
+    <string name="region_capture_action">Ambil area</string>
+    <string name="region_capture_cancel">Batal</string>
+    <string name="region_capture_undo">Urungkan</string>
+    <string name="region_capture_done">Selesai</string>
+    <string name="region_capture_redraw">Gambar ulang</string>
+    <string name="region_capture_edit">Edit</string>
+    <string name="region_capture_mosaic">Mosaik</string>
+    <string name="region_capture_mark">Tanda</string>
+    <string name="region_capture_box">Kotak</string>
+    <string name="region_capture_circle">Lingkaran</string>
+    <string name="region_capture_arrow">Panah</string>
+    <string name="region_capture_text">Teks</string>
+    <string name="region_capture_text_hint">Ketik teks</string>
+    <string name="region_capture_frozen">Layar dibekukan</string>
+    <string name="region_capture_rotated">Layar berputar, jadi pengambilan area ini dibatalkan</string>
+    <string name="capsule_look_group">Tampilan</string>
+    <string name="capsule_assistant_group">Panggil Mika tanpa kapsul</string>
 </resources>

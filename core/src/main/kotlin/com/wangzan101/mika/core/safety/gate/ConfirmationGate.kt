@@ -7,7 +7,6 @@ import com.wangzan101.mika.core.screen.uistate.ScreenSnapshot
 import com.wangzan101.mika.core.screen.uistate.UiElement
 import java.math.BigDecimal
 import kotlin.math.abs
-import com.wangzan101.mika.core.tool.Verb
 
 /** 模型申报的一次要花钱的操作;字段已去首尾空白、截短,界面上照此显示。[app] 是包名。 */
 data class ConfirmationRequest(val action: IrrevAction, val target: String, val content: String, val amount: String?, val app: String)
@@ -31,29 +30,38 @@ sealed interface Permit {
 }
 
 /**
- * 用户对一次要花钱的操作的同意(询问时只有付款要问):只放行紧接着的那一个匹配操作。
+ * 用户对一次要问的操作(花钱、拨号、重置清空)的同意:放行它给的那一个匹配操作。
  * 同意绑定申报内容:同一前台 App、同类动作、对象出现在屏上(发送时在标题栏),发送时要发的字与申报相等,
  * 应付上下文里申报的金额在屏上;普通页面上的价格、待遇和区间不是应付金额,不参与核对;
- * 下一次命中的不可逆操作无论对不对得上都用掉它。中间做了打字以外的写操作(包括返回、打开 App)、
- * 或过了 [MAX_STEPS] 步,同意作废。只能同意这一次;只在一次任务内有效,任务开始和结束时 [reset]。
+ * 下一次要问的操作无论对不对得上都用掉它。中间点别处、滑动、返回都不作废它(同意的是那一步本身)。
+ * 只能同意这一次;只在一次任务内有效,任务开始和结束时 [reset]。
+ * 例外:能「这次任务内同类都允许」的确认(见 [com.wangzan101.mika.core.action.Risk.taskWide])用户这样选了之后,
+ * 同类([sameKind])的下一步不再问([allowsForTask]),同样到任务结束为止。
  * 任务循环和界面回答可能在不同线程,读写都加锁。
  */
 class ConfirmationGate {
-    private class Grant(val request: ConfirmationRequest, val step: Int)
-
     private var pending: ConfirmationRequest? = null
-    private var grant: Grant? = null
+    private var grant: ConfirmationRequest? = null
     private val declined = mutableSetOf<Pair<IrrevAction, String>>()
+    /** 正在问的那次能不能选「这次任务内同类都允许」。 */
+    private var pendingTaskWide = false
+    /** 这次任务内用户同意过「同类都允许」的那几类。 */
+    private val taskGrants = mutableSetOf<SameKind>()
 
-    @Synchronized fun declare(req: ConfirmationRequest, foregroundApp: String?): DeclareResult {
+    /** [taskWide]:这次确认给不给「这次任务内同类都允许」(见 [com.wangzan101.mika.core.action.Risk.taskWide])。 */
+    @Synchronized fun declare(req: ConfirmationRequest, foregroundApp: String?, taskWide: Boolean = false): DeclareResult {
         if (req.action == IrrevAction.pay) return DeclareResult.Unsupported
         if (req.action to req.app in declined) return DeclareResult.Declined
         if (foregroundApp == null || foregroundApp != req.app) return DeclareResult.Mismatch
         pending = req
+        pendingTaskWide = taskWide
         return DeclareResult.Pending
     }
 
-    /** [step] 是回答所在的步数,过期按它算。 */
+    /** 这一步(工具声明要问的申报)属于用户这次任务里已经同意过「同类都允许」的那类。 */
+    @Synchronized fun allowsForTask(ask: ConfirmationRequest): Boolean = sameKind(ask) in taskGrants
+
+    /** [step] 是回答所在的步数(同意不按步数过期,参数只为调用方一致)。 */
     fun decide(approved: Boolean, step: Int = 0) {
         decide(if (approved) ConfirmChoice.Once else ConfirmChoice.Deny, step)
     }
@@ -66,7 +74,8 @@ class ConfirmationGate {
             declined += req.action to req.app
             return
         }
-        grant = Grant(req, step)
+        // 本任务内同类都允许:记成这一类,不另留一次性同意(否则这次放行没用掉它,会留到别的一步上对不上)
+        if (choice == ConfirmChoice.Task && pendingTaskWide) taskGrants += sameKind(req) else grant = req
     }
 
     /**
@@ -77,10 +86,9 @@ class ConfirmationGate {
     @Synchronized fun permits(hit: Irreversible, screen: ScreenSnapshot?, step: Int, typing: String? = null, seen: List<String> = emptyList()): Permit {
         val g = grant ?: return Permit.NoGrant
         grant = null
-        val r = g.request
+        val r = g
         val reason = when {
             hit.action == IrrevAction.pay -> "payment is never approved here"
-            step - g.step > MAX_STEPS -> "the approval expired ($MAX_STEPS steps)"
             hit.action != r.action -> "approved ${r.action.name} but this step is ${hit.action.name}"
             screen?.packageName == null || screen.packageName != r.app -> "approved in ${r.app} but the screen shows ${screen?.packageName ?: "unknown"}"
             !targetShown(r, screen) && !(textless(screen) && seenShows(r, seen)) -> "the target \"${r.target}\" is not shown " + (if (r.action == IrrevAction.send) "in the title area" else "on the screen")
@@ -99,8 +107,7 @@ class ConfirmationGate {
         val g = grant ?: return Permit.NoGrant
         grant = null
         return when {
-            step - g.step > MAX_STEPS -> Permit.Mismatch("the approval expired ($MAX_STEPS steps)")
-            g.request != ask -> Permit.Mismatch("approved a different action than this one")
+            g != ask -> Permit.Mismatch("approved a different action than this one")
             else -> Permit.Allowed
         }
     }
@@ -114,22 +121,17 @@ class ConfirmationGate {
         return t.length >= 2 && seen.any { t in norm(it) }
     }
 
-    /** 执行了一个写操作:打字和清空输入框不影响同意,其余(点别处、滑动、返回、打开 App)让它作废。 */
     /** 有一次已同意、还没用掉的操作。 */
     val hasGrant: Boolean @Synchronized get() = grant != null
 
     /** 用户同意了、还没被用掉的那次操作;没有为 null。 */
-    val granted: ConfirmationRequest? @Synchronized get() = grant?.request
-
-    /** [verb]:刚执行的写操作做的动作;输入、清空不作废同意(同意的就是要输入的这一步)。 */
-    @Synchronized fun noteWrite(verb: Verb?) {
-        if (verb !in KEEPS_GRANT) grant = null
-    }
+    val granted: ConfirmationRequest? @Synchronized get() = grant
 
     @Synchronized fun reset() {
         pending = null
         grant = null
         declined.clear()
+        taskGrants.clear()
     }
 
     /**
@@ -222,9 +224,12 @@ class ConfirmationGate {
 
     private fun norm(s: String) = s.filterNot { it.isWhitespace() }.lowercase()
 
+    /** 「同类」:同一种动作、同一个 App(或能力)、同一个对象;内容不算(每次存的文件名、发的字可以不同)。 */
+    data class SameKind(val action: IrrevAction, val app: String, val target: String)
+
     companion object {
-        /** 同意后过了这么多步还没用就作废。 */
-        const val MAX_STEPS = 3
+        fun sameKind(r: ConfirmationRequest) = SameKind(r.action, r.app, r.target.trim())
+
         const val MATCH_CHARS = 20
         /** 发送对象要在这条线(0–999)以上:屏幕顶部约 15% 的标题栏。 */
         const val TITLE_BAND = 150
@@ -234,6 +239,5 @@ class ConfirmationGate {
         private val TOTAL_LABELS = IrreversibleDetector.TOTAL_LABELS
         private val DISCOUNTS = listOf("优惠", "减", "抵扣", "运费", "券", "红包", "已省")
         private const val DISCOUNT_WINDOW = 4
-        private val KEEPS_GRANT = setOf(Verb.TypeText, Verb.ClearText)
     }
 }

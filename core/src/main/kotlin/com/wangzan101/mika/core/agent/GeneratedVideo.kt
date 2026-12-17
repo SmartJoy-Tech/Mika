@@ -5,6 +5,7 @@ package com.wangzan101.mika.core.agent
  * [durationMs]/[width]/[height] 从成品里读，读不出来时为 null / 0；[prompt] 是当时的描述（只给界面看）；
  * [atMs] 是生成时刻。只记路径，不把视频字节存进对话文件。
  */
+@kotlinx.serialization.Serializable
 data class GeneratedVideo(
     val path: String,
     val durationMs: Long? = null,

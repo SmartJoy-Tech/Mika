@@ -8,6 +8,8 @@
     <string name="export_format_markdown">Markdown</string>
     <string name="export_format_json">JSON</string>
     <string name="export_format_html">HTML</string>
+    <string name="export_format_pdf">PDF</string>
+    <string name="export_pdf_note">システムの印刷画面が開きます。「PDF 形式で保存」を選んでください。</string>
     <string name="export_include_tool_steps">ツール手順</string>
     <string name="export_include_attachments">添付ファイル</string>
     <string name="export_include_screens">スクリーンショット</string>

@@ -24,7 +24,6 @@
     <string name="capsule_stopped">Durduruldu</string>
     <string name="capsule_stop">Bunu yapmayı bırak</string>
     <string name="capsule_expand">Bu görevi genişlet</string>
-    <string name="capsule_talk">Mika\'yla konuş</string>
     <string name="capsule_swap_side">Diğer tarafa taşı</string>
     <string name="capsule_desc_needs">%1$s, halletmek için dokunun</string>
     <string name="capsule_desc_running">Mika çalışıyor: %1$s, ayrıntılar için dokunun</string>
@@ -50,4 +49,22 @@
     <string name="and_more">" ve daha fazlası"</string>
     <string name="capsule_hide">Kapsülü kapat</string>
     <string name="capsule_hidden_hint">Yüzen kapsül kapatıldı. %1$s › %2$s\'de yeniden açabilirsiniz.</string>
+    <string name="capsule_hidden_hint_tile">Yüzen kapsül kapatıldı. %1$s › %2$s bölümünden ya da Hızlı Ayarlar\'daki “%3$s” kutucuğuna dokunarak yeniden açabilirsiniz.</string>
+    <string name="region_capture_action">Bir bölge yakala</string>
+    <string name="region_capture_cancel">İptal</string>
+    <string name="region_capture_undo">Geri al</string>
+    <string name="region_capture_done">Bitti</string>
+    <string name="region_capture_redraw">Yeniden çiz</string>
+    <string name="region_capture_edit">Düzenle</string>
+    <string name="region_capture_mosaic">Mozaik</string>
+    <string name="region_capture_mark">İşaret</string>
+    <string name="region_capture_box">Kutu</string>
+    <string name="region_capture_circle">Daire</string>
+    <string name="region_capture_arrow">Ok</string>
+    <string name="region_capture_text">Metin</string>
+    <string name="region_capture_text_hint">Metin yazın</string>
+    <string name="region_capture_frozen">Ekran donduruldu</string>
+    <string name="region_capture_rotated">Ekran döndü, bu bölge yakalama iptal edildi</string>
+    <string name="capsule_look_group">Görünüm</string>
+    <string name="capsule_assistant_group">Kapsül olmadan Mika’yı çağır</string>
 </resources>

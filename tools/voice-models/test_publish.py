@@ -1,13 +1,17 @@
 """Tests for the voice-pack publish script; network and gh are faked, so nothing is downloaded or uploaded."""
 
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("publish", HERE / "publish.py")
@@ -18,7 +22,7 @@ spec.loader.exec_module(publish)
 REPO = HERE.parent.parent
 PACKS = HERE / "packs.json"
 CATALOG = REPO / "app" / "src" / "main" / "assets" / "voice-models" / "catalog.json"
-APP_LANGUAGES = {"zh-Hans", "zh-Hant", "ar", "fa", "en", "ja", "ko", "es", "pt", "ru", "id", "tr", "vi"}
+APP_LANGUAGES = {"zh-Hans", "zh-Hant", "ar", "fa", "en", "ja", "ko", "es", "pt", "ru", "id", "tr", "vi", "ug", "ug-Latn"}
 
 
 def sha(data):
@@ -219,10 +223,10 @@ class CommittedCatalogTest(unittest.TestCase):
         tags = [tag for pack in self.catalog["packs"] for tag in pack["recommendedFor"]]
         self.assertEqual(len(tags), len(set(tags)))
 
-    def test_four_packs_with_optional_whisper_small(self):
+    def test_five_packs_with_optional_whisper_small(self):
         ids = [pack["id"] for pack in self.catalog["packs"]]
-        self.assertEqual(ids, ["sensevoice-small-int8", "dolphin-base-ctc-int8", "whisper-base-int8", "whisper-small-int8"])
-        small = self.catalog["packs"][3]
+        self.assertEqual(ids, ["sensevoice-small-int8", "dolphin-base-ctc-int8", "dolphin-small-ctc-int8", "whisper-base-int8", "whisper-small-int8"])
+        small = self.catalog["packs"][4]
         self.assertEqual(small["recommendedFor"], [])
 
     def test_asset_names_are_unique(self):
@@ -288,6 +292,77 @@ class UploadTest(unittest.TestCase):
     def test_upload_refuses_tag_that_differs_from_catalog_release(self):
         with self.assertRaises(publish.RefuseUpload):
             publish.upload([sample_pack()], Path("/nonexistent"), "voice-models-v2", run=FakeGh())
+
+
+class InputErrorTest(unittest.TestCase):
+    """packs.json is hand-edited and the hosts are remote, so both can fail — as a line, not a crash."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_main(self, argv):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = publish.main(argv)
+        return code, stderr.getvalue()
+
+    def write_packs(self, pack):
+        path = self.dir / "packs.json"
+        path.write_text(json.dumps({"packs": [pack]}), encoding="utf-8")
+        return path
+
+    def test_unreachable_host_is_one_error_line(self):
+        # urlopen is patched, not publish.default_opener: fetch's default opener is bound when
+        # the function is defined, so replacing the module attribute would not be seen.
+        for failure in (urllib.error.URLError("connection refused"), TimeoutError("timed out")):
+            with self.subTest(failure=failure):
+                with mock.patch("urllib.request.urlopen", side_effect=failure):
+                    code, stderr = self.run_main([
+                        "--packs", str(self.write_packs(sample_pack())),
+                        "fetch", "--cache", str(self.dir / "cache"), "--no-upstream-check",
+                    ])
+                self.assertEqual(code, 1)
+                self.assertTrue(stderr.startswith("error: "), stderr)
+                self.assertIn(str(failure), stderr)
+                self.assertNotIn("Traceback", stderr)
+
+    def test_missing_pack_key_names_pack_and_key(self):
+        pack = sample_pack()
+        del pack["family"]
+        out = self.dir / "catalog.json"
+        code, stderr = self.run_main([
+            "--packs", str(self.write_packs(pack)), "catalog", "--no-verify", "--out", str(out),
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("demo-int8", stderr)
+        self.assertIn("family", stderr)
+        self.assertNotIn("Traceback", stderr)
+        self.assertFalse(out.exists())
+
+    def test_missing_file_key_is_reported(self):
+        pack = sample_pack()
+        del pack["files"][0]["role"]
+        code, stderr = self.run_main([
+            "--packs", str(self.write_packs(pack)),
+            "catalog", "--no-verify", "--out", str(self.dir / "out.json"),
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("role", stderr)
+        self.assertNotIn("Traceback", stderr)
+
+    def test_document_without_a_packs_list_is_reported(self):
+        path = self.dir / "packs.json"
+        path.write_text('{"pack": []}', encoding="utf-8")
+        code, stderr = self.run_main([
+            "--packs", str(path), "catalog", "--no-verify", "--out", str(self.dir / "out.json"),
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("packs", stderr)
+        self.assertNotIn("Traceback", stderr)
 
 
 if __name__ == "__main__":

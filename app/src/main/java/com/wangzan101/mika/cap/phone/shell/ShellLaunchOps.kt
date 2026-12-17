@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.phone.shell
 
+import com.wangzan101.mika.diag.MikaLog
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.app.PendingIntent
@@ -13,7 +14,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.UserHandle
 import android.os.UserManager
-import android.util.Log
 import android.view.Display
 import com.wangzan101.mika.core.screen.uistate.AppCopies
 import com.wangzan101.mika.cap.phone.shell.ShellService.Companion.TAG
@@ -36,6 +36,15 @@ import com.wangzan101.mika.cap.phone.shell.ShellService.Companion.sameCopy
  * 以 shell 包名调 IActivityTaskManager.startActivityAsUser([ShellService.startActivityAsUser]),带 [options](落在哪块屏)。
  * 系统接下了(结果 >= 0)为 true;拒绝时记下结果码([what] 标明是哪一次启动)、返回 false。接口不可用时抛出,由调用方退回别的路。
  */
+/**
+ * 往 [displayId] 启动用的 ActivityOptions。主屏灭着时先唤醒 Mika 这块屏所在的组(见 [DisplayAwake.beforeUse]),
+ * 不然 App 落在睡着的屏上,启动后点不动。
+ */
+internal fun ShellService.launchOptions(displayId: Int): ActivityOptions {
+    awake.beforeUse(displayId)
+    return ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+}
+
 internal fun ShellService.startAsShell(intent: Intent, resolvedType: String?, options: Bundle, userId: Int, what: String): Boolean {
     // (caller, callingPackage, callingFeatureId, intent, resolvedType, resultTo, resultWho,
     //  requestCode, flags, profilerInfo, options, userId)
@@ -43,7 +52,7 @@ internal fun ShellService.startAsShell(intent: Intent, resolvedType: String?, op
         taskManager, null, ShellContext.SHELL_PACKAGE, null, intent, resolvedType, null, null,
         0, 0, null, options, userId,
     ) as Int
-    if (result < 0) Log.w(TAG, "startActivityAsUser($what) -> $result")
+    if (result < 0) MikaLog.w(TAG, "startActivityAsUser($what) -> $result")
     return result >= 0
 }
 
@@ -59,7 +68,7 @@ internal inline fun ShellService.inUseCode(packages: Collection<String>, display
         else -> null
     }
 } catch (t: Throwable) {
-    Log.e(TAG, "cannot inspect main-screen tasks", t)
+    MikaLog.e(TAG, "cannot inspect main-screen tasks", t)
     START_ERROR
 }
 
@@ -79,14 +88,14 @@ internal fun ShellService.start(displayId: Int, packageName: String, userId: Int
     if (resumeKept(displayId, packageName, userId)) return START_OK
     val intent = launchIntent(packageName, userId) ?: return START_NOT_FOUND
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+    val options = launchOptions(displayId).toBundle()
     // 另一份用户里的先走桌面打开图标的那条路:有的系统对程序启动的另一份先弹「用哪一个打开」,桌面这条路不弹
     val component = intent.component
     if (userId != myUser && component != null && startAsLauncher(component, userId, options)) return START_OK
     val ok = try {
         startAsShell(intent, null, options, if (userId == myUser) USER_CURRENT else userId, "$packageName, user $userId")
     } catch (t: Throwable) {
-        Log.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
+        MikaLog.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
         val component = intent.component?.flattenToShortString() ?: return START_NOT_FOUND
         val user = if (userId == myUser) emptyArray() else arrayOf("--user", "$userId")
         exec("am", "start", *user, "--display", "$displayId", "-n", component) == 0
@@ -109,7 +118,7 @@ internal fun ShellService.startAsLauncher(component: ComponentName, userId: Int,
     m.invoke(la, *args)
     true
 } catch (t: Throwable) {
-    Log.w(TAG, "launcher-style start of ${component.flattenToShortString()} in user $userId failed", t)
+    MikaLog.w(TAG, "launcher-style start of ${component.flattenToShortString()} in user $userId failed", t)
     false
 }
 
@@ -126,7 +135,7 @@ internal fun ShellService.launchIntent(packageName: String, userId: Int): Intent
         val m = pm.javaClass.getMethod("queryIntentActivitiesAsUser", Intent::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
         (m.invoke(pm, query, 0, userId) as List<*>).filterIsInstance<ResolveInfo>().map { it.activityInfo.packageName to it.activityInfo.name }
     } catch (t: Throwable) {
-        Log.w(TAG, "queryIntentActivitiesAsUser failed, asking the package service", t)
+        MikaLog.w(TAG, "queryIntentActivitiesAsUser failed, asking the package service", t)
         val args = ActivityQuery.args(Intent.ACTION_MAIN, category = Intent.CATEGORY_LAUNCHER, packageName = packageName, user = "$userId")
         sh(*args.toTypedArray()).takeIf { it.first == 0 }?.second?.let(ActivityQuery::parse)
     }
@@ -159,7 +168,7 @@ internal fun ShellService.restart(displayId: Int, packageName: String, userId: I
         val taskDisplays = allTasks().filter { isCopy(it, packageName, userId) }.map { displayField.getInt(it) }
         ColdStart.decide(taskDisplays, displayId, inUseOnMainScreen(packageName, userId))
     } catch (t: Throwable) {
-        Log.e(TAG, "cannot inspect tasks", t)
+        MikaLog.e(TAG, "cannot inspect tasks", t)
         return START_ERROR
     }
     if (launchIntent(packageName, userId) == null) return START_NOT_FOUND
@@ -230,11 +239,11 @@ internal fun ShellService.startOwnPage(displayId: Int, intent: Intent): Int {
     if (component.className != SystemIntents.OWN_PAGE_CLASS || (mine.isNotEmpty() && component.packageName !in mine)) return START_INVALID_LINK
     // 每次都从头开一页:旧的那一页连同它的任务清掉,新的一定在 Mika 屏的最上面
     val page = Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+    val options = launchOptions(displayId).toBundle()
     val ok = try {
         startAsShell(page, null, options, USER_CURRENT, "own page")
     } catch (t: Throwable) {
-        Log.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
+        MikaLog.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
         exec("am", "start", "--display", "$displayId", "--activity-clear-task", "-n", component.flattenToShortString()) == 0
     }
     return if (ok) START_OK else START_ERROR
@@ -250,10 +259,10 @@ internal fun ShellService.activitiesFor(intent: Intent, type: String?): List<Pai
         .filter { it.activityInfo.exported }
         .map { it.activityInfo.packageName to it.activityInfo.name }
 } catch (t: Throwable) {
-    Log.w(TAG, "queryIntentActivities failed, asking the package service", t)
+    MikaLog.w(TAG, "queryIntentActivities failed, asking the package service", t)
     val args = ActivityQuery.args(intent.action!!, type, intent.dataString, intent.categories?.firstOrNull(), intent.`package`)
     sh(*args.toTypedArray()).takeIf { it.first == 0 }?.second?.let(ActivityQuery::parse)
-        .also { if (it == null) Log.e(TAG, "cannot resolve ${intent.action}") }
+        .also { if (it == null) MikaLog.e(TAG, "cannot resolve ${intent.action}") }
 }
 
 internal fun ShellService.packagesOf(task: Any): List<String> = listOf("baseActivity", "topActivity").mapNotNull {
@@ -274,11 +283,11 @@ internal fun ShellService.launchView(displayId: Int, action: String?, uri: Strin
     val handlers = candidates.map { it.first }.distinct()
     inUseCode(handlers, displayId) { linkInUseOnMain(handlers) }?.let { return it }
     candidates.singleOrNull()?.let { (pkg, cls) -> intent.component = ComponentName(pkg, cls) }
-    val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+    val options = launchOptions(displayId).toBundle()
     val ok = try {
         startAsShell(intent, null, options, USER_CURRENT, "link")
     } catch (t: Throwable) {
-        Log.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
+        MikaLog.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
         val target = intent.component?.let { listOf("-n", it.flattenToShortString()) }
             ?: (listOf("-a", intent.action!!) + listOfNotNull(uri?.let { "-d" }, uri) + listOfNotNull(packageName?.let { "-p" }, packageName) +
                 (if (action == null) listOf("-c", Intent.CATEGORY_BROWSABLE) else emptyList()))
@@ -295,11 +304,11 @@ internal fun ShellService.launchShare(displayId: Int, packageName: String, text:
     if (candidates.isEmpty()) return START_UNRESOLVED
     inUseCode(listOf(packageName), displayId) { inUseOnMainScreen(packageName) }?.let { return it }
     candidates.singleOrNull()?.let { (pkg, cls) -> intent.component = ComponentName(pkg, cls) }
-    val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+    val options = launchOptions(displayId).toBundle()
     val ok = try {
         startAsShell(intent, ShareIntent.TYPE, options, USER_CURRENT, "share")
     } catch (t: Throwable) {
-        Log.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
+        MikaLog.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
         exec(*ShareIntent.amArgs(displayId, packageName, text, intent.component?.flattenToShortString()).toTypedArray()) == 0
     }
     if (ok) START_OK else START_ERROR
@@ -314,11 +323,11 @@ internal fun ShellService.launchShareFile(displayId: Int, packageName: String, u
     if (candidates.isEmpty()) return START_UNRESOLVED
     inUseCode(listOf(packageName), displayId) { inUseOnMainScreen(packageName) }?.let { return it }
     candidates.singleOrNull()?.let { (pkg, cls) -> intent.component = ComponentName(pkg, cls) }
-    val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+    val options = launchOptions(displayId).toBundle()
     val ok = try {
         startAsShell(intent, mime, options, USER_CURRENT, "share file")
     } catch (t: Throwable) {
-        Log.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
+        MikaLog.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
         exec(*ShareIntent.amArgsFile(displayId, packageName, target, mime, text, intent.component?.flattenToShortString()).toTypedArray()) == 0
     }
     if (ok) START_OK else START_ERROR
@@ -335,11 +344,11 @@ internal fun ShellService.launchSystemAction(displayId: Int, intent: Intent, asM
     if (candidates.isEmpty()) return START_UNRESOLVED
     val handlers = candidates.map { it.first }.distinct()
     inUseCode(handlers, displayId) { linkInUseOnMain(handlers) }?.let { return it }
-    val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+    val options = launchOptions(displayId)
     val asShell = try {
         startAsShell(intent, intent.type, options.toBundle(), USER_CURRENT, "${intent.action}")
     } catch (t: Throwable) {
-        Log.w(TAG, "startActivityAsUser(${intent.action}) refused as shell", t)
+        MikaLog.w(TAG, "startActivityAsUser(${intent.action}) refused as shell", t)
         false
     }
     if (asShell) return START_OK
@@ -352,7 +361,7 @@ internal fun ShellService.launchSystemAction(displayId: Int, intent: Intent, asM
         asMika.send(context, 0, null, null, null, null, options.toBundle())
         START_OK
     } catch (t: Throwable) {
-        Log.w(TAG, "sending ${intent.action} as Mika failed", t)
+        MikaLog.w(TAG, "sending ${intent.action} as Mika failed", t)
         START_ERROR
     }
 }

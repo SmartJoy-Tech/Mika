@@ -5,15 +5,18 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.ChineseTexts
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.core.agent.TaskState
+import com.wangzan101.mika.core.run.Attendance
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -102,18 +105,32 @@ class TaskGateTest {
     }
 
     @Test
+    fun virtualDisplayWhileLockedSkipsTheLockGate() = runTest {
+        locked.value = true
+        var unlocks = 0
+        val gate = TaskGate(locked, shellUp,
+            unattendedUnlock = { unlocks++; "unlocked" },
+            allowVirtualDisplayWhileLocked = { true }) { true }
+
+        gate.pass { reported += it }
+
+        assertEquals(0, unlocks)
+        assertEquals(listOf<TaskState?>(null), reported)
+    }
+
+    @Test
     fun channelUnlockFailureUsesItsOwnGuidanceAndDoesNotRetry() = runTest {
         locked.value = true
         var unlocks = 0
         val channel = TaskGate(locked, shellUp,
             unattendedUnlock = { unlocks++; "disabled" },
-            unlockFailureMessage = { tr(R.string.wechat_unlock_failed) }) { true }
+            unlockFailureMessage = { _ -> tr(R.string.device_local_unlock_failed) }) { true }
 
         val result = withTimeoutOrNull(1_000) { runCatching { channel.pass { reported += it } } }
 
         val error = result?.exceptionOrNull()
         assertTrue(error is UnattendedLockException)
-        assertEquals("${tr(R.string.wechat_unlock_failed)} [disabled]", error?.message)
+        assertEquals("${tr(R.string.device_local_unlock_failed)} [disabled]", error?.message)
         assertEquals(1, unlocks)
         assertTrue(locked.value)
         assertEquals(listOf(TaskState.Held(TaskGate.LOCKED)), reported)
@@ -309,6 +326,76 @@ class TaskGateTest {
         gate.resume()
         runCurrent()
         assertTrue(passed)
+    }
+
+    /** 无人在场的运行被挪到主屏:等「继续」只等到上限,没人点就带着原因收尾,不停在暂停里。 */
+    @Test
+    fun unattendedMovedAwayGivesUpAtTheBoundWhenNobodyContinues() = runTest {
+        var moveBacks = 0
+        val unattended = TaskGate(locked, shellUp, resumeTimeoutMs = 60_000L) { moveBacks++; true }
+        unattended.onTaskMovedAway()
+        val outcome = withTimeoutOrNull(61_000) { runCatching { unattended.pass { reported += it } } }
+        assertEquals(60_000L, testScheduler.currentTime)
+        val error = outcome?.exceptionOrNull()
+        assertTrue("到点应抛 UnattendedPauseException,实际: $error", error is UnattendedPauseException)
+        assertEquals(tr(R.string.gate_moved_away_gave_up, 1), error?.message)
+        assertEquals(TaskState.Held(TaskGate.paused(TaskGate.MOVED_AWAY)), reported.last())
+        assertEquals(0, moveBacks)
+    }
+
+    @Test
+    fun unattendedMovedAwayResumesWhenUserContinuesInTime() = runTest {
+        var moveBacks = 0
+        val unattended = TaskGate(locked, shellUp, resumeTimeoutMs = 60_000L) { moveBacks++; true }
+        unattended.onTaskMovedAway()
+        var passed = false
+        launch { unattended.pass { reported += it }; passed = true }
+        runCurrent()
+        assertEquals(TaskState.Held(TaskGate.paused(TaskGate.MOVED_AWAY)), reported.last())
+        advanceTimeBy(59_999)
+        runCurrent()
+        assertFalse("差一毫秒不该收尾", passed)
+        unattended.resume()
+        runCurrent()
+        assertTrue(passed)
+        assertEquals(1, moveBacks)
+        assertEquals(null, reported.last())
+    }
+
+    /** 用户在场的运行不受影响:过了无人在场的上限那么久,仍在等「继续」。 */
+    @Test
+    fun attendedMovedAwayKeepsWaitingPastTheUnattendedBound() = runTest {
+        gate.onTaskMovedAway()
+        var passed = false
+        launch { gate.pass { reported += it }; passed = true }
+        runCurrent()
+        advanceTimeBy(TaskGate.UNATTENDED_RESUME_TIMEOUT_MS * 3)
+        runCurrent()
+        assertFalse(passed)
+        gate.resume()
+        runCurrent()
+        assertTrue(passed)
+        assertEquals(1, moveBackCalls)
+    }
+
+    /** 点了继续却没能挪回去:再等「继续」同样只等到上限。 */
+    @Test
+    fun unattendedFailedMoveBackAlsoGivesUpAtTheBound() = runTest {
+        val unattended = TaskGate(locked, shellUp, resumeTimeoutMs = 60_000L) { false }
+        unattended.onTaskMovedAway()
+        unattended.resume()
+        val outcome = withTimeoutOrNull(61_000) { runCatching { unattended.pass { reported += it } } }
+        assertEquals(60_000L, testScheduler.currentTime)
+        assertTrue(outcome?.exceptionOrNull() is UnattendedPauseException)
+        assertEquals(TaskState.Held(TaskGate.paused(TaskGate.MOVE_BACK_FAILED)), reported.last())
+    }
+
+    @Test
+    fun resumeTimeoutOnlyForUnattendedRuns() {
+        assertEquals(TaskGate.UNATTENDED_RESUME_TIMEOUT_MS, TaskGate.resumeTimeoutFor(Attendance.Unattended))
+        assertNull(TaskGate.resumeTimeoutFor(Attendance.Present))
+        assertNull(TaskGate.resumeTimeoutFor(Attendance.Reachable))
+        assertEquals(10, TaskGate.UNATTENDED_RESUME_TIMEOUT_MS / 60_000)
     }
 
     @Test

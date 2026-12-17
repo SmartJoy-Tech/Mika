@@ -38,7 +38,7 @@ class CallTypeRulesUiTest {
     }
 
     @Test fun chooseTwoTypesAndKeepTheExistingNumberList() {
-        val original = CallConfig(allowedIncomingNumbers = setOf("13800138000"))
+        val original = CallConfig(incomingScope = IncomingScope.LIST, allowedIncomingNumbers = setOf("13800138000"))
         var saved: CallConfig? = null
         compose.setContent {
             MikaTheme(dark = false) {

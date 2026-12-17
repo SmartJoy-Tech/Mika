@@ -41,6 +41,14 @@ class QuoteMessageTest {
         assertEquals(clipped, QuoteMessage.parse(sent).quote?.text)
     }
 
+    /** 引用按单元截到 MAX_CHARS:切点落在 emoji 中间时退一格,不以半个代理结尾;emoji 整个在上限之内的照旧。 */
+    @Test fun aQuoteIsNotCutInsideAnEmoji() {
+        val long = "字".repeat(QuoteMessage.MAX_CHARS - 1) + "🎉后面还有"
+        assertEquals("字".repeat(QuoteMessage.MAX_CHARS - 1) + "…", QuoteMessage.clip(long))
+        val fits = "字".repeat(QuoteMessage.MAX_CHARS - 2) + "🎉"
+        assertEquals(fits, QuoteMessage.clip(fits))
+    }
+
     @Test fun parsesBackWhatWasComposed() {
         val p = QuoteMessage.parse(QuoteMessage.compose(mika, "那要带伞吗"))
         assertEquals(mika, p.quote)

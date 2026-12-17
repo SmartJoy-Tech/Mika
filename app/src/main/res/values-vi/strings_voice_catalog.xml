@@ -20,7 +20,7 @@
     <string name="voice_catalog_access_key">Khóa truy cập</string>
     <string name="voice_catalog_service_name">Tên dịch vụ</string>
     <string name="voice_catalog_model_id">ID mô hình</string>
-    <string name="voice_catalog_model_id_hint">vd. gpt-4o-transcribe, hoặc một định danh tùy chỉnh</string>
+    <string name="voice_catalog_model_id_hint">vd. gpt-transcribe, hoặc một định danh tùy chỉnh</string>
     <string name="voice_catalog_display_name">Tên hiển thị</string>
     <string name="voice_catalog_capabilities">Khả năng</string>
     <string name="voice_catalog_cap_stt">Chuyển lời nói thành văn bản</string>
@@ -43,7 +43,6 @@
     <string name="voice_catalog_testing">Đang kiểm tra…</string>
     <string name="voice_catalog_listening">Đang nghe, hãy nói gì đó…</string>
     <string name="voice_catalog_no_speech">Không phát hiện thấy giọng nói</string>
-    <string name="voice_catalog_incomplete">Điền thông tin tài khoản bắt buộc.</string>
     <string name="voice_catalog_protocol_stt_android_system">Hệ thống Android</string>
     <string name="voice_catalog_protocol_stt_audio_transcriptions">Phiên âm âm thanh</string>
     <string name="voice_catalog_protocol_stt_chat_input_audio">Âm thanh đầu vào trò chuyện</string>
@@ -56,7 +55,21 @@
     <string name="voice_catalog_system_tts_name">Tổng hợp giọng nói hệ thống Android</string>
     <string name="voice_catalog_protocol_tts_openai_speech">OpenAI Speech</string>
     <string name="voice_catalog_protocol_tts_gemini_tts">Gemini TTS</string>
+    <string name="voice_catalog_protocol_tts_chat_completions_audio">Âm thanh Chat Completions</string>
     <string name="voice_catalog_protocol_realtime_volc_duplex">Volc duplex</string>
     <string name="voice_catalog_protocol_realtime_openai_realtime">OpenAI Realtime</string>
     <string name="voice_catalog_tts_sample">Xin chào, đây là bản kiểm tra giọng nói.</string>
+    <string name="voice_catalog_provider_id_placeholder">ví dụ: openai-main</string>
+    <string name="voice_catalog_account_owned_placeholder">ví dụ: Giọng trực tiếp Volc</string>
+    <string name="voice_catalog_api_key_placeholder">sk-…</string>
+    <string name="voice_catalog_app_id_placeholder">ví dụ: 123456789</string>
+    <string name="voice_catalog_access_key_placeholder">Nhập khóa truy cập</string>
+    <string name="voice_catalog_service_name_placeholder">ví dụ: Whisper cục bộ</string>
+    <string name="voice_catalog_display_name_placeholder">Hiển thị trong danh sách mô hình (không bắt buộc)</string>
+    <string name="voice_catalog_endpoint_placeholder">Địa chỉ https:// hoặc wss://</string>
+    <string name="voice_catalog_provider_id_required">Hãy nhập ID nhà cung cấp.</string>
+    <string name="voice_catalog_account_name_required">Hãy nhập tên tài khoản.</string>
+    <string name="voice_catalog_service_name_required">Hãy nhập tên dịch vụ.</string>
+    <string name="voice_catalog_model_id_required">Hãy nhập ID mô hình.</string>
+    <string name="voice_catalog_delete_model_body">“%1$s” và mọi khả năng của nó sẽ bị xóa khỏi thiết bị này và không thể khôi phục.</string>
 </resources>

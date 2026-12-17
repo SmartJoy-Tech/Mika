@@ -45,6 +45,10 @@ object SystemPrompt {
                 "## Communication & Reasoning Language\nYou must think, formulate all progress notes, tool call reasons, and final replies in English."
             tag.startsWith("zh") ->
                 "## 语言设定\n所有思考过程、动作用意、执行进度与最终回复均使用中文。"
+            tag.startsWith("ug-latn") ->
+                "## Til belgilimisi\nBarliq oylinish, ilgirilesh xatirisi, qoral ishlitish sewebi we axirqi jawabni Uyghur Latin Yëziqi (ULY) bilen Uyghurche yëzing. Ereb yëziqini ishletmeng."
+            tag.startsWith("ug") ->
+                "## تىل بەلگىلىمىسى\nبارلىق ئويلىنىش، ئىلگىرىلەش خاتىرىسى، قورال ئىشلىتىش سەۋەبى ۋە ئاخىرقى جاۋابنى ئۇيغۇرچە (ئەرەب يېزىقىدا) يېزىڭ."
             tag.startsWith("ja") ->
                 "## 言語設定\nすべての思考、進捗メモ、ツールの理由、および回答は日本語で行ってください。"
             tag.startsWith("es") ->
@@ -73,6 +77,13 @@ object SystemPrompt {
         val directive = languageDirective(languageTag)
         return if (directive.isBlank()) base else "$base\n\n$directive"
     }
+
+    /**
+     * 群里那一轮:说明这是群聊、现在说话的是不是用户本人。不是本人时写上对方在这个群里的 id([member]),
+     * 模型才不会把群友当成用户、把用户的事讲给群友听。
+     */
+    fun inGroup(base: String, owner: Boolean, member: String): String = "$base\n\n" +
+        if (owner) Prompts.system("group_owner") else Prompts.fill(Prompts.system("group_member"), mapOf("member" to member))
 
     fun assemble(identity: String, sections: List<String>): String = (listOf(identity) + sections).joinToString("\n\n")
 

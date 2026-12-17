@@ -98,6 +98,9 @@ class ShizukuShellUserService : IMikaShell.Stub {
 
     override fun identity(): IntArray = delegate.identity()
 
+    override fun startShellHelper(apkPath: String, packageName: String, appUid: Int, certPin: String, nonce: String): Boolean =
+        delegate.startShellHelper(apkPath, packageName, appUid, certPin, nonce)
+
     override fun releaseAll() = delegate.releaseAll()
 
     override fun openDevtoolsSocket(name: String): ParcelFileDescriptor? =
@@ -165,6 +168,12 @@ class ShizukuShellUserService : IMikaShell.Stub {
     override fun visibleOnMainScreen(packageName: String, userId: Int): Boolean =
         delegate.visibleOnMainScreen(packageName, userId)
 
+    override fun audibleApps(displayId: Int, keys: Array<String>?): Array<String>? =
+        delegate.audibleApps(displayId, keys)
+
+    override fun silencePlayers(packageName: String, userId: Int): Boolean =
+        delegate.silencePlayers(packageName, userId)
+
     override fun finishDisplay(displayId: Int, keep: Array<String>?, close: Array<String>?): Bundle? =
         delegate.finishDisplay(displayId, keep, close)
 
@@ -186,35 +195,34 @@ class ShizukuShellUserService : IMikaShell.Stub {
 
     override fun callAudioStats(owner: IBinder): Bundle = delegate.callAudioStats(owner)
 
-    override fun listFiles(path: String?, afterName: String?, limit: Int): Bundle =
-        delegate.listFiles(path, afterName, limit)
+    override fun listFiles(afterName: String?, limit: Int): Bundle = delegate.listFiles(afterName, limit)
 
-    override fun openFile(path: String?): Bundle = delegate.openFile(path)
+    override fun openFile(name: String?): Bundle = delegate.openFile(name)
 
-    override fun searchFiles(
-        path: String?,
-        name: String?,
-        extension: String?,
-        modifiedAfter: Long,
-        modifiedBefore: Long,
-        maxDepth: Int,
-        maxEntries: Int,
-        timeoutMs: Int,
-    ): Bundle = delegate.searchFiles(path, name, extension, modifiedAfter, modifiedBefore, maxDepth, maxEntries, timeoutMs)
+    override fun searchFiles(name: String?, extension: String?, modifiedAfter: Long, modifiedBefore: Long,
+        maxResults: Int, maxEntries: Int, timeoutMs: Int,
+    ): Bundle = delegate.searchFiles(name, extension, modifiedAfter, modifiedBefore, maxResults, maxEntries, timeoutMs)
 
-    override fun setDeviceFilePolicy(
-        protocol: Int,
-        session: String?,
-        revision: Long,
-        roots: Array<out String>?,
-        recursive: BooleanArray?,
-    ): Bundle = delegate.setDeviceFilePolicy(protocol, session, revision, roots, recursive)
+    override fun setDeviceFilePolicy(protocol: Int, session: String?, revision: Long, enabled: Boolean): Bundle =
+        delegate.setDeviceFilePolicy(protocol, session, revision, enabled)
 
     override fun startShareFile(displayId: Int, packageName: String, uri: String, mime: String, text: String): Int =
         delegate.startShareFile(displayId, packageName, uri, mime, text)
 
     override fun resizeDisplay(displayId: Int, surface: Surface, width: Int, height: Int, dpi: Int): Boolean =
         delegate.resizeDisplay(displayId, surface, width, height, dpi)
+
+    override fun injectTouchEvent(
+        displayId: Int,
+        action: Int,
+        downTime: Long,
+        eventTime: Long,
+        pointerIds: IntArray?,
+        xs: FloatArray?,
+        ys: FloatArray?,
+    ): Boolean = delegate.injectTouchEvent(displayId, action, downTime, eventTime, pointerIds, xs, ys)
+
+    override fun keyInjectState(): Int = delegate.keyInjectState()
 
     override fun destroy() {
         runCatching { delegate.releaseAll() }

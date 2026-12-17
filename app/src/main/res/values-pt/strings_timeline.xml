@@ -22,7 +22,6 @@
     <string name="guard_stop">Proteção interrompeu</string>
     <string name="guard_warn">Alerta de proteção</string>
     <string name="guard_with_what">%1$s: %2$s</string>
-    <string name="guard_repeating">Repetindo a mesma ação</string>
     <string name="guard_no_progress">A tela não está mudando</string>
     <string name="guard_failures">As ações continuam falhando</string>
     <string name="err_ref_expired">A tela mudou; precisa de uma nova olhada</string>
@@ -44,7 +43,6 @@
     <string name="err_double_click">Toque duplo não é compatível</string>
     <string name="err_app_blocked">O app está desativado</string>
     <string name="err_app_unverified">Não foi possível identificar o app</string>
-    <string name="err_app_unavailable">Configurações de acesso a apps indisponíveis</string>
     <string name="err_app_protected">App protegido não pode ser automatizado</string>
     <string name="verify_passed">Verificação aprovada</string>
     <string name="verify_unverified">Não foi possível verificar</string>
@@ -93,9 +91,10 @@
     <string name="timeline_export_hint">Salve em JSONL o uso de tokens de cada resposta do modelo e os eventos de compactação de contexto.</string>
     <string name="timeline_exported">Registros de uso salvos</string>
     <string name="timeline_export_failed">Não foi possível exportar os registros de uso. Verifique se o registro está disponível e se o destino permite gravação.</string>
+    <string name="timeline_export_run">Exportar este registro de execução</string>
+    <string name="timeline_export_run_hint">Empacota as etapas desta execução (com dados sensíveis ocultos), os avisos recentes do Mika e os registros de falhas em um zip para compartilhar. Capturas de tela não são incluídas.</string>
+    <string name="timeline_export_run_failed">Não foi possível exportar este registro de execução. Ele pode ter sido apagado.</string>
     <string name="timeline_running">Em execução</string>
     <string name="timeline_step_limit">Passos</string>
     <string name="timeline_step_limit_value">%1$d / %2$d</string>
-    <string name="timeline_token_budget">Orçamento de tokens</string>
-    <string name="timeline_token_budget_value">%1$s / %2$s</string>
 </resources>

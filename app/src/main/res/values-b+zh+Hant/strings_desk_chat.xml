@@ -24,7 +24,11 @@
     <string name="desk_need_takeover_foot">你在畫面裡點完，我接著往下辦。</string>
     <string name="desk_need_stop">停止這件事</string>
     <string name="desk_tray_stop">停止</string>
-    <string name="desk_tray_detail">查看詳細過程 ›</string>
     <string name="chat_menu_tasks">本對話任務</string>
     <string name="desk_tasks_empty">這個對話裡還沒派過事。</string>
+    <string name="desk_card_earlier">前面還有 %1$d 步</string>
+    <string name="desk_card_detail">查看過程 ›</string>
+    <string name="desk_pill_many">%1$d 件在辦</string>
+    <string name="desk_pill_waiting">· %1$d 件等你</string>
+    <string name="desk_card_preparing">正在準備</string>
 </resources>

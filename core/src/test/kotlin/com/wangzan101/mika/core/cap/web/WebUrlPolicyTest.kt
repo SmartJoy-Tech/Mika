@@ -98,4 +98,25 @@ class WebUrlPolicyTest {
         assertTrue(WebUrlPolicy.sameSite("https://www.例子.中国", "https://xn--fsqu00a.xn--fiqs8s"))
         assertNull(WebUrlPolicy.checkNavigable("https://例子.中国/"))
     }
+
+    @Test fun fallbackUrlOnlyFromIntentAndOnlyWeb() {
+        fun fb(url: String) = WebUrlPolicy.fallbackUrl(WebUrlPolicy.external(url)!!)
+        assertEquals(
+            "https://m.example.com/item?id=1&a=b",
+            fb("intent://item/1#Intent;scheme=shop;package=com.example.shop;S.browser_fallback_url=https%3A%2F%2Fm.example.com%2Fitem%3Fid%3D1%26a%3Db;end"),
+        )
+        assertNull(fb("intent://item/1#Intent;scheme=shop;S.browser_fallback_url=javascript%3Aalert(1);end"))
+        assertNull(fb("intent://item/1#Intent;scheme=shop;package=com.example.shop;end"))
+        assertNull(fb("weixin://dl/scan"))
+        assertNull(fb("https://play.google.com/store/apps/details?id=com.example.app"))
+    }
+
+    @Test fun numberSchemesWithDigitsAreAppLinksNotPorts() {
+        listOf("tel:10086", "tel:110", "sms:10086", "SMSTO:12345", "callto:120").forEach {
+            assertNotNull(it, WebUrlPolicy.external(it))
+        }
+        assertNotNull(WebUrlPolicy.external("tel:+86-138-0013-8000"))
+        assertEquals("the URL must start with http:// or https://", WebUrlPolicy.checkNavigable("localhost:3000"))
+        assertEquals("the URL must start with http:// or https://", WebUrlPolicy.checkNavigable("myrouter:8080/admin"))
+    }
 }

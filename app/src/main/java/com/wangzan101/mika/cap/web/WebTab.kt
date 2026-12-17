@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.web
 
+import com.wangzan101.mika.diag.MikaLog
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -65,14 +66,14 @@ class WebTab(
         fun onExternalLink(tab: WebTab, link: ExternalLink) {}
         /** 页面要开新窗口;返回 true 表示已接下(把新标签的 WebView 交给 [resultMsg])。 */
         fun onCreateWindow(tab: WebTab, isUserGesture: Boolean, resultMsg: Message): Boolean = false
-        /** 弹出的新标签第一次要去别的网站:标签池关掉它。 */
-        fun onPopupRefused(tab: WebTab, url: String) {}
         /** 页面要关掉自己这个窗口(window.close())。 */
         fun onCloseWindow(tab: WebTab) {}
         /** 页面触发了下载(只保存,不打开、不安装)。 */
         fun onDownload(tab: WebTab, url: String, userAgent: String, contentDisposition: String?, mime: String?) {}
         /** 页面地址、标题或加载进度变了(给看得见的标签刷新地址栏和进度条)。 */
         fun onPageChanged(tab: WebTab) {}
+        /** 主文档开始换到新的一页(不只是地址变化、页内跳转)。 */
+        fun onNavigationStarted(tab: WebTab) {}
         /** 页面弹了框,记在 [dialogs] 里等回话。 */
         fun onDialog(tab: WebTab) {}
         /** 收到了当前页面的网站图标。 */
@@ -112,11 +113,6 @@ class WebTab(
 
     var listener: Listener? = null
 
-    /** 由页面弹出时为打开它的页面地址。弹出的标签终生只能在这个网站里导航。 */
-    var popupOpener: String? = null
-
-    // 弹出的标签已经在同站页面上开始加载过:之后再要去别的网站只拦下那次导航,不再关标签
-    private var popupCommitted = false
     /** 当前主文档的代理认证重试额度(只在主线程上动)。 */
     private val proxyAuth = WebProxyAuth()
 
@@ -199,7 +195,6 @@ class WebTab(
 
             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
-                if (request.isForMainFrame && refusePopup(url)) return true
                 // 跳 App 的链接(intent:、自定义协议、应用商店)不跳;只有主文档的才告诉标签池(子框架里的静默拦下)
                 WebUrlPolicy.external(url)?.let { link ->
                     if (request.isForMainFrame) {
@@ -212,11 +207,6 @@ class WebTab(
             }
 
             override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
-                // 弹出窗口的第一次导航不一定经过 shouldOverrideUrlLoading:这里再核对一次
-                if (url != null && refusePopup(url)) {
-                    v.stopLoading()
-                    return
-                }
                 proxyAuth.onPageStarted()
                 loading = true
                 armed = true
@@ -225,16 +215,12 @@ class WebTab(
                 httpErrorStatus = null
                 mainUrl = url
                 devtools.onPageStarted(this@WebTab, url)
+                listener?.onNavigationStarted(this@WebTab)
                 listener?.onPageChanged(this@WebTab)
             }
 
             override fun doUpdateVisitedHistory(v: WebView, url: String?, isReload: Boolean) {
                 listener?.onPageChanged(this@WebTab)
-            }
-
-            // 页面开始显示时再核对一次弹出窗口的网站(前两处都可能被绕过时的最后一道)
-            override fun onPageCommitVisible(v: WebView, url: String?) {
-                if (url != null && refusePopup(url)) v.stopLoading()
             }
 
             override fun onPageFinished(v: WebView, url: String?) {
@@ -280,7 +266,7 @@ class WebTab(
 
             // 返回 true 才不会连带整个 App 被杀;标签作废,由标签池销毁
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
-                Log.w(TAG, "renderer gone for tab $id crashed=${detail.didCrash()}")
+                MikaLog.w(TAG, "renderer gone for tab $id crashed=${detail.didCrash()}")
                 crashed = true
                 reclaimed = !detail.didCrash()
                 loading = false
@@ -404,21 +390,6 @@ class WebTab(
         return true
     }
 
-    /**
-     * 弹出的标签要导航到和打开它的页面不同的网站(about:blank 除外):拦下。还没在同站页面上加载过时交标签池关掉它,
-     * 之后只拦这次导航。
-     */
-    private fun refusePopup(url: String): Boolean {
-        val opener = popupOpener ?: return false
-        if (url == "about:blank" || WebUrlPolicy.sameSite(opener, url)) {
-            if (url != "about:blank") popupCommitted = true
-            return false
-        }
-        if (!popupCommitted) listener?.onPopupRefused(this, url)
-        else Log.i(TAG, "popup tab $id kept on its site, refused ${url.take(80)}")
-        return true
-    }
-
     private fun finish(ok: Boolean) {
         pending?.complete(ok)
         pending = null
@@ -429,7 +400,7 @@ class WebTab(
     suspend fun load(url: String, timeoutMs: Long = 20_000): Boolean = withContext(Dispatchers.Main) {
         if (crashed) return@withContext false
         WebUrlPolicy.checkNavigable(url)?.let {
-            Log.w(TAG, "refused to load a non-web address on tab $id: $it")
+            MikaLog.w(TAG, "refused to load a non-web address on tab $id: $it")
             lastLoadFinished = false
             return@withContext false
         }
@@ -444,7 +415,9 @@ class WebTab(
         val done = CompletableDeferred<Boolean>()
         pending = done
         loading = true
-        view.loadUrl(url)
+        // Mika 去打开一个网址,要的是这一刻的页面:主文档像浏览器「刷新」一样先问服务器(没改过回 304,照用缓存),
+        // 不把没写明有效期的旧副本直接当新的;页面里的图片、脚本照常走缓存
+        view.loadUrl(url, REVALIDATE)
         val ok = withTimeoutOrNull(timeoutMs) { done.await() }
         lastLoadFinished = ok != null
         if (ok == null) {
@@ -453,6 +426,15 @@ class WebTab(
             loading = false
         }
         ok ?: false
+    }
+
+    /**
+     * 让页面里的视频、音频暂停:主文档和同源 iframe 里的都暂停(跨源的 iframe 进不去它的文档)。
+     * 标签还留着、界面上却没有地方关它的声音时用(离开浏览器页);回来后不会自己接着播,要用户再点。主线程调用。
+     */
+    fun pauseMedia() {
+        if (destroyed) return
+        view.evaluateJavascript(PAUSE_MEDIA, null)
     }
 
     fun destroy() {
@@ -470,6 +452,12 @@ class WebTab(
     companion object {
         private const val TAG = "MikaWebTab"
         private const val PROFILE = "mika"
+        /** 让页面里的视频、音频暂停:主文档和同源 iframe,至多往下 4 层;跨源的读 document 会抛,接住就回来。 */
+        private const val PAUSE_MEDIA = "(function(){function p(w,d){var m,i,f;try{m=w.document.querySelectorAll('video,audio')}catch(e){return}" +
+            "for(i=0;i<m.length;i++){try{m[i].pause()}catch(e){}}if(d<=0)return;" +
+            "f=w.document.querySelectorAll('iframe');for(i=0;i<f.length;i++){try{if(f[i].contentWindow)p(f[i].contentWindow,d-1)}catch(e){}}}" +
+            "p(window,4)})()"
+        private val REVALIDATE = mapOf("Cache-Control" to "max-age=0")
 
         /**
          * 网页登录数据所在的 Cookie 库:支持多配置时是 mika 配置的,否则是默认的。主线程调用。

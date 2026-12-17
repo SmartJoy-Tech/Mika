@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="trace_switch">Ayrıntılı iz kaydet</string>
-    <string name="trace_switch_detail">Yeni çalıştırmalar için. İstek metni özel bilgiler içerebilir. Bunu kapatmak yakalamayı hemen durdurur.</string>
+    <string name="trace_switch_detail">İstek gövdelerini içerir, gizli olabilir</string>
     <string name="trace_storage_limit">İz depolama sınırı</string>
-    <string name="trace_storage_hint">Alan gerektiğinde daha eski bitmiş izler kaldırılır.</string>
+    <string name="trace_storage_hint">Dolunca en eskisi silinir</string>
     <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">Ayrıntılı iz</string>
     <string name="trace_partial">Kısmi kayıt</string>

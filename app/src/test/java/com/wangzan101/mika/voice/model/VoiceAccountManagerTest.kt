@@ -1,25 +1,32 @@
 package com.wangzan101.mika.voice.model
 
 import com.wangzan101.mika.settings.KeyCipher
+import com.wangzan101.mika.voice.ondevice.OnDeviceCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class MemoryCredentialBackend : VoiceCredentialBackend {
+internal class MemoryCredentialBackend : VoiceCredentialBackend {
     val values = mutableMapOf<String, String>()
+    val deletedSecretIds = mutableListOf<String>()
+    var failDeletes = false
     override fun read(secretId: String): String? = values[secretId]
     override fun write(secretId: String, value: String): Boolean {
         values[secretId] = value
         return true
     }
     override fun delete(secretId: String) {
+        deletedSecretIds += secretId
+        if (failDeletes) throw IllegalStateException("Credential delete failed")
         values.remove(secretId)
     }
 }
 
-private fun testCredentialStore(): VoiceCredentialStore = VoiceCredentialStore(
-    MemoryCredentialBackend(),
+internal fun testCredentialStore(backend: MemoryCredentialBackend = MemoryCredentialBackend()): VoiceCredentialStore = VoiceCredentialStore(
+    backend,
     object : KeyCipher {
         override fun encrypt(plain: ByteArray): ByteArray = plain.reversedArray()
         override fun decrypt(data: ByteArray): ByteArray = data.reversedArray()
@@ -77,6 +84,104 @@ class VoiceAccountManagerTest {
         manager.saveVoiceAccount(VoiceService("s1", "Speech", VoiceAccount.ExistingProvider("p2")))
 
         assertEquals(VoiceVerification.Unverified, catalog.verification(ref))
+    }
+
+    @Test fun `deleting voice owned service removes catalog and credential`() {
+        val credentialBackend = MemoryCredentialBackend()
+        val credentials = testCredentialStore(credentialBackend)
+        credentials.save("secret-1", VoiceCredentials(apiKey = "sk-test"))
+        val catalog = VoiceCatalogStore(MemoryVoiceCatalogBackend(), migrated = true)
+        catalog.upsertService(VoiceService("owned", "Owned", VoiceAccount.VoiceOwned("secret-1")))
+
+        assertTrue(VoiceAccountManager(catalog, credentials).deleteVoiceService("owned"))
+        assertTrue(catalog.state.value.services.none { it.id == "owned" })
+        assertEquals(listOf("secret-1"), credentialBackend.deletedSecretIds)
+        assertFalse(credentialBackend.values.containsKey("secret-1"))
+    }
+
+    @Test fun `deleting ordinary none service skips credentials`() {
+        val credentialBackend = MemoryCredentialBackend()
+        val catalog = VoiceCatalogStore(MemoryVoiceCatalogBackend(), migrated = true)
+        catalog.upsertService(VoiceService("plain", "Plain", VoiceAccount.None))
+
+        assertTrue(VoiceAccountManager(catalog, testCredentialStore(credentialBackend)).deleteVoiceService("plain"))
+        assertTrue(catalog.state.value.services.isEmpty())
+        assertTrue(credentialBackend.deletedSecretIds.isEmpty())
+    }
+
+    @Test fun `existing provider deletion is rejected without catalog or credential writes`() {
+        val catalogBackend = MemoryVoiceCatalogBackend()
+        val catalog = VoiceCatalogStore(catalogBackend, migrated = true)
+        val credentialBackend = MemoryCredentialBackend()
+        catalog.upsertService(VoiceService("provider", "Provider", VoiceAccount.ExistingProvider("chat")))
+        val before = catalog.state.value
+        val writes = catalogBackend.writes
+
+        assertFalse(VoiceAccountManager(catalog, testCredentialStore(credentialBackend)).deleteVoiceService("provider"))
+        assertSame(before, catalog.state.value)
+        assertEquals(writes, catalogBackend.writes)
+        assertTrue(credentialBackend.deletedSecretIds.isEmpty())
+    }
+
+    @Test fun `catalog write failure prevents credential deletion`() {
+        val catalogBackend = MemoryVoiceCatalogBackend()
+        val catalog = VoiceCatalogStore(catalogBackend, migrated = true)
+        val credentialBackend = MemoryCredentialBackend()
+        val credentials = testCredentialStore(credentialBackend)
+        credentials.save("secret-1", VoiceCredentials(apiKey = "sk-test"))
+        catalog.upsertService(VoiceService("owned", "Owned", VoiceAccount.VoiceOwned("secret-1")))
+        catalogBackend.failWrites = true
+
+        assertThrows(IllegalStateException::class.java) {
+            VoiceAccountManager(catalog, credentials).deleteVoiceService("owned")
+        }
+        assertTrue(catalog.state.value.services.any { it.id == "owned" })
+        assertTrue(credentialBackend.values.containsKey("secret-1"))
+        assertTrue(credentialBackend.deletedSecretIds.isEmpty())
+    }
+
+    @Test fun `credential delete failure does not roll back committed catalog`() {
+        val catalog = VoiceCatalogStore(MemoryVoiceCatalogBackend(), migrated = true)
+        val credentialBackend = MemoryCredentialBackend()
+        val credentials = testCredentialStore(credentialBackend)
+        credentials.save("secret-1", VoiceCredentials(apiKey = "sk-test"))
+        catalog.upsertService(VoiceService("owned", "Owned", VoiceAccount.VoiceOwned("secret-1")))
+        credentialBackend.failDeletes = true
+
+        assertTrue(VoiceAccountManager(catalog, credentials).deleteVoiceService("owned"))
+        assertTrue(catalog.state.value.services.none { it.id == "owned" })
+        assertEquals(listOf("secret-1"), credentialBackend.deletedSecretIds)
+        assertTrue(credentialBackend.values.containsKey("secret-1"))
+    }
+
+    @Test fun `manager rejects system and on-device services without writes`() {
+        val catalogBackend = MemoryVoiceCatalogBackend()
+        val catalog = VoiceCatalogStore(catalogBackend, migrated = true)
+        val credentialBackend = MemoryCredentialBackend()
+        catalog.upsertService(VoiceService(SttSelectionController.SYSTEM_STT_SERVICE.id, "System", VoiceAccount.None))
+        catalog.upsertService(VoiceService(OnDeviceCatalog.SERVICE_ID, "On device", VoiceAccount.None))
+        val before = catalog.state.value
+        val writes = catalogBackend.writes
+        val manager = VoiceAccountManager(catalog, testCredentialStore(credentialBackend))
+
+        assertFalse(manager.deleteVoiceService(SttSelectionController.SYSTEM_STT_SERVICE.id))
+        assertFalse(manager.deleteVoiceService(OnDeviceCatalog.SERVICE_ID))
+        assertSame(before, catalog.state.value)
+        assertEquals(writes, catalogBackend.writes)
+        assertTrue(credentialBackend.deletedSecretIds.isEmpty())
+    }
+
+    @Test fun `manager rejects missing service id without writes`() {
+        val catalogBackend = MemoryVoiceCatalogBackend()
+        val catalog = VoiceCatalogStore(catalogBackend, migrated = true)
+        val credentialBackend = MemoryCredentialBackend()
+        val before = catalog.state.value
+        val writes = catalogBackend.writes
+
+        assertFalse(VoiceAccountManager(catalog, testCredentialStore(credentialBackend)).deleteVoiceService("missing"))
+        assertSame(before, catalog.state.value)
+        assertEquals(writes, catalogBackend.writes)
+        assertTrue(credentialBackend.deletedSecretIds.isEmpty())
     }
 
     @Test fun `provider deletion previews usage then removes services models and selections in one snapshot`() {

@@ -5,8 +5,6 @@ import com.wangzan101.mika.core.proactive.DigestPool
 import com.wangzan101.mika.core.proactive.LearnTuning
 import com.wangzan101.mika.core.proactive.ProactiveCall
 import com.wangzan101.mika.core.proactive.NoticeDay
-import com.wangzan101.mika.core.proactive.LearnLevel
-import com.wangzan101.mika.core.proactive.SourceTier
 import com.wangzan101.mika.core.proactive.DigestLevel
 import com.wangzan101.mika.core.proactive.DigestLine
 import com.wangzan101.mika.core.proactive.DigestView
@@ -25,12 +23,12 @@ import com.wangzan101.mika.proactive.LearnRunner.Companion.AUTO_SPANS_MAX
 
 // 学习:日/周/月摘要的读写、删除与触发
 /**
- * 任务读存着的归纳用([NoticeSource.digests]):各天(各周、各月)的归纳,新的在前;每份只给依据的 App 档位都够格的句子,
+ * 任务读存着的归纳用([NoticeSource.digests]):各天(各周、各月)的归纳,新的在前;每份只给依据的 App 都还选着的句子,
  * 一句都给不出来的那份不列。条件和 [notices] 一样;存着的那份读不出来时为 null。在串行协程上调。
  */
-internal fun LearnRunner.digests(which: DigestLevel, level: LearnLevel, tier: (String) -> SourceTier): DigestsView? {
-    if (!on() || suspended() || !digest() || level.intoTasks.isEmpty()) return null
-    val ok: (String) -> Boolean = { eligible(it) && tier(it) in level.intoTasks }
+internal fun LearnRunner.digests(which: DigestLevel): DigestsView? {
+    if (!on() || !digest()) return null
+    val ok: (String) -> Boolean = { eligible(it) }
     val pool = freshDigest() ?: return null
     var withheld = 0
     fun view(start: Long, end: Long, madeAtMs: Long, partial: Boolean, lines: List<DigestLine>, leftOut: Int): DigestView? {
@@ -189,7 +187,7 @@ internal fun LearnRunner.startOf(day: Long): Long = java.time.LocalDate.ofEpochD
 
 /** 用户点了「归纳今天到现在的」:今天有分段归纳就做一份(标着是到现在为止的),过完这一天会重做完整的。 */
 internal fun LearnRunner.digestToday() {
-    if (!on() || suspended() || !digest()) return
+    if (!on() || !digest()) return
     todayWanted = true
     // 用户在看这一页:失败后停着的也不再停
     holdUntilMs = 0L
@@ -282,7 +280,7 @@ internal fun LearnRunner.spanToDigest(now: Long): Triple<SpanKind, Long, Boolean
  * 今天又来了新句子的话,先把今天到现在的当日归纳重做一遍,再做这一周的。
  */
 internal fun LearnRunner.digestWeek() {
-    if (!on() || suspended() || !digest()) return
+    if (!on() || !digest()) return
     if (loadedDigest()?.todayStale(dayOf(clock())) == true) todayWanted = true
     weekWanted = true
     holdUntilMs = 0L
@@ -294,7 +292,7 @@ internal fun LearnRunner.digestWeek() {
  * 本周的归纳被用户删掉了的话不顺带做回来(要的是这个月的,不是它);今天的同理(见 [DigestPool.todayStale])。
  */
 internal fun LearnRunner.digestMonth() {
-    if (!on() || suspended() || !digest()) return
+    if (!on() || !digest()) return
     val today = dayOf(clock())
     val pool = loadedDigest()
     if (pool?.todayStale(today) == true) todayWanted = true

@@ -13,7 +13,8 @@ class CallPolicyTest {
     }
 
     @Test fun allowlistFailsClosedAndOnlyExplicitAllAllowsHiddenCallers() {
-        val config = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true, audioVerified = true)
+        val config = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true,
+            incomingScope = IncomingScope.LIST)
         assertFalse(CallPolicy.callerAllowed(config, "15551234567"))
         assertFalse(CallPolicy.callerAllowed(config, null))
         val restricted = config.copy(allowedIncomingNumbers = setOf("+15551234567"))
@@ -23,7 +24,6 @@ class CallPolicyTest {
         assertTrue(CallPolicy.callerAllowed(all, null))
         assertFalse(CallPolicy.callerAllowed(all.copy(autoAnswer = false), null))
         assertFalse(CallPolicy.callerAllowed(all.copy(credentialsConfigured = false), null))
-        assertFalse(CallPolicy.callerAllowed(all.copy(audioVerified = false), null))
     }
 
     @Test fun requiresExplicitSelectionOnMultiSimDevices() {
@@ -39,7 +39,8 @@ class CallPolicyTest {
 
     @Test fun mainlandMobileAllowlistAcceptsOnlyCompleteEquivalentNumbers() {
         val local = "13800138000"
-        val enabled = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true, audioVerified = true)
+        val enabled = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true,
+            incomingScope = IncomingScope.LIST)
         for (allowed in listOf(local, "+8613800138000", "008613800138000")) {
             val config = enabled.copy(allowedIncomingNumbers = setOf(allowed))
             assertTrue(CallPolicy.callerAllowed(config, local))
@@ -58,7 +59,7 @@ class CallPolicyTest {
     @Test fun delayedStartupCannotAuthorizeAnExistingCallOrBroadenItsPolicy() {
         val number = "13800138000"
         val ready = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true,
-            audioVerified = true, allowedIncomingNumbers = setOf("+8613800138000"))
+            incomingScope = IncomingScope.LIST, allowedIncomingNumbers = setOf("+8613800138000"))
         assertTrue(CallPolicy.canStartAutoAnswer(ready, ready, number, CallPolicy.AUTO_START_WINDOW_MS))
         assertFalse(CallPolicy.canStartAutoAnswer(ready, ready, number, CallPolicy.AUTO_START_WINDOW_MS + 1))
         assertFalse(CallPolicy.canStartAutoAnswer(ready.copy(autoAnswer = false), ready, number, 100L))
@@ -68,7 +69,7 @@ class CallPolicyTest {
     }
 
     @Test fun bypassWinsOverBothAllowAllAndExplicitAllowlist() {
-        val ready = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true, audioVerified = true,
+        val ready = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true, incomingScope = IncomingScope.LIST,
             allowedIncomingNumbers = setOf("13800138000", "028-8123-4567"),
             bypassIncomingNumbers = setOf("+86 138 0013 8000", "0086 28 8123 4567"))
         for (scope in listOf(IncomingScope.LIST, IncomingScope.ALL)) {
@@ -86,7 +87,7 @@ class CallPolicyTest {
 
     @Test fun pauseExpiresForNewCallsWithoutAnsweringCallsThatArrivedDuringIt() {
         val deadline = 100_000L
-        val paused = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true, audioVerified = true,
+        val paused = CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true,
             incomingScope = IncomingScope.ALL, autoAnswerPausedUntilMs = deadline)
         val resumed = paused.copy(autoAnswerPausedUntilMs = null)
         assertEquals(1L, CallPolicy.autoAnswerPauseRemainingMs(paused, deadline - 1L))

@@ -49,6 +49,23 @@ class TranscriberTest {
     }
 
     @Test
+    fun languageFieldFollowsTheModelFamily() {
+        assertEquals("languages[]", Transcriber.languageField("gpt-transcribe"))
+        assertEquals("languages[]", Transcriber.languageField("gpt-transcribe-2027-01-01"))
+        assertEquals("language", Transcriber.languageField("whisper-1"))
+        assertEquals("language", Transcriber.languageField("FunAudioLLM/SenseVoiceSmall"))
+    }
+
+    @Test
+    fun gptTranscribeSendsLanguagesInsteadOfLanguage() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"text":"你好"}"""))
+        t.transcribe(provider(ProviderConfig.Kind.OpenAiCompat, "/v1"), "k", "gpt-transcribe", TranscribeMethod.AudioTranscriptions, wav, "zh")
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("name=\"languages[]\""))
+        assertTrue(!body.contains("name=\"language\""))
+    }
+
+    @Test
     fun chatInputAudioParsesChoice() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"role":"assistant","content":"今天下雨"}}]}"""))
         val out = t.transcribe(provider(ProviderConfig.Kind.OpenAiCompat, "/v1"), "k", "m", TranscribeMethod.ChatInputAudio, wav, null)
@@ -66,6 +83,14 @@ class TranscriberTest {
         assertEquals("/v1beta/models/gemini-x:generateContent", r.path)
         assertEquals("k", r.getHeader("x-goog-api-key"))
         assertTrue(r.body.readUtf8().contains("inline_data"))
+        assertEquals("hello", out)
+    }
+
+    @Test
+    fun geminiInlineBaseUrlEndingInV1betaIsNotDoubled() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"parts":[{"text":"hello"}]}}]}"""))
+        val out = t.transcribe(provider(ProviderConfig.Kind.Gemini, "/v1beta"), "k", "gemini-x", TranscribeMethod.GeminiInline, wav, null)
+        assertEquals("/v1beta/models/gemini-x:generateContent", server.takeRequest().path)
         assertEquals("hello", out)
     }
 

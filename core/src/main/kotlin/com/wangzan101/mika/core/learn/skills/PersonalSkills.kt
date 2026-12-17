@@ -24,7 +24,12 @@ data class PersonalSkill(
      * (见 [SkillImport]);为 null 是从办成的任务里沉淀的。
      */
     val source: String? = null,
+    /** 导入的技能从哪儿来(见 [SkillOrigin]);别家标准格式的([SkillOrigin.standard])原样保存整个目录,读取时加附注。 */
+    val origin: SkillOrigin? = null,
 ) {
+    /** 别家标准格式、原样保存的导入技能:不按 Mika 的五小节校验,自学不起它的更新草稿。 */
+    val standardImport: Boolean get() = origin?.standard == true
+
     val createdByUser: Boolean get() = source == SOURCE_USER
     val imported: Boolean get() = source == SOURCE_IMPORTED
 
@@ -59,6 +64,20 @@ interface PersonalSkills {
     fun reject(id: String)
     fun revisions(name: String): List<SkillRevision> = emptyList()
     fun restore(revision: String): Boolean = false
+
+    /** 技能目录里除 SKILL.md、meta.json 之外的文件(相对路径,排好序);只有导入的标准技能有。 */
+    fun files(name: String): List<String> = emptyList()
+    fun readFile(name: String, rel: String): ByteArray? = null
+    /** 待确认草稿 [id] 带的附件(预览、收下用)。 */
+    fun draftFiles(id: String): Map<String, ByteArray> = emptyMap()
+
+    /**
+     * 导入:整份技能(SKILL.md 原样 + [files])存下。[pendingId] 为 null 时直接成为在用的技能(同名的先归档、整份换掉),
+     * 否则放进待确认。
+     */
+    fun putImported(s: PersonalSkill, files: Map<String, ByteArray>, pendingId: String? = null) {
+        if (pendingId == null) put(s) else putPending(pendingId, s)
+    }
 
     companion object {
         /** 给模型看的版本号:原文指纹的前 12 位(读了再改,改的时候带上它,对不上说明中途被改过)。 */

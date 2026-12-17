@@ -5,6 +5,7 @@ import okhttp3.OkHttpClient
 /**
  * 建一个视频模型要的连接信息:地址、Key、模型名、请求头都取自用户选的那家服务商。
  * Key 只放在这里交给适配器,不进日志、不进报错文字。
+ * [nextKey] 不为 null 时适配器每次请求现取密钥池里的一把;[keyLedger] 是这把密钥被上游拒绝(429/401/403)或用成功时的记账。
  */
 class VideoEndpoint(
     val baseUrl: String,
@@ -12,6 +13,8 @@ class VideoEndpoint(
     val model: String,
     val http: OkHttpClient,
     val headers: Map<String, String> = emptyMap(),
+    val nextKey: (() -> String?)? = null,
+    val keyLedger: KeyLedger? = null,
 )
 
 /**
@@ -28,6 +31,12 @@ interface VideoBackend {
     /** 设置页模型输入框的示例(官方文档里的模型 ID)。 */
     val modelHint: String
 
+    /** 视频模型页直接列出来选的模型(官方文档里的模型 ID);列表外的用户可以手填。 */
+    val models: List<String> get() = listOf(modelHint)
+
+    /** 只做视频、没有聊天接口的那几家(如可灵)的官方地址:视频页里单独接它时用;其余为 null。 */
+    val defaultBaseUrl: String? get() = null
+
     /** 服务商的这个 Base URL 说不说这种协议。只认官方文档写明的地址,自定义地址、中转一律不认。 */
     fun serves(baseUrl: String): Boolean
 
@@ -39,7 +48,7 @@ interface VideoBackend {
 
 /** 已接入的视频生成协议。 */
 object VideoBackends {
-    val all: List<VideoBackend> = listOf(ArkSeedance)
+    val all: List<VideoBackend> = listOf(ArkSeedance, OpenAiVideos, DashScopeWan, MiniMaxHailuo, ZhipuCogVideo, SiliconFlowVideo, KlingVideo)
 
     fun of(id: String?): VideoBackend? = all.firstOrNull { it.id == id }
 

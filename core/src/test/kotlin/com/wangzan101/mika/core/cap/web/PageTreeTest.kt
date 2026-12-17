@@ -35,6 +35,18 @@ class PageTreeTest {
         assertEquals("text", l.role); assertTrue(l.scrollable)
     }
 
+    @Test fun statesAndLinkTargets() {
+        val s = PageTree.parse(page(
+            """{"r":"checkbox","n":"同意","x":0,"y":0,"w":20,"h":20,"c":1,"st":"checked disabled bogus"},
+               {"r":"link","n":"详情","x":0,"y":30,"w":20,"h":20,"c":1,"u":"/item/9"},
+               {"r":"button","n":"去","x":0,"y":60,"w":20,"h":20,"c":1}"""), vw, vh, "w1-8", info)
+        val (box, link, plain) = s.elements
+        // 不认识的状态名丢掉
+        assertEquals(setOf("checked", "disabled"), box.states)
+        assertEquals("/item/9", link.href)
+        assertTrue(plain.states.isEmpty()); assertNull(plain.href)
+    }
+
     @Test fun passwordFieldsAreMarkedSecret() {
         val s = PageTree.parse(page("""{"r":"textbox","n":"","x":0,"y":0,"w":20,"h":20,"e":1,"pw":1},{"r":"textbox","n":"","x":0,"y":30,"w":20,"h":20,"e":1}"""),
             vw, vh, "w1-9", info)

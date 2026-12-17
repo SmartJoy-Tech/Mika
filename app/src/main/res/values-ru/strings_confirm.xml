@@ -12,4 +12,5 @@
     <string name="confirm_in_app">В приложении «%1$s»</string>
     <string name="confirm_target">Кому: %1$s</string>
     <string name="confirm_content">Содержимое: %1$s</string>
+    <string name="confirm_allow_task">Разрешать в этой задаче</string>
 </resources>

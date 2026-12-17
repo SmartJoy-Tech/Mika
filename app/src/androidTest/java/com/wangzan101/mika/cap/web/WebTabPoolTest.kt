@@ -137,8 +137,10 @@ class WebTabPoolTest {
         val s = screen("A")
         val first = s.navigate(fixture("popup.html"), newTab = false).tab.tabId
         val snap = s.snapshot()
-        s.tapRef(snap.elements.first { it.resourceId == "#one" }.ref, snap.snapshotId)
+        val r = s.tapRef(snap.elements.first { it.resourceId == "#one" }.ref, snap.snapshotId) as ActionResult.Ok
         val opened = awaitEvent<PoolEvent.NewTab> { it.taskId == "A" && it.fromPopup }
+        // 模型从动作结果里知道开了新标签、已经切过去
+        assertTrue("${r.hint}", r.hint.orEmpty().contains("new tab ${opened.tabId}") && r.hint.orEmpty().contains("current tab"))
         assertEquals(2, s.tabs().size)
         assertEquals(opened.tabId, s.tabs().single { it.current }.tabId)
         DeviceSupport.pollUntil(5_000) { runBlocking(Dispatchers.Main) { pool.current("A")?.view?.url }?.takeIf { it.endsWith("host.html") } }
@@ -163,16 +165,34 @@ class WebTabPoolTest {
     }
 
     @Test
-    fun popupToOtherSiteAndScriptPopupsRefused() = runBlocking<Unit> {
+    fun popupToOtherSiteOpensAndScriptPopupsRefused() = runBlocking<Unit> {
         val s = screen("A")
         s.navigate(fixture("popup.html"), newTab = false)
         val snap = s.snapshot()
         s.tapRef(snap.elements.first { it.resourceId == "#other" }.ref, snap.snapshotId)
+        awaitEvent<PoolEvent.NewTab> { it.fromPopup }
         delay(1_500)
-        assertEquals("${s.tabs()}", 1, s.tabs().size)
+        assertEquals("${s.tabs()}", 2, s.tabs().size)
+        // 不经用户操作的弹窗照旧不开
         s.navigate(fixture("popup-auto.html"), newTab = false)
         delay(1_000)
-        assertEquals("${s.tabs()}", 1, s.tabs().size)
+        assertEquals("${s.tabs()}", 2, s.tabs().size)
+    }
+
+    @Test
+    fun pageClosingItsWindowClosesTheTabAndSaysSo() = runBlocking<Unit> {
+        val s = screen("A")
+        val first = s.navigate(fixture("popup.html"), newTab = false).tab.tabId
+        val snap = s.snapshot()
+        s.tapRef(snap.elements.first { it.resourceId == "#closer" }.ref, snap.snapshotId)
+        val popup = awaitEvent<PoolEvent.NewTab> { it.fromPopup }
+        // 动作结果交回时弹出的页面已经连好、安静下来:不再另外等,马上读、马上点(和模型一样)
+        assertTrue(current("A")!!.view.let { v -> runBlocking(Dispatchers.Main) { v.url } }.orEmpty().endsWith("closer.html"))
+        val inPopup = s.snapshot()
+        val r = s.tapRef(inPopup.elements.first { it.resourceId == "#close" }.ref, inPopup.snapshotId) as ActionResult.Ok
+        assertTrue("${r.hint}", r.hint.orEmpty().contains("Tab ${popup.tabId} (the page you acted on) was closed by the page itself"))
+        assertEquals(listOf(first), s.tabs().map { it.tabId })
+        assertTrue(s.tabs().single().current)
     }
 
     @Test
@@ -243,7 +263,7 @@ class WebTabPoolTest {
     }
 
     @Test
-    fun popupStaysOnItsSiteForItsWholeLife() = runBlocking<Unit> {
+    fun popupCanLeaveItsSite() = runBlocking<Unit> {
         val s = screen("A")
         s.navigate(fixture("popup.html"), newTab = false)
         val snap = s.snapshot()
@@ -251,15 +271,14 @@ class WebTabPoolTest {
         val popup = awaitEvent<PoolEvent.NewTab> { it.fromPopup }
         DeviceSupport.pollUntil(5_000) { current("A")?.view?.let { v -> runBlocking(Dispatchers.Main) { v.url } }?.takeIf { it.endsWith("host.html") } }
         val tab = current("A")!!
-        // 另一个可注册域名(androidplatform.net 下的子域彼此同站)
+        // 另一个可注册域名(androidplatform.net 下的子域彼此同站):弹出的标签和普通标签一样能去,不被关掉
         js(tab, "location.href = 'https://fixtures.mika-other.test/assets/web-fixtures/host.html'")
-        delay(1_500)
-        assertTrue(runBlocking(Dispatchers.Main) { tab.view.url }!!.startsWith("https://appassets.androidplatform.net/"))
+        DeviceSupport.pollUntil(5_000) { runBlocking(Dispatchers.Main) { tab.view.url }?.takeIf { it.contains("mika-other.test") } }
         assertTrue(s.tabs().any { it.tabId == popup.tabId })
     }
 
     @Test
-    fun visitsAreRegisteredAndSiteDataCleared() = runBlocking<Unit> {
+    fun visitsAreRegistered() = runBlocking<Unit> {
         val registry = SiteRegistry(java.io.File(ctx.cacheDir, "pool-sites-${System.nanoTime()}"))
         lateinit var p: WebTabPool
         instr.runOnMainSync {
@@ -271,12 +290,6 @@ class WebTabPoolTest {
             val s = WebScreen(p, "A", host, SystemClock::uptimeMillis)
             s.navigate(fixture("cookie.html"), newTab = false)
             assertEquals(listOf("appassets.androidplatform.net"), registry.list().map { it.host })
-            var cleared = 0
-            instr.runOnMainSync { cleared = p.clearSiteData("appassets.androidplatform.net") }
-            assertTrue("cleared=$cleared", cleared >= 1)
-            assertTrue(registry.list().isEmpty())
-            val left = js(p.current("A")!!, "document.cookie")
-            assertFalse(left, left.contains("mika_test"))
         } finally {
             instr.runOnMainSync { p.close() }
         }

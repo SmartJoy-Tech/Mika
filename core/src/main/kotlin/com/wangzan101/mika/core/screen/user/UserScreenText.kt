@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.screen.user
 
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.screen.uistate.ScreenSnapshot
 import com.wangzan101.mika.core.screen.uistate.TreeAdequacy
 import com.wangzan101.mika.core.screen.uistate.TreeQuality
@@ -68,7 +69,7 @@ object UserScreenText {
 
     private fun clip(t: String): String {
         val one = t.replace('\n', ' ').trim()
-        return if (one.length <= MAX_CHARS) one else one.take(MAX_CHARS) + "…"
+        return if (one.length <= MAX_CHARS) one else one.takeWhole(MAX_CHARS) + "…"
     }
 }
 

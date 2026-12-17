@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Mika 仓库分享卡片 1280×640</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif; color: #121212;
+    background:
+      radial-gradient(520px 420px at 930px 320px, rgba(120,140,255,.10), transparent 70%),
+      radial-gradient(380px 300px at 1010px 250px, rgba(255,150,120,.08), transparent 70%),
+      #fbfaf8;
+    position: relative;
+  }
+  .left { position: absolute; left: 88px; top: 0; bottom: 0; width: 600px; display: flex; flex-direction: column; justify-content: center; }
+  .brand { display: flex; align-items: center; gap: 18px; margin-bottom: 34px; }
+  .brand img { width: 64px; height: 64px; }
+  .brand span { font-size: 40px; font-weight: 600; letter-spacing: -.5px; }
+  h1 { font-size: 60px; font-weight: 700; letter-spacing: -1px; line-height: 1.15; }
+  .sub { margin-top: 18px; font-size: 28px; color: #4a4a4a; }
+  .en { margin-top: 10px; font-size: 19px; color: #8a8a8a; letter-spacing: .2px; }
+  .tags { margin-top: 40px; display: flex; gap: 10px; }
+  .tags span { font-size: 17px; padding: 8px 16px; border-radius: 999px; background: #fff; border: 1px solid rgba(0,0,0,.08); color: #333; }
+  .url { position: absolute; left: 88px; bottom: 44px; font-size: 17px; color: #9a9a9a; letter-spacing: .3px; }
+
+  .neb { position: absolute; left: 700px; top: 40px; width: 560px; height: 560px; }
+  .neb svg.rings { position: absolute; inset: 0; }
+  .core { position: absolute; left: 230px; top: 230px; width: 100px; height: 100px; border-radius: 26px;
+    box-shadow: 0 0 0 10px rgba(255,255,255,.7), 0 22px 60px rgba(40,50,120,.28); }
+  .core img { width: 100%; height: 100%; display: block; }
+  .t { position: absolute; width: 58px; height: 58px; border-radius: 16px; background: #fff; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 22px rgba(0,0,0,.08), 0 1px 3px rgba(0,0,0,.06); }
+  .t svg { width: 28px; height: 28px; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .t.s { width: 46px; height: 46px; border-radius: 13px; opacity: .72; }
+  .t.s svg { width: 22px; height: 22px; }
+  .chip { position: absolute; font-size: 17px; padding: 9px 16px; border-radius: 999px; background: #fff; white-space: nowrap;
+    box-shadow: 0 10px 26px rgba(0,0,0,.09), 0 1px 3px rgba(0,0,0,.06); color: #222; }
+  .chip b { font-weight: 500; }
+</style>
+</head>
+<body>
+  <div class="left">
+    <div class="brand"><img src="../../../media/logo.png" alt=""><span>Mika</span></div>
+    <h1>住在你手机里的<br>AI 助手</h1>
+    <div class="sub">说一句，它在后台把事办完</div>
+    <div class="en">The AI assistant that lives in your phone</div>
+    <div class="tags"><span>开源免费</span><span>安卓 10+</span><span>不用 Root</span></div>
+  </div>
+  <div class="url">github.com/wangzan101/Mika</div>
+
+  <div class="neb">
+    <svg class="rings" viewBox="0 0 560 560">
+      <ellipse cx="280" cy="280" rx="250" ry="120" fill="none" stroke="rgba(0,0,0,.07)" stroke-width="1.2" transform="rotate(-14 280 280)"/>
+      <ellipse cx="280" cy="280" rx="175" ry="78" fill="none" stroke="rgba(0,0,0,.08)" stroke-width="1.2" transform="rotate(10 280 280)"/>
+      <ellipse cx="280" cy="280" rx="265" ry="230" fill="none" stroke="rgba(0,0,0,.04)" stroke-width="1"/>
+      <g fill="rgba(60,70,140,.22)">
+        <circle cx="70" cy="200" r="2"/><circle cx="500" cy="150" r="1.6"/><circle cx="460" cy="430" r="2.2"/><circle cx="120" cy="420" r="1.5"/>
+        <circle cx="300" cy="40" r="1.6"/><circle cx="250" cy="520" r="1.8"/><circle cx="530" cy="330" r="1.4"/><circle cx="40" cy="320" r="1.4"/>
+        <circle cx="380" cy="90" r="1.2"/><circle cx="170" cy="110" r="1.3"/><circle cx="390" cy="480" r="1.3"/>
+      </g>
+    </svg>
+
+    <!-- 操作 App -->
+    <div class="t" style="left:68px;top:250px"><svg viewBox="0 0 24 24" stroke="#ff6a3d"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg></div>
+    <!-- 上网 -->
+    <div class="t" style="left:150px;top:128px"><svg viewBox="0 0 24 24" stroke="#2f7bff"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.8 2.6 15.2 0 18M12 3c-2.6 2.8-2.6 15.2 0 18"/></svg></div>
+    <!-- 文件与计算 -->
+    <div class="t" style="left:402px;top:150px"><svg viewBox="0 0 24 24" stroke="#1f9d74"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4"/></svg></div>
+    <!-- 生成 -->
+    <div class="t" style="left:440px;top:300px"><svg viewBox="0 0 24 24" stroke="#b34bff"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></div>
+    <!-- 电话 -->
+    <div class="t" style="left:300px;top:395px"><svg viewBox="0 0 24 24" stroke="#16a34a"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></div>
+    <!-- 手机数据 -->
+    <div class="t s" style="left:146px;top:372px"><svg viewBox="0 0 24 24" stroke="#e0a100"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+    <!-- 自动化 -->
+    <div class="t s" style="left:290px;top:92px"><svg viewBox="0 0 24 24" stroke="#0ea5b7"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></div>
+    <!-- 随时叫它 -->
+    <div class="t s" style="left:478px;top:220px"><svg viewBox="0 0 24 24" stroke="#ef4f86"><path d="M4 5.5h16v10H10l-4 3.5v-3.5H4z"/></svg></div>
+
+    <div class="core"><img src="../../../media/logo.png" alt=""></div>
+
+    <div class="chip" style="left:8px;top:58px">「点杯奶茶」</div>
+    <div class="chip" style="left:318px;top:36px">「比个价，做成表格」</div>
+    <div class="chip" style="left:12px;top:470px">「替我接个电话」</div>
+    <div class="chip" style="left:356px;top:478px">「截图发我微信」</div>
+  </div>
+</body>
+</html>

@@ -76,7 +76,7 @@ class ConversationModelChoiceTest {
         assertTrue(s.saveGroup(ModelGroup("g", "主力兜底", members = listOf(GroupMember(a, 0), GroupMember(b, 1)))))
         assertTrue(s.choose(ModelRole.Main, RoleChoice.Model(a)))
 
-        val pool = s.modelFor(ModelRole.Main, session, ModelChoice.Group("g")) as GroupPool
+        val pool = s.primaryModelFor(ModelRole.Main, session, ModelChoice.Group("g")) as GroupPool
         assertEquals("主力兜底", pool.groupName)
         assertEquals(listOf("m1", "m2"), pool.members.map { it.model.name })
     }
@@ -102,7 +102,7 @@ class ConversationModelChoiceTest {
 
         val v = s.member(p, "eye", vision = true)
         assertTrue(s.saveGroup(ModelGroup("gv", "gv", members = listOf(GroupMember(a), GroupMember(v)))))
-        assertTrue(s.modelFor(ModelRole.Vision, session, ModelChoice.Group("gv")) is GroupPool)
+        assertTrue(s.primaryModelFor(ModelRole.Vision, session, ModelChoice.Group("gv")) is GroupPool)
     }
 
     @Test fun visionFollowingGlobalTextOnlyGroupHasNoModel() {
@@ -208,15 +208,15 @@ class ConversationModelChoiceTest {
 
     private object NoActions : TaskActions {
         override fun start(goal: String, conversationId: String) {}
-        override fun cancel() {}
-        override fun resume() {}
-        override fun takeOver() {}
-        override fun handBack() {}
-        override fun finishedMyself() {}
-        override fun skip() {}
-        override fun answer(text: String) {}
-        override fun approve(key: Int) {}
-        override fun decline(key: Int) {}
+        override fun cancelIn(conversationId: String) {}
+        override fun resumeIn(conversationId: String) {}
+        override fun takeOverIn(conversationId: String) {}
+        override fun handBackIn(conversationId: String) {}
+        override fun finishedMyselfIn(conversationId: String) {}
+        override fun skipIn(conversationId: String) {}
+        override fun answerIn(conversationId: String, text: String) {}
+        override fun approveIn(conversationId: String, key: Int) {}
+        override fun declineIn(conversationId: String, key: Int) {}
     }
 
     private class FakeModel(override val name: String, override val capabilities: Capabilities) : ChatModel {

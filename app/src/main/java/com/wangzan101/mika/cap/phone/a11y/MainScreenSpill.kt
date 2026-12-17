@@ -129,6 +129,25 @@ internal object MainScreenSpill {
     fun authenticatorUi(pkg: String, authenticators: Set<String>, hasLauncher: Boolean): Boolean =
         pkg in authenticators && !hasLauncher
 
+    /** 系统记的最后一次启动(`dumpsys activity starter` 的 mLastStarter):启动的包、由哪个包启动。 */
+    data class LastStart(val packageName: String, val launchedFrom: String?)
+
+    /** 从 `dumpsys activity starter` 的输出里读最后一次启动;读不出为 null。纯逻辑。 */
+    fun lastStart(dump: String): LastStart? {
+        val block = dump.substringAfter("mLastStarter:", "").substringAfter("mStartActivity:", "")
+        if (block.isEmpty()) return null
+        val pkg = Regex("""\bpackageName=(\S+)""").find(block)?.groupValues?.get(1) ?: return null
+        val from = Regex("""\blaunchedFromPackage=(\S+)""").find(block)?.groupValues?.get(1)?.takeIf { it != "null" }
+        return LastStart(pkg, from)
+    }
+
+    /**
+     * 要往回拉的 App 是不是用户自己从桌面、通知栏、最近任务一类系统入口([launchSurfaces])打开的:系统记的最后一次启动
+     * 正是它、由入口启动。是就不拉。这是正面证据,不靠入口有没有发点击事件(有的桌面点图标不发,#1049)。纯逻辑。
+     */
+    fun userLaunched(pkg: String, last: LastStart?, launchSurfaces: Set<String>): Boolean =
+        last != null && last.packageName == pkg && last.launchedFrom in launchSurfaces
+
     private fun verdict(
         a: Arrival,
         since: Long,

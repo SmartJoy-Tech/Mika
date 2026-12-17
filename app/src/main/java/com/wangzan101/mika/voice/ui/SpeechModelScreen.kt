@@ -39,6 +39,7 @@ import com.wangzan101.mika.ui.components.CapabilityTag
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
+import com.wangzan101.mika.ui.components.PageIntro
 import com.wangzan101.mika.ui.components.PillTone
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.StatusPill
@@ -107,7 +108,8 @@ class SpeechPickActions(
  */
 @Composable
 fun SpeechModelScreen(
-    store: ProviderStore, onBack: () -> Unit, onOpenServices: (() -> Unit)? = null, onOpenVoicePacks: (() -> Unit)? = null,
+    store: ProviderStore, onBack: () -> Unit, onOpenVoicePacks: (() -> Unit)? = null,
+    onAsk: (com.wangzan101.mika.settings.ui.models.VendorDirectoryRequest.Ask) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -218,79 +220,8 @@ fun SpeechModelScreen(
                 onClearBailian = { region -> settings?.clearBailian(region); funAsrDone() },
             ) { funAsrOpen = false }
         }
-        ui.sttCatalog != null -> MigratedSpeechModelContent(ui, actions, onBack, onOpenServices, onOpenVoicePacks)
+        ui.sttCatalog != null -> SpeechInputPage(ui, actions, onBack, onOpenVoicePacks, onAsk)
         else -> SpeechModelContent(ui, probe, actions, onBack, doubaoConfigured, funAsrLast != null)
-    }
-}
-
-/** 迁移后只选择目录里的模型;系统健康说明保留,模型选择本身不发送请求。 */
-@Composable
-private fun MigratedSpeechModelContent(
-    ui: ModelSetupUi, actions: SpeechPickActions, onBack: () -> Unit, onOpenServices: (() -> Unit)?,
-    onOpenVoicePacks: (() -> Unit)?,
-) {
-    val context = LocalContext.current
-    val environment = remember { VoiceModelEnvironment.get(context) }
-    val voiceVm = rememberVoiceCatalogViewModel(environment)
-    // 文件可能在别处被删(或下好了):回到这一页时重看「需要下载」
-    val resumed = rememberResumeCount()
-    val packsAvailable = remember { environment.hasRunnableVoicePacks() }
-    val catalog = requireNotNull(ui.sttCatalog)
-    val system = ui.systemSpeech
-    val selection = catalog.selections.stt
-    val systemSelected = system.usable &&
-        (selection == SttSelection.Model(SttSelectionController.SYSTEM_STT_REF) || selection == SttSelection.Auto)
-    val c = MikaTheme.colors
-    Page(tr(R.string.voice_hub_stt), onBack) {
-        Text(
-            tr(R.string.speech_hint), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MikaType.Body, color = c.ink2,
-        )
-        GroupCard {
-            RadioRow(
-                tr(R.string.speech_system), selected = systemSelected, enabled = system.available,
-                onClick = { actions.pick(SpeechChoice.System) }, first = true,
-                subtitle = tr(
-                    when {
-                        !system.available -> R.string.speech_system_none_note
-                        !system.responsive -> R.string.speech_system_silent_note
-                        system.onDevice -> R.string.speech_system_note
-                        else -> R.string.speech_system_note_online
-                    },
-                ),
-                trailing = {
-                    when {
-                        system.usable -> StatusPill(tr(R.string.speech_tag_ok), PillTone.Ok)
-                        system.available -> StatusPill(tr(R.string.speech_tag_silent), PillTone.Neutral)
-                        else -> StatusPill(tr(R.string.speech_tag_none), PillTone.Neutral)
-                    }
-                },
-            )
-            RadioRow(
-                tr(R.string.models_off), selected = selection == SttSelection.Off,
-                onClick = { actions.pick(SpeechChoice.Off) }, note = tr(R.string.speech_off_note),
-            )
-        }
-        val choices = voiceOptions(VoiceCapability.STT, catalog, ui.providers).filter { it.source != VoiceSource.Device }
-        if (choices.isNotEmpty()) {
-            GroupLabel(tr(R.string.voice_choices_label))
-            VoiceOptionList(
-                choices, (selection as? SttSelection.Model)?.ref, tr(R.string.voice_try_stt), voiceVm,
-                onPick = { choice -> actions.pickRef(voiceVm.ensureInCatalog(choice)) },
-                onTest = { choice -> voiceVm.tryChoice(choice, "") },
-                badge = voicePackBadge(environment, catalog, resumed),
-            )
-        }
-        if (packsAvailable && onOpenVoicePacks != null) {
-            GroupCard(Modifier.padding(top = 4.dp)) {
-                ListRow(
-                    MikaIcons.Download, tr(R.string.voice_packs_title), tr(R.string.voice_packs_entry_sub), first = true,
-                    onClick = onOpenVoicePacks, modifier = Modifier.testTag("speech-voice-packs"),
-                ) { RowChevron() }
-            }
-        }
-        VoiceFallbackSection(VoiceCapability.STT, catalog, ui.providers, voiceVm)
-        onOpenServices?.let { VoiceMoreServices(it) }
-        FooterNote(tr(R.string.voice_stt_footer), Modifier.padding(top = 8.dp))
     }
 }
 
@@ -308,9 +239,7 @@ fun SpeechModelContent(
     // 记成不响应时不标选中;行仍可点,重新选它就清掉记号再试
     val systemSelected = system.usable && (choice == SpeechChoice.System || choice == SpeechChoice.Auto)
     Page(tr(R.string.role_speech), onBack) {
-        Text(
-            tr(R.string.speech_hint), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MikaType.Body, color = c.ink2,
-        )
+        PageIntro(tr(R.string.speech_hint))
         GroupCard {
             RadioRow(
                 tr(R.string.speech_system), selected = systemSelected, enabled = system.available,
@@ -369,7 +298,7 @@ fun SpeechModelContent(
                 testing && rows.isNotEmpty() -> FooterNote(ModelSetupCopy.TESTING, Modifier.testTag("speech-pick-running"))
             }
         }
-        FooterNote(tr(R.string.speech_footer), Modifier.padding(top = 8.dp))
+        FooterNote(tr(R.string.speech_footer))
     }
 }
 
@@ -422,7 +351,7 @@ fun DoubaoSetupPage(choice: SpeechChoice, configured: Boolean, actions: SpeechPi
     val credentials = DoubaoCredentials(if (legacy) "" else key.trim(), if (legacy) appId.trim() else "", if (legacy) token.trim() else "")
     val unchanged = key.isBlank() && appId.isBlank() && token.isBlank()
     Page(tr(R.string.speech_doubao_model), onBack) {
-        Text(tr(R.string.speech_doubao_setup_hint), Modifier.padding(top = 4.dp, bottom = 4.dp), style = MikaType.Body, color = c.ink2)
+        PageIntro(tr(R.string.speech_doubao_setup_hint))
         GroupLabel(tr(R.string.speech_doubao_credentials))
         SegmentedControl(
             listOf(tr(R.string.speech_doubao_new), tr(R.string.speech_doubao_legacy)), if (legacy) 1 else 0,
@@ -438,7 +367,7 @@ fun DoubaoSetupPage(choice: SpeechChoice, configured: Boolean, actions: SpeechPi
             }
         }
         GroupLabel(tr(R.string.speech_doubao_plan))
-        GroupCard {
+        GroupCard(note = tr(R.string.speech_doubao_privacy)) {
             RadioRow(
                 tr(R.string.speech_doubao_duration), selected = resource == DoubaoProtocol.DURATION, first = true,
                 onClick = { resource = DoubaoProtocol.DURATION }, note = tr(R.string.speech_doubao_duration_note),
@@ -448,7 +377,6 @@ fun DoubaoSetupPage(choice: SpeechChoice, configured: Boolean, actions: SpeechPi
                 onClick = { resource = DoubaoProtocol.CONCURRENT }, note = tr(R.string.speech_doubao_concurrent_note),
             )
         }
-        FooterNote(tr(R.string.speech_doubao_privacy), Modifier.padding(top = 8.dp))
         MikaButton(
             tr(R.string.speech_doubao_save),
             onClick = {

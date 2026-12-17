@@ -51,6 +51,14 @@ class SiteLooksTest {
         assertEquals(SiteNames.MAX_LEN, SiteNames.pick("一二三四五六七八九十一二三四五", null, true)!!.first.length)
     }
 
+    // emoji 占两个单元:切点落在它中间时不留半个(界面上是半个字符),退一格
+    @Test
+    fun aSiteNameIsNotCutInsideAnEmoji() {
+        assertEquals("字".repeat(11) to SiteNames.RANK_DECLARED, SiteNames.pick("字".repeat(11) + "🎉商城", null, false))
+        // emoji 完整落在上限里时照常留着
+        assertEquals("字".repeat(10) + "🎉", SiteNames.pick("字".repeat(10) + "🎉商城", null, false)!!.first)
+    }
+
     @Test
     fun otherPagesTitlesDoNotNameTheSite() {
         // 登录、文章这类页面的标题哪一段是网站名说不准:不起名

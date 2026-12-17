@@ -28,6 +28,8 @@ object EvalReport {
         parallel: Int = 1,
         /** 回放评测(evalVariants)里先跑、用来记下路线的原题;单列一节,不计入指标。 */
         originals: List<Pair<TaskScore, Observed>> = emptyList(),
+        /** 跑完没清掉的测试数据(题 id 到说明,例如没删掉的小应用);和数据标记列在同一节。 */
+        leftovers: List<Pair<String, String>> = emptyList(),
     ): String {
         val n = scores.size
         val passed = scores.count { it.first.passed }
@@ -158,7 +160,7 @@ object EvalReport {
 
         sb.appendLine("## 留下的测试数据标记(需人工清理)")
         sb.appendLine()
-        val markers = (originals + scores).mapNotNull { (s, _) -> s.marker?.let { s.id to it } }
+        val markers = (originals + scores).mapNotNull { (s, _) -> s.marker?.let { s.id to it } } + leftovers
         if (markers.isEmpty()) sb.appendLine("无。") else markers.forEach { (id, m) -> sb.appendLine("- $id:$m") }
         return sb.toString()
     }

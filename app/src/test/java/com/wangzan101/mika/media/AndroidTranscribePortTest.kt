@@ -2,6 +2,8 @@ package com.wangzan101.mika.media
 
 import android.content.ContextWrapper
 import com.wangzan101.mika.core.cap.transcribe.TranscribeError
+import com.wangzan101.mika.core.model.KeyLedger
+import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.voice.SpeechChoice
 import com.wangzan101.mika.voice.model.FakeVoiceProviderAccountSource
@@ -14,6 +16,7 @@ import com.wangzan101.mika.voice.model.VoiceCapability
 import com.wangzan101.mika.voice.model.VoiceCatalogStore
 import com.wangzan101.mika.voice.model.VoiceModel
 import com.wangzan101.mika.voice.model.VoiceModelRef
+import com.wangzan101.mika.voice.model.VoiceProviderAccountSource
 import com.wangzan101.mika.voice.model.VoiceService
 import com.wangzan101.mika.voice.model.voiceTestEnvironment
 import com.wangzan101.mika.voice.model.voiceTestProvider
@@ -110,6 +113,47 @@ class AndroidTranscribePortTest {
 
             assertEquals("/v1/chat/completions", server.takeRequest().path)
             assertEquals(1, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun `migrated file transcription rotates pooled keys on rejection`() = runTest {
+        val server = MockWebServer().apply { start() }
+        try {
+            server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"text":"hello"}"""))
+            val saved = voiceTestProvider(baseUrl = server.url("/v1").toString().trimEnd('/'))
+            val catalog = VoiceCatalogStore(MemoryVoiceCatalogBackend(), migrated = true)
+            catalog.upsertService(VoiceService("provider:p1", "Provider", VoiceAccount.ExistingProvider("p1")))
+            catalog.upsertModel(VoiceModel("provider:p1", "batch", "Batch", stt = SttBinding(SttProtocol.AudioTranscriptions)))
+            val ref = VoiceModelRef("provider:p1", "batch", VoiceCapability.STT)
+            // 一个最小的密钥池:每次现取第一把,被拒后从池里去掉,和 KeyPoolManager 同一套语义
+            val keys = mutableListOf("k1", "k2")
+            val source = object : VoiceProviderAccountSource {
+                override fun provider(id: String): Provider = saved
+                override fun activeApiKey(id: String): String? = keys.firstOrNull()
+                override fun hasKey(id: String): Boolean = true
+                override fun keyRevision(id: String): Long = 0L
+                override fun headers(provider: Provider): Map<String, String> = mapOf("User-Agent" to "Mika/test")
+                override fun keyCount(id: String): Int = keys.size
+                override fun keyLedger(id: String) = KeyLedger { key, _, _ -> keys.remove(key) }
+            }
+            val controller = voiceTestEnvironment(catalog, source).stt
+            controller.select(ref)
+            val port = AndroidTranscribePort(
+                ContextWrapper(null), "conversation", null, controller,
+                readFile = { byteArrayOf(1, 2, 3) },
+            )
+
+            assertEquals("hello", port.transcribe("/workspace/audio.wav", "en").text)
+
+            // 两次各发池里不同的一把(从不是逗号连起来的整串);第一把 401 后被换掉
+            assertEquals(
+                listOf("Bearer k1", "Bearer k2"),
+                (1..2).map { server.takeRequest().getHeader("Authorization") },
+            )
+            assertEquals(2, server.requestCount)
         } finally {
             server.shutdown()
         }

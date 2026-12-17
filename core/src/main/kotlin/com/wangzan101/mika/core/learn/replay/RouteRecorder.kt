@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.learn.replay
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.net.jsonObjectOrNull
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.run.record.RunEvent
@@ -38,12 +39,14 @@ object RouteRecorder {
         val acts = events.filterIsInstance<RunEvent.ActionTarget>().filter { it.effective && tools[it.tool]?.routable == true }
         if (acts.isEmpty() || acts.size > MAX_ROUTE_STEPS || acts.any { it.protected }) return null
         val results = events.filterIsInstance<RunEvent.ToolResult>()
+        // 按原字找槽、比对:小应用页面填进来的值带着一对看不见的标记(见 PageValues),不然打字说的同一句对不上
+        val words = PageValues.plain(goal)
 
         // 槽值按第一次用到的先后编号
         val slots = mutableListOf<String>()
         fun bind(v: String): Boolean {
             if (v in slots) return true
-            if (v.trim().length < MIN_SLOT || occurrences(goal, v) != 1) return false
+            if (v.trim().length < MIN_SLOT || occurrences(words, v) != 1) return false
             slots += v
             return true
         }
@@ -66,7 +69,7 @@ object RouteRecorder {
                 val n = t.name
                 when {
                     n.isEmpty() -> t
-                    n in goal -> if (bind(n)) t.copy(name = "{${slots.indexOf(n) + 1}}") else return null
+                    n in words -> if (bind(n)) t.copy(name = "{${slots.indexOf(n) + 1}}") else return null
                     // 名字里夹着本次的参数(如「发给张三」):不按名字认
                     slots.any { it in n } -> t.copy(name = "", uniqueAtRecord = false)
                     else -> t
@@ -74,10 +77,10 @@ object RouteRecorder {
             }
         }
         // 槽在原话里的位置不能互相重叠(短的被长的吞掉就没法单独换)
-        val ranges = slots.map { v -> goal.indexOf(v).let { it until it + v.length } }
+        val ranges = slots.map { v -> words.indexOf(v).let { it until it + v.length } }
         if (ranges.indices.any { i -> ranges.indices.any { j -> i < j && ranges[i].first <= ranges[j].last && ranges[j].first <= ranges[i].last } }) return null
-        var template = goal
-        ranges.withIndex().sortedByDescending { it.value.first }.forEach { (i, r) -> template = template.replaceRange(r, "{${i + 1}}") }
+        // 槽按原字的位置换成 {n};模板里没成槽的页面值照样标着(模板要交给选路线的模型),比对时都按原字
+        val template = PageValues.replaceSpans(goal, ranges.mapIndexed { i, r -> r to "{${i + 1}}" }, ours = true)
 
         fun anchors(a: Anchors, target: Selector?) = Anchors(a.packageName, a.texts.map(String::trim).filter { s ->
             RouteAnchors.stable(s) && s != target?.name?.trim() && slots.none { it.trim() in s }

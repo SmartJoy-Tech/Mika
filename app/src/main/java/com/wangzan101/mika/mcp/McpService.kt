@@ -1,16 +1,15 @@
 package com.wangzan101.mika.mcp
 
+import com.wangzan101.mika.diag.MikaLog
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
-import android.util.Log
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.enterForeground
 import com.wangzan101.mika.i18n.tr
-import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.task.TaskService
 
 /**
@@ -30,16 +29,15 @@ class McpService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         TaskService.ensureChannels(this)
-        val quitting = FeatureFlags.get(this).quitRequested()
-        val applied = !quitting && runCatching { McpModes.apply(intent?.action, runtime.settings, runtime.usb, runtime.relaySettings) }
-            .onFailure { Log.w("MikaMcp", "could not update computer access settings", it) }.isSuccess
+        val applied = runCatching { McpModes.apply(intent?.action, runtime.settings, runtime.usb, runtime.relaySettings, runtime.tailscaleSettings) }
+            .onFailure { MikaLog.w("MikaMcp", "could not update computer access settings", it) }.isSuccess
         // startForegroundService 之后必须尽快进前台,哪怕马上就要退出;系统不让进前台时就此退出,不让进程崩
         val foreground = enterForeground(
             NOTIFICATION_ID,
-            onFailure = { Log.w("MikaMcp", "computer access service could not enter the foreground", it) },
+            onFailure = { MikaLog.w("MikaMcp", "computer access service could not enter the foreground", it) },
         ) { notification() }
-        val ready = foreground && !FeatureFlags.get(this).quitRequested() && applied && runCatching { runtime.sync() }
-            .onFailure { Log.w("MikaMcp", "could not start computer access", it) }.getOrDefault(false)
+        val ready = foreground && applied && runCatching { runtime.sync() }
+            .onFailure { MikaLog.w("MikaMcp", "could not start computer access", it) }.getOrDefault(false)
         if (!ready) {
             runtime.stopServer()
             runtime.usb.unpublish()
@@ -58,7 +56,7 @@ class McpService : Service() {
     private fun notification(): Notification {
         val port = runtime.settings.port
         val body = when {
-            runtime.relaySettings.config.value.enabled -> R.string.relay_notif_body
+            runtime.remoteOn -> R.string.relay_notif_body
             runtime.settings.enabled.value && runtime.usb.enabled.value -> R.string.mcp_notif_body_both
             runtime.usb.enabled.value -> R.string.mcp_notif_body_usb
             else -> R.string.mcp_notif_body

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_draft_title">Draf tindak lanjut WeChat</string>
+    <string name="calls_draft_title">Draf pesan tindak lanjut</string>
     <string name="calls_draft_edit">Edit</string>
     <string name="calls_draft_copy">Salin</string>
     <string name="calls_draft_copied">Disalin</string>

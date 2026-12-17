@@ -337,15 +337,30 @@ class VideoGenerationTest {
         server.shutdown()
     }
 
+    /**
+     * 查询挂住不回,本地时限一定在它上面到点:先后顺序不靠机器快慢(以前 400 次「排队中」和时限赛跑,
+     * 被取消的那次查询可能比 DELETE 晚记进服务端)。
+     */
     @Test fun arkTimesOutLocallyAndTriesToCancelTheQueuedJob() = runBlocking {
         val server = MockWebServer()
-        server.enqueue(MockResponse().setBody("""{"id":"cgt-4"}"""))
-        repeat(400) { server.enqueue(MockResponse().setBody("""{"status":"queued"}""")) }
-        val e = runCatching { ark(server, timeoutMs = 150).generate(VideoRequest("x", 5, "16:9", "720p")) }.exceptionOrNull()
-        assertTrue(e is VideoModelError.Timeout)
-        val requests = List(server.requestCount) { server.takeRequest() }
-        assertEquals("DELETE" to "/api/v3/contents/generations/tasks/cgt-4", requests.last().method to requests.last().path)
-        server.shutdown()
+        val release = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse = when (request.method) {
+                "POST" -> MockResponse().setBody("""{"id":"cgt-4"}""")
+                "GET" -> { release.await(); MockResponse().setBody("""{"status":"queued"}""") }
+                else -> MockResponse().setBody("{}")
+            }
+        }
+        try {
+            val e = runCatching { ark(server, timeoutMs = 150).generate(VideoRequest("x", 5, "16:9", "720p")) }.exceptionOrNull()
+            assertTrue("$e", e is VideoModelError.Timeout)
+            val requests = List(server.requestCount) { server.takeRequest() }
+            assertEquals(listOf("POST", "GET", "DELETE"), requests.map { it.method })
+            assertEquals("/api/v3/contents/generations/tasks/cgt-4", requests.last().path)
+        } finally {
+            release.countDown()
+            server.shutdown()
+        }
     }
 
     @Test fun arkDoesNotCancelAJobTheServiceAlreadyEnded() = runBlocking {

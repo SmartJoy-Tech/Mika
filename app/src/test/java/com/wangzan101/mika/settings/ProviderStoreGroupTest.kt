@@ -58,7 +58,7 @@ class ProviderStoreGroupTest {
         val reloaded = store()
         assertEquals(listOf(g), reloaded.groups.value)
         assertEquals("g", reloaded.roles.value.resolveGroup(ModelRole.Main))
-        val pool = reloaded.modelFor(ModelRole.Main, ModelSession.of("conv")) as GroupPool
+        val pool = reloaded.primaryModelFor(ModelRole.Main, ModelSession.of("conv")) as GroupPool
         assertEquals(listOf("m1", "m2"), pool.members.map { it.model.name })
         assertEquals("主力兜底", pool.groupName)
     }
@@ -128,7 +128,7 @@ class ProviderStoreGroupTest {
         assertTrue(s.setModelContext(a, ModelContextSettings(windowTokens = 1_000_000)))
         assertTrue(s.saveGroup(ModelGroup("g", "g", members = listOf(GroupMember(a), GroupMember(b)))))
         assertTrue(s.choose(ModelRole.Main, RoleChoice.Group("g")))
-        val pool = s.modelFor(ModelRole.Main) as GroupPool
+        val pool = s.primaryModelFor(ModelRole.Main) as GroupPool
         assertEquals(1_000_000, pool.members[0].model.capabilities.contextTokens)
         assertEquals(64_000, pool.members[1].model.capabilities.contextTokens)
     }

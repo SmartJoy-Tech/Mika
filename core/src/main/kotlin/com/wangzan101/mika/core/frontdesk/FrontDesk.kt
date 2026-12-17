@@ -16,13 +16,7 @@ import kotlinx.coroutines.launch
 /** 前台眼里一件任务所处的阶段。 */
 enum class DeskTaskPhase { Running, Queued, NeedsYou, Done, Failed, Cancelled }
 
-/** 在做、要你处理的任务最多记这么多条最近进展。 */
-const val DESK_RECENT_LINES = 3
-
-/** 一件任务的全程最多记这么多步(进度条展开时看的),更早的丢掉。 */
-const val DESK_STEPS_MAX = 60
-
-/** 一件任务走过的一步:[text] 已剥细节、截短,[atMs] 是第一次看到这一步的时刻。 */
+/** 一件任务走过的一步:[text] 是任务写的原话(只去掉坐标、收成一行),[atMs] 是第一次看到这一步的时刻。 */
 data class DeskStep(val text: String, val atMs: Long)
 
 /**
@@ -32,10 +26,9 @@ data class DeskStep(val text: String, val atMs: Long)
 data class DeskNeed(val prompt: String?, val options: List<String>? = null, val action: ActionKind? = null)
 
 /**
- * 前台列出的一件任务:[line] 是当前一句话(已剥细节),[position] 是排队时排第几(从 1 起);
- * [recent] 是在做、要你处理时最近几条不同的进展(已剥细节,最新的在最后,最多 [DESK_RECENT_LINES] 条)。
+ * 前台列出的一件任务:[line] 是当前一句话(任务写的原话),[position] 是排队时排第几(从 1 起)。
  * [goal] 是交给后台的原话;[startedAt] 是开始做的时刻(排队时为 null);[steps] 是到此刻走过的每一步
- * (最多 [DESK_STEPS_MAX] 步,最新的在最后);[need] 是要你处理时在等你做的事;[updatedAt] 是最近一次有变化的时刻。
+ * (一步不丢,最新的在最后);[need] 是要你处理时在等你做的事;[updatedAt] 是最近一次有变化的时刻。
  */
 data class DeskTaskView(
     val taskId: String,
@@ -43,7 +36,6 @@ data class DeskTaskView(
     val state: DeskTaskPhase,
     val line: String?,
     val position: Int?,
-    val recent: List<String> = emptyList(),
     val goal: String? = null,
     val startedAt: Long? = null,
     val steps: List<DeskStep> = emptyList(),
@@ -136,9 +128,15 @@ class FrontDesk(
             var queued = phaseOf(taskId, current) == DeskTaskPhase.Queued
             // 收到终态那一条就停止订阅,之后状态流再变也不再理会。
             states.transformWhile { emit(it); it !is TaskState.Terminal }.collect { next ->
-                val event = DeskEvents.classify(taskId, previous, next)
+                val classified = DeskEvents.classify(taskId, previous, next)
                 previous = next
                 updateView(taskId, title, next)
+                // 停下、没办成:等任务把交代写好,一起带回这条聊天(卡片上的终态已经先标出来了)
+                val event = when (classified) {
+                    is DeskEvent.Cancelled -> classified.copy(note = tasks.closingNote(taskId, TaskState.Cancelled)?.trim()?.ifBlank { null })
+                    is DeskEvent.Failed -> classified.copy(progress = (next as? TaskState.Terminal)?.let { tasks.closingNote(taskId, it) }?.trim()?.ifBlank { null })
+                    else -> classified
+                }
                 val wasQueued = queued
                 if (phaseOf(taskId, next) == DeskTaskPhase.Queued) queued = true
                 // 不说的「开始了」也照样过一遍汇报规则,进度的安静期从开始时算起,不会一开始就紧跟着报一句进度。
@@ -158,22 +156,15 @@ class FrontDesk(
             val phase = phaseOf(taskId, state)
             val line = lineOf(state)
             val old = list.firstOrNull { it.taskId == taskId }
-            val before = old?.recent.orEmpty()
             val moving = phase == DeskTaskPhase.Running || phase == DeskTaskPhase.NeedsYou
-            val recent = if (line != null && moving) {
-                // 重复出现的一句挪到最后,不重复记。
-                (before - line + line).takeLast(DESK_RECENT_LINES)
-            } else {
-                before
-            }
-            // 全程:和上一步说的不一样才算新的一步
+            // 全程:和上一步说的不一样才算新的一步;每一步都留着
             val steps = old?.steps.orEmpty().let { s ->
-                if (line != null && moving && s.lastOrNull()?.text != line) (s + DeskStep(line, now)).takeLast(DESK_STEPS_MAX) else s
+                if (line != null && moving && s.lastOrNull()?.text != line) s + DeskStep(line, now) else s
             }
             val startedAt = old?.startedAt ?: now.takeIf { phase != DeskTaskPhase.Queued }
             val changed = old == null || old.state != phase || old.line != line
             val view = DeskTaskView(
-                taskId, title, phase, line, null, recent,
+                taskId, title, phase, line, null,
                 goal = old?.goal ?: ledger.get(taskId)?.words?.ifBlank { null },
                 startedAt = startedAt, steps = steps, need = needOf(state),
                 updatedAt = if (changed) now else old!!.updatedAt,
@@ -228,12 +219,7 @@ class FrontDesk(
 
     private fun lineOf(state: TaskState): String? = when (state) {
         is TaskState.Running -> deskLine(state.narration)
-        // 等座位这句要留着「对话标题」:说的就是去哪个对话处理,剥掉就只剩「等用完手机」
-        is TaskState.Held -> when {
-            state.reason.queued -> null
-            state.reason.waitingSeat -> state.reason.why.take(DESK_LINE_MAX_CHARS).ifBlank { null }
-            else -> deskLine(state.reason.why)
-        }
+        is TaskState.Held -> if (state.reason.queued) null else deskLine(state.reason.why)
         is TaskState.WaitingInput -> deskLine(state.prompt)
         is TaskState.WaitingTakeover -> deskLine(state.message)
         is TaskState.Succeeded -> deskLine(state.answer)

@@ -102,14 +102,6 @@ class WebLoginTest {
     }
 
     @Test
-    fun logoutAllAlsoClearsSessionCookies() {
-        set("https://shop.example.com/", "session=1; Path=/")
-        assertEquals("session=1", cookies("https://shop.example.com/"))
-        instr.runOnMainSync { WebSites.logoutAll(ctx) }
-        assertTrue(cookies("https://shop.example.com/").isNullOrEmpty())
-    }
-
-    @Test
     fun registryOrderShownInSettings() {
         registry.visited("a.example.com")
         registry.markLoggedIn("b.example.com")

@@ -5,8 +5,10 @@ import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.core.cap.web.WebUrlPolicy
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 import com.wangzan101.mika.chat.ui.AttachmentMessage
+import com.wangzan101.mika.chat.ui.ChatCopy
 import com.wangzan101.mika.chat.ui.ChatTarget
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -83,8 +85,10 @@ class ConversationSearch(
             if (inTitle.indices.any { !inTitle[it] && !inBody[it] }) continue
             val titleAll = inTitle.all { it }
             val best = bestSegment(body.segments, terms)
-            // 标题就是第一句话(或只发了一个文件时就是文件名)、而且标题已经命中时,不再把同一句话当片段重复一遍
-            val snippet = best?.takeIf { !(titleAll && (it.text == body.firstUser || it.text == c.title)) }?.let(::window)
+            // 标题就是第一句话(或只发了一个文件时就是文件名)、而且标题已经命中时,不再把同一句话当片段重复一遍;
+            // 标题是起好的或改过的、和第一句话不同时照样给片段
+            val sameAsTitle = { text: String -> text == c.title || (text == body.firstUser && ChatCopy.plainTitle(text) == c.title) }
+            val snippet = best?.takeIf { !(titleAll && sameAsTitle(it.text)) }?.let(::window)
             hits += ConversationHit(
                 c.id, inTitle = inTitle.any { it }, snippet = snippet,
                 score = score(titleAll, inBody.all { it }, inTitle.count { it }, prefix(c.title, terms.first())),
@@ -143,7 +147,7 @@ class ConversationSearch(
      * 第一项是用户这次打的字,可能是空串。
      */
     private fun shown(text: String): List<String> {
-        val paged = AttachedPage.parse(text)
+        val paged = AttachedPage.parse(PageValues.plain(text))
         val quoted = QuoteMessage.parse(paged.words)
         val attached = AttachmentLines.parse(quoted.words)
         val words = UserScreenMessage.parse(attached.words).words

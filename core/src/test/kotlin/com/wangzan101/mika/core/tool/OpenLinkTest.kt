@@ -99,7 +99,7 @@ class OpenLinkTest {
 
     @Test fun unknownSettingsActionRejected() = runTest {
         val s = LinkScreen()
-        for (a in listOf("android.settings.SOME_VENDOR_PAGE", "android.intent.action.CALL", "android.intent.action.VIEW")) {
+        for (a in listOf("android.intent.action.CALL", "android.intent.action.VIEW", "com.vendor.settings.PAGE", "android.settings.")) {
             assertEquals(a, "invalid_link", d(s).execute(call("""{"action":"$a"}""")).content.s("error"))
         }
         assertTrue(s.opened.isEmpty())
@@ -109,12 +109,14 @@ class OpenLinkTest {
         assertEquals(listOf(Triple("android.settings.WIFI_SETTINGS", null, null)), s.opened)
     }
 
-    @Test fun everyWhitelistedActionPassesPolicy() {
+    @Test fun anyAndroidSettingsActionPassesPolicy() {
         for (a in LinkPolicy.SETTINGS_ACTIONS) {
             val uri = if (a == LinkPolicy.APP_DETAILS) "package:com.x.y" else null
             assertNull(a, LinkPolicy.check(a, uri, null))
         }
-        assertEquals(14, LinkPolicy.SETTINGS_ACTIONS.size)
+        // 不在例子里的设置页、带 package: 的某个 App 的设置页也能开
+        assertNull(LinkPolicy.check("android.settings.APP_NOTIFICATION_SETTINGS", null, null))
+        assertNull(LinkPolicy.check("android.settings.MANAGE_UNKNOWN_APP_SOURCES", "package:com.x.y", null))
     }
 
     @Test fun appDetailsNeedsPackageUri() = runTest {
@@ -123,8 +125,8 @@ class OpenLinkTest {
         assertEquals("invalid_link", d(s).execute(call("""{"action":"$a"}""")).content.s("error"))
         assertEquals("invalid_link", d(s).execute(call("""{"action":"$a","uri":"https://x.com"}""")).content.s("error"))
         assertEquals("invalid_link", d(s).execute(call("""{"action":"$a","uri":"package:not a package"}""")).content.s("error"))
-        // 其他设置页不带数据
-        assertEquals("invalid_link", d(s).execute(call("""{"action":"android.settings.WIFI_SETTINGS","uri":"package:com.x.y"}""")).content.s("error"))
+        // 设置页只带 package: 数据
+        assertEquals("invalid_link", d(s).execute(call("""{"action":"android.settings.WIFI_SETTINGS","uri":"https://x.com"}""")).content.s("error"))
         assertTrue(s.opened.isEmpty())
         val r = d(s).execute(call("""{"action":"$a","uri":"package:com.x.y"}"""))
         assertTrue(r.content.toString(), r.content["ok"]!!.jsonPrimitive.boolean)

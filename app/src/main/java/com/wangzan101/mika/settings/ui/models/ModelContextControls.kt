@@ -40,6 +40,9 @@ import com.wangzan101.mika.settings.ModelOption
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.RoleChoice
 import com.wangzan101.mika.ui.components.CapabilityTag
+import com.wangzan101.mika.ui.components.ListRow
+import com.wangzan101.mika.ui.components.RowChevron
+import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.components.TagTone
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
@@ -47,16 +50,18 @@ import com.wangzan101.mika.ui.theme.MikaType
 internal fun hasModelContextControl(ui: ModelSetupUi, role: ModelRole): Boolean =
     (ui.roles[role] is RoleChoice.Model || ui.roles[role] is RoleChoice.Group) && ui.configFor(role) != null
 
+/** 高级设置里某个用途的「上下文与压缩」一行,点开是同一个对话框。 */
 @Composable
-internal fun ModelContextControl(ui: ModelSetupUi, role: ModelRole,
-    onSave: (String, ModelContextSettings) -> Boolean, modifier: Modifier = Modifier,
-) {
+internal fun ModelContextRow(ui: ModelSetupUi, role: ModelRole, first: Boolean, onSave: (String, ModelContextSettings) -> Boolean) {
     // 具体模型和组都能设;组先给排在最前的成员,成员级设置在组编辑页
-    if (ui.roles[role] !is RoleChoice.Model && ui.roles[role] !is RoleChoice.Group) return
+    if (!hasModelContextControl(ui, role)) return
     val cfg = ui.configFor(role) ?: return
     val saved = ui.providerOf(cfg)?.contextSettings?.get(cfg.model) ?: ModelContextSettings()
     var open by rememberSaveable(cfg.id) { mutableStateOf(false) }
-    ModelOptionButton(stringResource(R.string.model_context_title), "context-${role.name.lowercase()}", modifier) { open = true }
+    ListRow(
+        MikaIcons.Data, stringResource(R.string.model_context_title), ModelsCopy.roleName(role), first = first,
+        onClick = { open = true }, modifier = Modifier.testTag("context-${role.name.lowercase()}"),
+    ) { RowChevron() }
     if (!open) return
     ModelContextDialog(cfg, saved, "context", { settings -> onSave(cfg.id, settings) }) {
         open = false

@@ -1,14 +1,27 @@
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import threading
 import time
 
 from .api import ApiError
 
+
+class ReplyError(Exception):
+    """Feishu refused or could not deliver a reply; the phone side of the message is unaffected."""
+
+
+# Only the statuses that end a task or need a person are known here; any other status,
+# including ones a newer phone adds, means the task is still in progress.
 TERMINAL = {"done", "failed", "cancelled"}
-KNOWN = TERMINAL | {"starting", "running", "paused", "waiting_for_answer", "waiting_on_phone"}
+HANDOFF = {"waiting_for_answer", "waiting_on_phone"}
+# States pushed to Feishu once each; progress is only shown on /status.
+NOTIFY = TERMINAL | HANDOFF | {"paused"}
+# Raised/logged path of _send_notice() returns this instead of None so a sender that happens to
+# return None is not mistaken for a failed delivery.
+_UNDELIVERED = object()
 HELP = """Mika phone assistant (paired users, private messages only)
 Send text to start a task or answer the current question shown in Feishu.
 /status Show status and results
@@ -47,7 +60,7 @@ def describe(task):
     status = task.get("status", "unknown")
     title = {"done": "Task ended", "failed": "Task failed", "cancelled": "Task cancelled",
              "waiting_for_answer": "Mika needs an answer", "waiting_on_phone": "Please handle this on the phone",
-             "paused": "Task paused", "running": "Running", "starting": "Starting"}.get(status, "Unknown task status")
+             "paused": "Task paused", "queued": "Queued", "running": "Running", "starting": "Starting"}.get(status, "Running")
     detail = (task.get("answer") or task.get("question") or task.get("message") or
               task.get("progress") or task.get("reason") or "")
     result = f"{title}\nTask: {task.get('task_id', '?')}\n{detail}"
@@ -103,7 +116,12 @@ class Bridge:
 
     def reply(self, event, text, suffix="reply"):
         key = hashlib.sha256((event["id"] + suffix).encode()).hexdigest()
-        return self.send(event["chat"], text, key)
+        # A failed Feishu send says nothing about the phone, so it must never be reported as an
+        # uncertain phone write: whatever the phone did is already known and recorded.
+        try:
+            return self.send(event["chat"], text, key)
+        except Exception as exc:
+            raise ReplyError(type(exc).__name__) from None
 
     def can_answer(self, peer, task, event):
         if not task or task["status"] != "waiting_for_answer":
@@ -148,6 +166,10 @@ class Bridge:
             else:
                 text = f"Mika request did not complete ({exc.code}). Check connectivity, version and phone task status."
             self.reply(event, text, "error")
+        except ReplyError:
+            # Only the reply was lost; whatever the phone did is already recorded above. Runtime
+            # logs the failure. Never treat a Feishu delivery failure as an uncertain phone write.
+            raise
         except Exception:
             # Unknown failures also fail closed. Never include SDK secrets/payload in logs.
             self.store.update(event["chat"] + ":" + event["user"], uncertain=1)
@@ -184,8 +206,6 @@ class Bridge:
         if session["uncertain"]:
             return self.reply(e, "An operation is uncertain. New writes are blocked. Check the phone or task desk, then send /reset checked.")
         task = self.api.task(session["task_id"]) if session["task_id"] else None
-        if task and task.get("status") not in KNOWN:
-            raise ApiError("unknown_task_status")
         active = task and task["status"] not in TERMINAL
         if command == "/new":
             if active:
@@ -223,11 +243,20 @@ class Bridge:
             if not exc.uncertain:
                 self.store.update(peer, uncertain=0)
             raise
-        if not result.get("task_id") or not result.get("conversation") or result.get("status") not in KNOWN:
+        if not result.get("task_id") or not result.get("conversation") or not result.get("status"):
             raise ApiError("incompatible_task_response", uncertain=True)
         self.api.safe_id(result["task_id"])
         self.store.update(peer, task_id=result["task_id"], conversation=result["conversation"], uncertain=0, notice="")
         self.reply(e, "Task submitted to the phone.\nTask: " + result["task_id"] + "\nUse /status to check or /cancel to request cancellation.")
+
+    def _send_notice(self, chat, text, key):
+        try:
+            return self.send(chat, text, key)
+        except Exception as exc:
+            # SDK failures may contain credentials. Only the exception type is logged; runtime
+            # configures logging at ERROR, so a warning here would be silently dropped in production.
+            logging.error("Status notification failed (%s)", type(exc).__name__)
+            return _UNDELIVERED
 
     def poll_once(self):
         for row in self.store.execute("SELECT * FROM sessions WHERE task_id IS NOT NULL"):
@@ -240,9 +269,7 @@ class Bridge:
             try:
                 task = self.api.task(s["task_id"])
                 status = task.get("status")
-                if status not in KNOWN:
-                    raise ApiError("unknown_task_status")
-                if status in {"starting", "running"}:
+                if status not in NOTIFY:
                     continue  # Progress is available on demand; avoid flooding Feishu.
                 with self.session_lock:
                     current = self.store.session(s["peer"])
@@ -254,21 +281,26 @@ class Bridge:
                     if saved_notice == current["notice"] and (status != "waiting_for_answer" or
                             self.store.question(s["peer"], s["task_id"], notice) is not None):
                         continue
-                    sent = self.send(chat, text, hashlib.sha256((s["task_id"] + notice).encode()).hexdigest())
+                    sent = self._send_notice(chat, text, hashlib.sha256((s["task_id"] + notice).encode()).hexdigest())
+                    if sent is _UNDELIVERED:
+                        continue
                     if status == "waiting_for_answer":
                         self.store.remember_question(s["peer"], s["task_id"], notice, sent)
                     self.store.execute("UPDATE sessions SET notice=? WHERE peer=? AND task_id=?",
                                        (saved_notice, s["peer"], s["task_id"]))
             except ApiError as exc:
-                if exc.status == 404 or exc.code.startswith("incompatible") or exc.code == "unknown_task_status":
+                if exc.status == 404 or exc.code.startswith("incompatible"):
                     with self.session_lock:
                         current = self.store.session(s["peer"])
                         if current["task_id"] != s["task_id"] or current["notice"].startswith("terminal:"):
                             continue
                         notice = "error:" + exc.code
                         if notice != current["notice"]:
-                            self.send(chat, "Cannot track this task (" + exc.code + "). The phone may have restarted or its API changed. No task was resubmitted. Check the phone.",
+                            sent = self._send_notice(chat, "Cannot track this task (" + exc.code + "). The phone may have restarted or its API changed. No task was resubmitted. Check the phone.",
                                       hashlib.sha256((s["task_id"] + notice).encode()).hexdigest())
+                            if sent is _UNDELIVERED:
+                                self.store.update(s["peer"], uncertain=1)
+                                continue
                         self.store.execute("UPDATE sessions SET uncertain=1, notice=? WHERE peer=? AND task_id=?",
                                            (notice, s["peer"], s["task_id"]))
                 # Transient read failures are retried on the next poll; never repeat writes.

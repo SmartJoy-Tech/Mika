@@ -27,12 +27,16 @@ class FrontDeskTest {
 
         fun add(taskId: String, state: TaskState = TaskState.Idle) = MutableStateFlow(state).also { states[taskId] = it }
 
-        override fun dispatch(words: String, note: String, parentConversation: String): DispatchOutcome = error("unused")
+        override fun dispatch(words: String, note: String, parentConversation: String, resultOf: String?): DispatchOutcome = error("unused")
         override fun state(taskId: String): StateFlow<TaskState>? = states[taskId]
         override fun queuePosition(taskId: String): Int? = positions[taskId]
         override fun steer(taskId: String, words: String) = false
         override fun answer(taskId: String, words: String) = false
         override fun cancel(taskId: String) = false
+
+        /** 收尾后补写的交代;按任务编号给。 */
+        val notes = HashMap<String, String>()
+        override suspend fun closingNote(taskId: String, end: TaskState.Terminal): String? = notes[taskId]
     }
 
     /** 记下收到的汇报;[online] 为 false 时表示不在线;[gate] 非空时每次投递都挂起等它放行(模拟正在说话)。 */
@@ -63,6 +67,31 @@ class FrontDeskTest {
     private fun TestScope.desk() = FrontDesk("c1", backgroundScope, port, ledger, ReportPolicy(clock = { now }), sink, clock = { now })
 
     private fun running(narration: String? = null) = TaskState.Running(step = 1, note = "", narration = narration)
+
+    // 子会话收尾后补写的交代都带回这条聊天:停下的带停下前做到的,没办成的带已做完的进度;停下却没有交代的不说
+    @Test
+    fun closingNotesComeBackToTheChat() = runTest {
+        val stopped = port.add("t1", running())
+        val failed = port.add("t2", running())
+        val bare = port.add("t3", running())
+        port.notes["t1"] = "搜到了 3 家,还没比价"
+        port.notes["t2"] = "已经登录"
+        val desk = desk()
+        val surface = FakeSurface()
+        desk.attach(surface)
+        desk.track("t1", "比价")
+        desk.track("t2", "订票")
+        desk.track("t3", "查天气")
+        runCurrent()
+        stopped.value = TaskState.Cancelled
+        failed.value = TaskState.Failed("没网", FailKind.Environment)
+        bare.value = TaskState.Cancelled
+        runCurrent()
+        assertEquals(
+            setOf(DeskEvent.Cancelled("t1", "搜到了 3 家,还没比价"), DeskEvent.Failed("t2", "没网", "已经登录")),
+            surface.delivered.map { it.event }.toSet(),
+        )
+    }
 
     @Test
     fun trackSubscribesAndEmitsReportsToSurface() = runTest {
@@ -179,7 +208,7 @@ class FrontDeskTest {
         desk.attach(surface)
         desk.track("t1", "订会议室")
         runCurrent()
-        assertEquals(DeskTaskView("t1", "订会议室", DeskTaskPhase.Running, "打开日历", null, listOf("打开日历"), startedAt = 0L, steps = listOf(DeskStep("打开日历", 0L))), desk.active.value.single())
+        assertEquals(DeskTaskView("t1", "订会议室", DeskTaskPhase.Running, "打开日历", null, startedAt = 0L, steps = listOf(DeskStep("打开日历", 0L))), desk.active.value.single())
 
         state.value = TaskState.Succeeded("订好了")
         runCurrent()
@@ -216,26 +245,23 @@ class FrontDeskTest {
         assertEquals(listOf(DeskEvent.Progress("t1", "选时间")), surface.delivered.map { it.event })
     }
 
+    // 进展是原话(引号里的名字留着),一步不丢,不截:任务板上列的是全程
     @Test
-    fun activeKeepsLastThreeDistinctCleanedProgressLines() = runTest {
+    fun activeKeepsEveryVerbatimStepOnTheBoard() = runTest {
         val state = port.add("t1", running("打开「日历」 [10,20]"))
         val desk = desk()
         desk.track("t1", "订会议室")
         runCurrent()
-        assertEquals(listOf("打开"), desk.active.value.single().recent)
-
-        // 只差坐标、引号细节的不算新的一行;重复出现的挪到最后,不重复记。
-        for (narration in listOf("打开「日程」 [1,2]", "找日程", "选时间", "找日程", "填标题")) {
+        val narrations = (1..120).map { "第 $it 步:查「北京南」到「上海虹桥」12 月 19 日早上出发的车次" }
+        for (narration in narrations) {
             state.value = running(narration)
             runCurrent()
         }
         val view = desk.active.value.single()
-        assertEquals(listOf("选时间", "找日程", "填标题"), view.recent)
-        assertEquals("填标题", view.line)
-
-        state.value = TaskState.WaitingInput("要订哪一间?", null)
-        runCurrent()
-        assertEquals(listOf("找日程", "填标题", "要订哪一间?"), desk.active.value.single().recent)
+        assertEquals(listOf("打开「日历」") + narrations, view.steps.map { it.text })
+        assertEquals(narrations.last(), view.line)
+        val board = DeskBoard.render(desk.active.value)!!
+        assertTrue(board, board.contains("打开「日历」 → 第 1 步") && board.endsWith(narrations.last()))
     }
 
     @Test
@@ -258,25 +284,27 @@ class FrontDeskTest {
         val view = desk.active.value.single()
         assertEquals("帮我订明天十点的会议室", view.goal)
         assertEquals(1_000L, view.startedAt)
-        // 只差细节的不算新的一步;隔开了又说回来的算新的一步
+        // 只差坐标的不算新的一步;隔开了又说回来的算新的一步
         assertEquals(
-            listOf(DeskStep("打开", 1_000L), DeskStep("找日程", 5_000L), DeskStep("选时间", 9_000L), DeskStep("找日程", 12_000L),
-                DeskStep("要订还是那间?", 15_000L)),
+            listOf(DeskStep("打开「日历」", 1_000L), DeskStep("打开「日程」", 3_000L), DeskStep("找日程", 5_000L), DeskStep("选时间", 9_000L),
+                DeskStep("找日程", 12_000L), DeskStep("要订「三楼」还是「五楼」那间?", 15_000L)),
             view.steps,
         )
         assertEquals(DeskNeed("要订「三楼」还是「五楼」那间?", listOf("三楼", "五楼")), view.need)
         assertEquals(15_000L, view.updatedAt)
+        // 前台看的任务板上问题照原文(引号里的、选项都在),不是剥过的那句
+        assertTrue(DeskBoard.render(desk.active.value)!!, "要订「三楼」还是「五楼」那间? (options: 三楼 | 五楼)" in DeskBoard.render(desk.active.value)!!)
 
         now = 20_000L
         state.value = TaskState.WaitingTakeover("pay", "要你本人确认付款")
         runCurrent()
         assertEquals(DeskNeed("要你本人确认付款", action = ActionKind.Takeover), desk.active.value.single().need)
 
-        state.value = TaskState.Succeeded("x".repeat(DESK_RESULT_MAX_CHARS + 5))
+        state.value = TaskState.Succeeded("x".repeat(20_000))
         runCurrent()
         val done = desk.active.value.single()
         assertEquals(null, done.need)
-        assertEquals(6, done.steps.size)
+        assertEquals(7, done.steps.size)
     }
 
     @Test

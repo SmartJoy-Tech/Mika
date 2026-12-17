@@ -2,7 +2,6 @@ package com.wangzan101.mika.settings
 
 import com.wangzan101.mika.core.device.shell.BuiltinShellFailure
 import com.wangzan101.mika.core.device.shell.BuiltinShellStatus
-import com.wangzan101.mika.core.device.shell.ShellTransport
 import com.wangzan101.mika.core.device.shell.ShizukuPlatformState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,6 +135,18 @@ class PrerequisitesTest {
         assertTrue(c.canStartTask)
     }
 
+    // 设置首页顶上只提示要先处理的问题:通知、焦点这类偏好和提醒都不占那里,有挡任务的问题时照旧排在前面
+    @Test
+    fun headlineSkipsPreferenceWarnings() {
+        val warnings = listOf(
+            ready.copy(notificationsAllowed = false),
+            ready.copy(attentionLowered = true, resultLowered = true),
+            ready.copy(sdkInt = 33, notificationsAllowed = false),
+        )
+        for (s in warnings) assertEquals(null, Prerequisites.check(s, hasMainModel = true).headline)
+        assertEquals(Problem.NoModel, Prerequisites.check(ready.copy(notificationsAllowed = false), hasMainModel = false).headline)
+    }
+
     // 「需要你处理」和「任务结果」两个频道各种组合:一处判断,带上是哪个被调低
     @Test
     fun loweredChannelCombinations() {
@@ -179,7 +190,6 @@ class PrerequisitesTest {
     @Test
     fun shizukuTransportFieldsAndPhoneHelperGating() {
         val shizukuStatus = ready.copy(
-            shellTransport = ShellTransport.Shizuku,
             shizuku = ShizukuPlatformState(installed = true, running = true, permissionGranted = true),
             wirelessPaired = false,
             shizukuStart = true,

@@ -1,7 +1,5 @@
 package com.wangzan101.mika.voice.model
 
-import android.os.Build
-import com.wangzan101.mika.calls.CallAudioMode
 import com.wangzan101.mika.calls.CallRealtimeProvider
 import com.wangzan101.mika.calls.CallVoiceProfile
 import com.wangzan101.mika.calls.VolcRealtimeCredentials
@@ -120,20 +118,9 @@ class RealtimeSelectionController(private val environment: VoiceModelEnvironment
         catalog.markVerification(ref, if (tested) VoiceVerification.Verified else VoiceVerification.Unverified)
     }
 
-    fun isAudioVerified(ref: VoiceModelRef, mode: CallAudioMode, fingerprint: String = deviceFingerprint()): Boolean =
-        catalog.verification(ref, verificationKey(mode, fingerprint)) == VoiceVerification.Verified
-
-    fun markAudioVerified(ref: VoiceModelRef, mode: CallAudioMode, verified: Boolean, fingerprint: String = deviceFingerprint()) {
-        catalog.markVerification(ref, if (verified) VoiceVerification.Verified else VoiceVerification.Unverified, verificationKey(mode, fingerprint))
-    }
-
     companion object {
         /** Deterministic migration identity: the legacy profile id is the service id suffix. */
         fun legacyProfileRef(profileId: String, model: String): VoiceModelRef =
             VoiceModelRef("realtime:$profileId", model, VoiceCapability.REALTIME)
-
-        fun verificationKey(mode: CallAudioMode, fingerprint: String): String = "${mode.name}:$fingerprint"
-
-        private fun deviceFingerprint(): String = Build.FINGERPRINT ?: "unknown"
     }
 }

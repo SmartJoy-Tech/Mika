@@ -25,14 +25,14 @@ class CallDeviceReadinessTest {
         assertNull(notificationSettingsChannel(CallNotificationBlock.Permission))
     }
 
-    @Test fun backgroundStandbyStatusRequiresAServiceIndependentOfAudioVerification() {
-        val config = CallConfig(enabled = true, autoAnswer = true, audioVerified = true)
+    @Test fun backgroundStandbyStatusRequiresAService() {
+        val config = CallConfig(enabled = true, autoAnswer = true)
         val state = CallRuntimeState(prepared = true, audioReady = true)
         assertEquals(R.string.calls_background_not_running, backgroundStandbyStatus(config, state))
         assertEquals(R.string.calls_background_starting, backgroundStandbyStatus(config, state.copy(backgroundStandbyStarting = true)))
 
         val service = state.copy(audioReady = false, backgroundStandbyRunning = true)
-        assertEquals(R.string.calls_background_running, backgroundStandbyStatus(config.copy(audioVerified = false), service))
+        assertEquals(R.string.calls_background_running, backgroundStandbyStatus(config, service))
         assertEquals(R.string.calls_background_auto_off, backgroundStandbyStatus(config.copy(autoAnswer = false), service))
     }
 }

@@ -1,10 +1,12 @@
 package com.wangzan101.mika.task.ui
 
+import com.wangzan101.mika.core.safety.guard.GuardCode
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.run.record.RunMetrics
-import com.wangzan101.mika.record.RunStore
+import com.wangzan101.mika.core.model.takeWhole
+import com.wangzan101.mika.record.RunRecordStore
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -12,7 +14,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.File
-import com.wangzan101.mika.core.assembly.knownTools
 import com.wangzan101.mika.ui.components.TileTone
 import com.wangzan101.mika.chat.ui.ChatCopy
 import com.wangzan101.mika.settings.ui.StatusCopy
@@ -77,8 +78,6 @@ data class TimelineHeader(
     val persona: String? = null,
     /** 用了几步(和 [stepLimit] 一起显示);步数用完后的最后一轮收尾记作第上限加一步,不算一步,所以不超过上限。 */
     val stepsUsed: Int = 0,
-    /** 整个运行共享的已报告 Token 预算；旧记录或不限制为 null。 */
-    val tokenBudget: Long? = null,
     /** 全部计量调用的已报告输入加输出；运行中尚无总计事件时先显示主循环用量。 */
     val tokensUsed: Long = 0,
     val usedMemory: List<String> = emptyList(),
@@ -100,8 +99,8 @@ sealed interface TimelineUi {
 
 /** 一次运行的只读时间线。[load] 读盘,要在后台线程调。 */
 class RunTimelineViewModel(
-    private val store: RunStore, val runId: String,
-    private val toolLabels: ToolLabels = ToolLabels(knownTools()),
+    private val store: RunRecordStore, val runId: String,
+    private val toolLabels: ToolLabels = ToolLabels(),
     private val resolveMemory: (List<String>) -> List<String> = { emptyList() },
     /**
      * 这次运行的任务此刻还在跑。没有结束记录、任务也不在了(进程被杀、记录写到一半)的运行算已结束,
@@ -137,7 +136,6 @@ class RunTimelineViewModel(
             stepLimit = started?.stepLimit,
             persona = events.filterIsInstance<RunEvent.State>().lastOrNull { it.name == "persona" }?.detail,
             stepsUsed = metrics?.steps?.let { n -> started?.stepLimit?.let { minOf(n, it) } ?: n } ?: 0,
-            tokenBudget = started?.tokenBudget,
             tokensUsed = metrics?.let { m ->
                 if (m.allInputTokens != null || m.allOutputTokens != null) (m.allInputTokens ?: 0) + (m.allOutputTokens ?: 0) else m.tokens
             } ?: 0,
@@ -150,6 +148,10 @@ class RunTimelineViewModel(
     fun screen(screenshotId: Int): File? = store.screen(runId, screenshotId)
 
     fun usageLog(): String = store.usageLog(runId)
+
+    /** 本次记录(脱敏)连同日志和崩溃记录打成 zip 写进 [out];见 [com.wangzan101.mika.task.RunRecordZip]。 */
+    fun exportRecord(staging: File, out: java.io.OutputStream, logs: List<File>, crashes: List<File>) =
+        com.wangzan101.mika.task.RunRecordZip.write(store, runId, staging, out, logs, crashes)
 
     companion object {
         const val SAID_MAX = 80
@@ -208,7 +210,7 @@ class RunTimelineViewModel(
                 is RunEvent.Verifier -> tag(verifierTag(e.verdict))
                 is RunEvent.Confirmation -> tag(
                     when (e.decision) {
-                        "approved" -> Tag(tr(R.string.tag_approved), TagTone.Ok)
+                        "approved", "approved_for_task" -> Tag(tr(R.string.tag_approved), TagTone.Ok)
                         "declined", "declined_before" -> Tag(tr(R.string.tag_declined), TagTone.Bad)
                         else -> Tag(tr(R.string.tag_needs_ok), TagTone.Warn)
                     },
@@ -259,7 +261,7 @@ class RunTimelineViewModel(
             else -> duration(ms)
         }
 
-        private fun clipSaid(s: String) = if (s.length <= SAID_MAX) s else s.take(SAID_MAX) + "…"
+        private fun clipSaid(s: String) = if (s.length <= SAID_MAX) s else s.takeWhole(SAID_MAX) + "…"
 
         private val DETAIL_KEYS = listOf("text", "package", "query", "key", "direction", "ref", "answer", "reason")
 
@@ -281,7 +283,7 @@ class RunTimelineViewModel(
             val code = (parsed?.get("error") as? JsonPrimitive)?.contentOrNull
                 ?: ERROR.find(json)?.groupValues?.get(1)
             val message = (parsed?.get("message") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-            val reason = ERROR_LABELS[code] ?: message?.let { com.wangzan101.mika.core.run.record.Redactor.text(it).take(240) }
+            val reason = ERROR_LABELS[code] ?: message?.let { com.wangzan101.mika.core.run.record.Redactor.text(it).takeWhole(240) }
                 ?: code?.takeIf { it.isNotBlank() }?.take(100)
             return reason?.let { tr(R.string.result_error_detail, it) }
         }
@@ -300,7 +302,7 @@ class RunTimelineViewModel(
 
         private fun guardTags(json: String): List<Tag> = guardObjects(json).mapNotNull { o ->
             val severity = (o["severity"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-            val what = (o["code"] as? JsonPrimitive)?.contentOrNull?.let { GUARD_LABELS[it] }
+            val what = GuardCode.of((o["code"] as? JsonPrimitive)?.contentOrNull)?.let { GUARD_LABELS[it] }
             val head = if (severity == "stop") tr(R.string.guard_stop) else tr(R.string.guard_warn)
             Tag(if (what == null) head else tr(R.string.guard_with_what, head, what), if (severity == "stop") TagTone.Bad else TagTone.Warn)
         }
@@ -340,9 +342,8 @@ class RunTimelineViewModel(
         }
 
         private val GUARD_LABELS get() = mapOf(
-            "repeating_action" to tr(R.string.guard_repeating),
-            "no_progress" to tr(R.string.guard_no_progress),
-            "too_many_failures" to tr(R.string.guard_failures),
+            GuardCode.NoProgress to tr(R.string.guard_no_progress),
+            GuardCode.TooManyFailures to tr(R.string.guard_failures),
         )
 
         private val ERROR_LABELS get() = mapOf(
@@ -366,7 +367,6 @@ class RunTimelineViewModel(
             "double_click_unsupported" to tr(R.string.err_double_click),
             "app_blocked" to tr(R.string.err_app_blocked),
             "app_access_unverified" to tr(R.string.err_app_unverified),
-            "app_access_unavailable" to tr(R.string.err_app_unavailable),
             "app_access_protected" to tr(R.string.err_app_protected),
         )
 

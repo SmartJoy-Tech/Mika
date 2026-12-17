@@ -128,6 +128,25 @@ class NetworkCaptureDeviceTest {
     }
 
     @Test
+    fun waitChecksBeyondTheReadPageLimit() = runBlocking<Unit> {
+        js("""
+            const filler = document.createElement('nav');
+            // 约 22 万字,超过原来按 20 万字读整页的上限;目标在最后,只读前 20 万字会白等、误判已消失
+            filler.textContent = 'navigation text '.repeat(14000);
+            document.body.prepend(filler);
+            const banner = document.createElement('aside');
+            banner.id = 'long-page-banner';
+            banner.textContent = 'Unique   Wait Target';
+            document.body.appendChild(banner);
+        """.trimIndent())
+        val text = "unique wait target"
+        assertTrue(screen.waitFor(WaitKind.TEXT_PRESENT, text, 2_000).met)
+        assertFalse(screen.waitFor(WaitKind.TEXT_ABSENT, text, 500).met)
+        js("document.getElementById('long-page-banner').remove()")
+        assertTrue(screen.waitFor(WaitKind.TEXT_ABSENT, text, 2_000).met)
+    }
+
+    @Test
     fun withoutSessionBehavesAsBefore() = runBlocking<Unit> {
         devtools.provider = { null }
         val s = screen.snapshot()

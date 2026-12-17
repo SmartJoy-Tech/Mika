@@ -41,6 +41,7 @@ class RootfsInstallerTest {
         client: ByteArray? = "#!/usr/bin/env python3\n".toByteArray(),
         free: Long = 4L shl 30,
         selfTest: Pair<Int, String> = 0 to "mikarun ok\nseccomp ok\n",
+        restore: (suspend (List<String>) -> Pair<Int, String>)? = null,
     ) = RootfsInstaller(
         dirs, state, b,
         abis = { listOf("arm64-v8a") },
@@ -49,6 +50,7 @@ class RootfsInstallerTest {
         procReadable = { it != "/proc/stat" },
         prepareDev = {},
         clientScript = { client },
+        runApk = restore,
     )
 
     @Test
@@ -128,6 +130,56 @@ class RootfsInstallerTest {
         assertFalse("files of the old runtime are gone", File(dirs.rootfs, "usr/lib/stale").exists())
         assertEquals("keep", ws.readText())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
+    }
+
+    @Test
+    fun userPackagesAreOldWorldMinusNewWorld() {
+        assertEquals(listOf("alpine-base", "ffmpeg", "git>=2.40"), RootfsInstaller.worldEntries("alpine-base\nffmpeg  git>=2.40\n\n"))
+        assertEquals(
+            listOf("ffmpeg", "git>=2.40"),
+            RootfsInstaller.userPackages(listOf("alpine-base", "ffmpeg", "python3", "git>=2.40", "ffmpeg"), listOf("alpine-base", "python3", "nodejs")),
+        )
+        assertEquals(emptyList<String>(), RootfsInstaller.userPackages(emptyList(), listOf("alpine-base")))
+    }
+
+    @Test
+    fun upgradeKeepsHomeAndReinstallsUserPackagesOnce() = runBlocking {
+        installer().install { _, _ -> }
+        // 这版之前装的:家目录还在根文件系统里,用户自己 apk add 过 ffmpeg
+        File(dirs.rootfs, "root/.profile").writeText("export A=1\n")
+        File(dirs.rootfs, "etc/apk/world").appendText("ffmpeg\n")
+        val asked = mutableListOf<List<String>>()
+        val restore: suspend (List<String>) -> Pair<Int, String> = { asked += it; 0 to "" }
+        installer(bundle(makeBundle("two"), version = "v2"), restore = restore).install { _, _ -> }
+        assertEquals("two\n", File(dirs.rootfs, "etc/marker").readText())
+        assertEquals("export A=1\n", File(dirs.home, ".profile").readText())
+        assertTrue("mount point left in the rootfs", File(dirs.rootfs, "root").isDirectory)
+        assertEquals(listOf(listOf("update", "-q"), listOf("add", "-q", "ffmpeg")), asked)
+        assertFalse(File(dirs.root, "apk-restore").exists())
+        assertEquals(SandboxStatus.Ready(network = true), state.status.value)
+
+        // 再升级一次:家目录不再搬,新根文件系统里的 /root 不动;world 没多出东西就不重装
+        installer(bundle(makeBundle("three"), version = "v3"), restore = restore).install { _, _ -> }
+        assertEquals("export A=1\n", File(dirs.home, ".profile").readText())
+        assertEquals(2, asked.size)
+    }
+
+    @Test
+    fun homeIsMovedOutOfRootfsOnlyOnceAndThenBound() {
+        File(dirs.rootfs, "root").mkdirs()
+        File(dirs.rootfs, "root/a").writeText("a")
+        val ws = dirs.workspace(WorkspaceKey.Conversation("c1"))
+        val before = ProcRunner.argv(dirs, ws, "", 5, network = false, standIns = emptyList(), command = listOf("true"), devices = emptyList())
+        assertFalse("not bound before the move", before.contains("${dirs.home.path}:/root"))
+        dirs.ensureBindSources(ws)
+        assertEquals("a", File(dirs.home, "a").readText())
+        assertEquals(emptyList<String>(), File(dirs.rootfs, "root").list()!!.toList())
+        File(dirs.rootfs, "root/b").writeText("b")
+        dirs.ensureBindSources(ws)
+        assertFalse("moved only once", File(dirs.home, "b").exists())
+        val after = ProcRunner.argv(dirs, ws, "", 5, network = false, standIns = emptyList(), command = listOf("true"), devices = emptyList())
+        val i = after.indexOf("${dirs.home.path}:/root")
+        assertEquals("-b", after[i - 1])
     }
 
     @Test
@@ -213,15 +265,6 @@ class RootfsInstallerTest {
         assertEquals(42, r)
     }
 
-    @Test
-    fun clearWorkspacesKeepsRootfs() = runBlocking {
-        File(dirs.rootfs, "bin").mkdirs()
-        File(dirs.work, "conv1/a.txt").apply { parentFile?.mkdirs(); writeText("a") }
-        installer().clearWorkspaces()
-        assertFalse(dirs.work.exists())
-        assertTrue(File(dirs.rootfs, "bin").exists())
-    }
-
     private suspend fun expectFailure(block: suspend () -> Unit) {
         try {
             block()
@@ -240,6 +283,8 @@ class RootfsInstallerTest {
         File(src, "bin/sh").writeText("#!/bin/busybox\n")
         File(src, "etc/marker").apply { parentFile?.mkdirs() }.writeText("$marker\n")
         File(src, "etc/hosts").writeText("old\n")
+        File(src, "etc/apk/world").apply { parentFile?.mkdirs() }.writeText("alpine-base\npython3\n")
+        File(src, "root").mkdirs()
         for (n in 1..5) File(src, "usr/share/f$n").apply { parentFile?.mkdirs(); writeText("data $n\n") }
         val tar = File(tmp, "rootfs-$marker.tar")
         val p = ProcessBuilder("tar", "-cf", tar.path, "-C", src.path, ".").redirectErrorStream(true)

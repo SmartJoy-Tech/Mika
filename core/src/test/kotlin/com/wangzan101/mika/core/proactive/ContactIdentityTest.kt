@@ -65,17 +65,6 @@ class ContactIdentityTest {
         assertNotEquals(id("k1", "Alice", old), id("k2", "Alice", old))
     }
 
-    @Test fun keyStrategyIgnoresTheTitle() {
-        val s = ContactIdStrategy.Key
-        // 同一个键,标题改了:还是同一个联系人,显示名用新的
-        assertEquals(id("k1", "Alice", s), id("k1", "Alice 🌸", s))
-        assertEquals("Alice 🌸", ContactIdentity.of(pkg, "k1", "Alice 🌸", s)!!.name)
-        // 不同的键、同样的标题:不同的联系人(陌生人改成同样的昵称也并不进来)
-        assertNotEquals(id("k1", "妈妈", s), id("k2", "妈妈", s))
-        // 标题是空的也有身份,只是给不出显示名
-        assertNull(ContactIdentity.of(pkg, "k1", "  ", s)!!.name)
-    }
-
     @Test fun titleStrategyIgnoresTheKey() {
         val s = ContactIdStrategy.Title
         assertEquals(id("k1", "Alice", s), id("k2", "ａｌｉｃｅ ", s))
@@ -93,9 +82,9 @@ class ContactIdentityTest {
 
     @Test fun idsAreHashesPrefixedByStrategyAndScopedToTheApp() {
         val ids = ContactIdStrategy.entries.map { id("k1", "Alice", it) }
-        assertEquals(3, ids.toSet().size)
+        assertEquals(2, ids.toSet().size)
         ids.forEach { assertFalse(it.contains("Alice") || it.contains("k1")) }
-        assertTrue(ids[0].startsWith("k") && ids[1].startsWith("t") && ids[2].startsWith("b"))
+        assertTrue(ids[0].startsWith("t") && ids[1].startsWith("b"))
         assertNotEquals(id("k1", "Alice", ContactIdStrategy.Title), ContactIdentity.of("com.other", "k1", "Alice", ContactIdStrategy.Title)!!.id)
     }
 
@@ -107,20 +96,11 @@ class ContactIdentityTest {
         assertNull(ContactIdentity.displayName("登录码 4829"))
     }
 
-    // 标题就是号码的发件人、带单号或网址的推送:不当名字存(和新话题名查的是同样两样);身份照样算得出来
-    @Test fun displayNameIsNotAPhoneNumberAnOrderNumberOrAUrl() {
-        assertNull(ContactIdentity.displayName("13812345678"))
-        assertNull(ContactIdentity.displayName("+86 138-1234-5678".replace("-", "")))
-        assertNull(ContactIdentity.displayName("１３８１２３４５６７８")) // 全角数字也一样
-        assertNull(ContactIdentity.displayName("订单 2026111012345 已发货"))
-        assertNull(ContactIdentity.displayName("领券 example.com/x"))
-        assertNull(ContactIdentity.displayName("https://t.cn/abc"))
-        // 短的数字、普通的名字照常
-        assertEquals("10086", ContactIdentity.displayName("10086"))
+    // 标题就是号码的发件人:号码就是它的名字,照样记下
+    @Test fun aPhoneNumberTitleIsKeptAsTheName() {
+        assertEquals("13812345678", ContactIdentity.displayName("13812345678"))
         assertEquals("三年2班家长群", ContactIdentity.displayName("三年2班家长群"))
-        assertEquals("Node.js 交流", ContactIdentity.displayName("Node.js 交流"))
-        val id = ContactIdentity.of(pkg, "k1", "13812345678", ContactIdStrategy.KeyAndTitle)!!
-        assertNull(id.name)
+        assertEquals("13812345678", ContactIdentity.of(pkg, "k1", "13812345678", ContactIdStrategy.KeyAndTitle)!!.name)
     }
 
     // 真机上看到:QQ 把未读条数写在标题后面(「群名(2条新消息)」)。不去掉的话,同一个会话每多一条就成了另一个联系人,

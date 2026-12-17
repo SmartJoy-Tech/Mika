@@ -57,6 +57,7 @@
     <string name="selfcheck_advice_read">تعذّرت قراءة عناصر التحكم في الصفحة. أوقف إمكانية الوصول الخاصة بـ Mika ثم أعد تشغيلها، وبعدها أعد الفحص.</string>
     <string name="selfcheck_advice_blank">صورة الشاشة الافتراضية سوداء بالكامل أو فارغة. يُرجى الإبلاغ عن ذلك.</string>
     <string name="selfcheck_advice_action">لم تُنفّذ بعض الإجراءات (راجع التقرير). يُرجى الإبلاغ عن ذلك.</string>
+    <string name="selfcheck_advice_key_denied">رفض Android ضغطات المفاتيح من Mika (مثل زر الرجوع): لا يملك المساعد المدمج إذنًا بإدخال المفاتيح على هذا الهاتف.</string>
     <string name="selfcheck_advice_frames">تتوقف الشاشة الافتراضية عن التحديث بعد فترة، لذا قد تتعطل المهام. يُرجى الإبلاغ عن ذلك.</string>
     <string name="selfcheck_advice_main">تغيّرت شاشتك أثناء الفحص. إذا بقيت في هذه الصفحة، يُرجى الإبلاغ عن ذلك.</string>
     <string name="selfcheck_advice_no_webview">لا يتوفر WebView صالح للاستخدام على هذا النظام، لذا لا يعمل المتصفح المضمّن. ثبّت مكوّن WebView للنظام أو حدّثه.</string>

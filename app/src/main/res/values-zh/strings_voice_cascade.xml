@@ -3,7 +3,7 @@
     <string name="voice_hub_call_mode">通话方式</string>
     <string name="voice_call_mode_standard_line">标准 · 听 → 想 → 说</string>
     <string name="voice_call_mode_realtime_line">实时 · %1$s</string>
-    <string name="call_mode_lead">语音通话和 AI 接打电话用哪种方式。</string>
+    <string name="call_mode_lead">语音通话和 AI 电话用哪种方式。</string>
     <string name="call_mode_standard">标准</string>
     <string name="call_mode_standard_sub">听 → 想 → 说，用选好的识别模型、聊天模型、合成模型。每句要等几秒。</string>
     <string name="call_mode_recommended">推荐</string>
@@ -64,7 +64,7 @@
     <string name="call_mode_idle_dialog_title">多久没动静挂断</string>
     <string name="call_mode_idle_dialog_hint">1 到 120 分钟</string>
     <string name="call_think_backups_badge">+%1$d 备援</string>
-    <string name="call_think_lead">选择语音通话、AI 电话思考回复以及通话摘要使用的对话模型。</string>
+    <string name="call_think_lead">选择语音通话和 AI 电话里思考、回复用的对话模型。</string>
     <string name="call_think_source_label">模型来源</string>
     <string name="call_think_source_own">使用自定模型</string>
     <string name="call_think_source_main">使用主模型</string>

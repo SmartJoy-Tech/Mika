@@ -27,7 +27,6 @@ internal fun ChatGptWelcome(onDismiss: () -> Unit) {
     MikaDialog(
         onDismissRequest = onDismiss,
         title = { Text(ModelsCopy.CHATGPT_WELCOME_TITLE) },
-        text = { Text(ModelsCopy.CHATGPT_WELCOME_BODY) },
         confirmButton = { TextButton(onDismiss) { Text(ModelsCopy.CHATGPT_GOT_IT) } },
     )
 }

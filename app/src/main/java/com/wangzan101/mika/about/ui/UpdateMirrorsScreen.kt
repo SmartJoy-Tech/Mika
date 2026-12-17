@@ -1,5 +1,7 @@
 package com.wangzan101.mika.about.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,12 +19,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +42,9 @@ import com.wangzan101.mika.about.UpdateProbe
 import com.wangzan101.mika.ui.components.ButtonKind
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
+import com.wangzan101.mika.ui.components.RowChevron
+import com.wangzan101.mika.ui.components.RowValue
+import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.MikaButton
 import com.wangzan101.mika.ui.components.MikaDialog
@@ -56,11 +59,10 @@ import com.wangzan101.mika.ui.theme.MikaType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.wangzan101.mika.memory.ui.Link
 
 /**
- * 设置 › 关于 › 更新镜像:总开关、可拖动排序的镜像列表、增删改和「测试」。
- * GitHub 官方固定排在最后,不在此列表里,也不能删。检查更新和下载都按这里的顺序尝试。
+ * 设置 › 关于 › 下载线路:镜像总开关、可拖动排序的镜像列表、增删改和「测试」,最底下恢复预设。
+ * GitHub 官方固定排在列表最后一行,不能拖、不能删。检查更新和下载都按这里的顺序尝试。
  */
 @Composable
 fun UpdateMirrorsScreen(store: UpdateMirrorStore, onBack: () -> Unit) {
@@ -102,10 +104,11 @@ fun UpdateMirrorsScreen(store: UpdateMirrorStore, onBack: () -> Unit) {
     ) {
         GroupCard {
             ListRow(
-                MikaIcons.Refresh,
+                MikaIcons.Globe,
                 stringResource(R.string.about_mirror_download),
-                note = stringResource(R.string.about_mirror_download_detail),
+                stringResource(R.string.about_mirror_download_detail),
                 first = true,
+                onClick = if (unreadable) null else ({ scope.launch { actionError = withContext(Dispatchers.IO) { store.setEnabled(!enabled) } } }),
             ) {
                 // 列表读不出来时不能改开关,不显示一个点了没反应的控件。
                 if (!unreadable) {
@@ -125,10 +128,11 @@ fun UpdateMirrorsScreen(store: UpdateMirrorStore, onBack: () -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp), kind = ButtonKind.Tonal,
             )
         } else {
+            GroupLabel(stringResource(R.string.about_mirrors_intro))
             GroupCard {
                 if (mirrors.isEmpty()) {
                     ListRow(
-                        MikaIcons.Link,
+                        null,
                         stringResource(R.string.about_mirrors_empty),
                         stringResource(R.string.about_mirrors_empty_sub),
                         first = true,
@@ -138,7 +142,7 @@ fun UpdateMirrorsScreen(store: UpdateMirrorStore, onBack: () -> Unit) {
                         key(mirror.id) {
                             ReorderableRow(reorder, mirror.id, index, "mirror-drag-${mirror.id}") { first, dragHandle ->
                                 ListRow(
-                                    MikaIcons.Link, mirror.name, mirror.prefix, first = first,
+                                    null, mirror.name, mirror.prefix, first = first,
                                     onClick = { if (!reorder.busy) editing = mirror },
                                 ) {
                                     DeleteMirrorButton { if (!reorder.busy) deleting = mirror }
@@ -148,30 +152,20 @@ fun UpdateMirrorsScreen(store: UpdateMirrorStore, onBack: () -> Unit) {
                         }
                     }
                 }
+                ListRow(null, stringResource(R.string.about_mirrors_official), first = false) {
+                    RowValue(stringResource(R.string.about_mirrors_last))
+                }
                 ListRow(
-                    MikaIcons.Plus, stringResource(R.string.about_mirrors_add),
+                    null, stringResource(R.string.about_mirrors_add),
                     first = false, onClick = { if (!reorder.busy) adding = true },
-                )
+                ) { RowChevron() }
             }
-
-            GroupCard {
-                ListRow(
-                    MikaIcons.Shield,
-                    stringResource(R.string.about_mirrors_official),
-                    first = true,
-                )
-            }
-
             actionError?.let { FooterNote(mirrorError(it), color = c.bad) }
-            FooterNote(stringResource(R.string.about_mirrors_intro))
-            if (mirrors.size > 1) FooterNote(stringResource(R.string.recommendations_drag_hint))
-            MikaButton(
-                stringResource(R.string.about_mirrors_reset), { resetting = true },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), kind = ButtonKind.Tonal,
-            )
+            GroupCard(Modifier.padding(top = 12.dp)) {
+                ListRow(null, stringResource(R.string.about_mirrors_reset), first = true, onClick = { resetting = true })
+            }
         }
     }
-
     if (adding || editing != null) {
         MirrorDialog(store, editing, onDismiss = { adding = false; editing = null })
     }

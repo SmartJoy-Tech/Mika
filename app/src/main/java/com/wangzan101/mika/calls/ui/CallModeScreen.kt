@@ -30,6 +30,7 @@ import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.MikaSwitch
+import com.wangzan101.mika.ui.components.PageIntro
 import com.wangzan101.mika.ui.components.PillTone
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.RowChevron
@@ -71,10 +72,11 @@ internal fun VoiceSelections.listenUnusableForCalls(): Boolean = when (val s = s
     else -> true
 }
 
-/** A listen model a call can use: not the phone's own recognition and not an offline voice pack. */
-internal fun VoiceModelRef.usableForCalls(): Boolean = this != SttSelectionController.SYSTEM_STT_REF && !OnDeviceCatalog.isOnDevice(this)
+/** A listen model a call can use: not the phone's own recognition, and an offline voice pack only when [OnDeviceCatalog.callCapable]. */
+internal fun VoiceModelRef.usableForCalls(): Boolean =
+    this != SttSelectionController.SYSTEM_STT_REF && (!OnDeviceCatalog.isOnDevice(this) || OnDeviceCatalog.callCapable(this))
 
-/** The listen choices a call picker offers: cloud speech-to-text only. */
+/** The listen choices a call picker offers: cloud speech-to-text, plus offline packs that can keep up with a call. */
 internal fun callListenOptions(snapshot: VoiceCatalogSnapshot, providers: List<Provider>): List<VoiceOption> =
     voiceOptions(VoiceCapability.STT, snapshot, providers).filter { it.ref.usableForCalls() }
 
@@ -116,11 +118,11 @@ internal fun callThinkSummary(
     }
     val backupCount = when (s.think) {
         ThinkModel.Own -> s.thinkOwnFallbacks.count { id -> id != s.thinkOwnConfigId && configs.any { it.id == id } }
-        ThinkModel.Main -> store.fallbackChain(ModelRole.Main).first.size
+        ThinkModel.Main -> store.fallbackChain(ModelRole.Main).size
         ThinkModel.Light -> {
-            val lightCount = store.fallbackChain(ModelRole.Light).first.size
+            val lightCount = store.fallbackChain(ModelRole.Light).size
             if (roles.resolve(ModelRole.Light) != null) lightCount
-            else store.fallbackChain(ModelRole.Main).first.size
+            else store.fallbackChain(ModelRole.Main).size
         }
     }
     val subtitle = if (s.thinkUseFallbackChain && backupCount > 0) {
@@ -158,7 +160,7 @@ fun CallModeScreen(
     val engine = s.resolvedEngine
     val c = MikaTheme.colors
     Page(stringResource(R.string.voice_hub_call_mode), onBack) {
-        Text(stringResource(R.string.call_mode_lead), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MikaType.Body, color = c.ink2)
+        PageIntro(stringResource(R.string.call_mode_lead))
         GroupCard {
             RadioRow(
                 stringResource(R.string.call_mode_standard), engine == CallEngine.Standard,
@@ -230,7 +232,7 @@ fun CallModeScreen(
             }
         } else {
             GroupLabel(stringResource(R.string.call_mode_realtime_model))
-            GroupCard {
+            GroupCard(note = stringResource(R.string.call_mode_realtime_note)) {
                 val name = snapshot.nameOf(s.realtime)
                 ListRow(MikaIcons.Handset, stringResource(R.string.call_mode_realtime_model), name ?: stringResource(R.string.voice_hub_none),
                     first = true, onClick = onOpenRealtime, modifier = Modifier.testTag("call-mode-realtime-model")) {
@@ -238,7 +240,6 @@ fun CallModeScreen(
                     RowChevron()
                 }
             }
-            FooterNote(stringResource(R.string.call_mode_realtime_note), Modifier.padding(top = 6.dp))
         }
         IdleHangup(s.idleMinutes) { catalog.setCallStyle(idleMinutes = it) }
     }
@@ -267,7 +268,7 @@ private fun IdleHangup(minutes: Int, onChange: (Int) -> Unit) {
     val choice = idleChoiceOf(minutes)
     var editing by rememberSaveable { mutableStateOf(false) }
     GroupLabel(stringResource(R.string.call_mode_idle))
-    GroupCard {
+    GroupCard(note = stringResource(R.string.call_mode_idle_note)) {
         VoiceSelections.IDLE_PRESETS.forEachIndexed { i, preset ->
             RadioRow(
                 stringResource(R.string.call_mode_idle_minutes, preset), choice == IdleChoice.Preset(preset),
@@ -285,7 +286,6 @@ private fun IdleHangup(minutes: Int, onChange: (Int) -> Unit) {
             onClick = { onChange(VoiceSelections.NEVER_IDLE) }, modifier = Modifier.testTag("call-idle-never"),
         )
     }
-    FooterNote(stringResource(R.string.call_mode_idle_note), Modifier.padding(top = 6.dp))
     if (editing) {
         CustomIdleDialog(
             initial = (choice as? IdleChoice.Custom)?.minutes ?: (choice as? IdleChoice.Preset)?.minutes ?: VoiceSelections.DEFAULT_IDLE_MINUTES,

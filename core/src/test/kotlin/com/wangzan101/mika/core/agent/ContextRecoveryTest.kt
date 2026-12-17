@@ -28,8 +28,8 @@ class ContextRecoveryTest {
     @Test fun steerWithRuntimeStateStaysInPlaceAfterCompaction() {
         val steer = Message(Role.User, listOf(Part.Text("<user_interjection>\n顺便看下设置"), Part.Text(state)), Author.User)
         val full = listOf(task) + (1..3).flatMap(::round) + steer + (4..20).flatMap(::round)
-        for (structured in listOf(false, true)) {
-            val compressed = ContextCompressor(TOOLS, structured = structured).compress(full, contextTokens = 1000).messages
+        run {
+            val compressed = ContextCompressor(TOOLS).compress(full, contextTokens = 1000).messages
             assertTrue(compressed.any { ContextCompressor.HEADER in it.toString() })
             val sent = ContextRecovery.ensure(full, compressed)
             assertEquals(compressed, sent)

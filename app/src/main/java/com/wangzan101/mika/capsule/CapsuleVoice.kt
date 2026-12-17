@@ -8,6 +8,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,12 +60,15 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.chat.ui.ChatCopy
 import com.wangzan101.mika.chat.ui.Spinner
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.voice.ui.VoiceCopy
 import com.wangzan101.mika.voice.ui.VoiceWave
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.voice.HoldToTalk
+import com.wangzan101.mika.voice.SpeechEndDetector
 import com.wangzan101.mika.voice.SpeechEngineSpec
+import com.wangzan101.mika.voice.SpeechEvent
 import com.wangzan101.mika.voice.VoiceSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -73,7 +79,7 @@ import kotlinx.coroutines.launch
  * 悬浮胶囊长按说话:松开时手指落在哪([CapsuleVoice.drop])、发出后胶囊上闪的那句([CapsuleVoice.sent]),
  * 一次说话的会话和界面状态([CapsuleTalk],状态机用和输入栏同一个 [HoldToTalk]),
  * 和按住时浮在胶囊旁边的面板([CapsuleVoicePanel]:说给谁、实时的字、波形,「取消」「改一改」两个落点)。
- * 说完交给谁、怎么发由 [CapsuleController] 定(和双击发屏幕同一套找目标)。
+ * 说完交给谁、怎么发由 [CapsuleController] 定(和发送屏幕同一套找目标)。
  */
 object CapsuleVoice {
     /** 松开时:直接发出、打开卡片接着改、丢掉。 */
@@ -97,7 +103,7 @@ object CapsuleVoice {
 
     /** 发出后胶囊上那句:插话、回答还是发出,后面带说的话的前几个字。 */
     fun sent(kind: CardInputKind, text: String): String {
-        val head = text.trim().let { if (it.length > SENT_CHARS) it.take(SENT_CHARS) + "…" else it }
+        val head = text.trim().let { if (it.length > SENT_CHARS) it.takeWhole(SENT_CHARS) + "…" else it }
         return when (kind) {
             CardInputKind.Steer -> tr(R.string.capsule_voice_steered, head)
             CardInputKind.Answer -> tr(R.string.capsule_voice_answered, head)
@@ -155,6 +161,8 @@ internal class CapsuleTalk(
     private val voice: () -> VoiceSource,
     private val scope: CoroutineScope,
     private val onResult: (CapsuleVoice.Drop, HoldToTalk.State) -> Unit,
+    /** 有没有录音权限(测试里换掉,不用真的去授权)。 */
+    private val micGranted: () -> Boolean = { context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
 ) {
     /** [begin] 的结果:开始了,或者为什么没开始。 */
     sealed interface Begin {
@@ -204,7 +212,7 @@ internal class CapsuleTalk(
         val source = voice()
         val spec = source.spec()
         if (spec is SpeechEngineSpec.Unavailable) return Begin.Unavailable(spec.why)
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return Begin.NoPermission
+        if (!micGranted()) return Begin.NoPermission
         // 上一段松开后还在转(服务商卡住、或自带识别在收尾):用户重新按,上一段不要了;会话由 press 取消
         if (active) stop()
         hold.reset()
@@ -225,7 +233,14 @@ internal class CapsuleTalk(
         startedAt = SystemClock.elapsedRealtime()
         hold.press(session)
         active = true
-        collector = scope.launch { session.events.collect { hold.onEvent(it) } }
+        // 没有手指按着、引擎又不会自己断句(除手机自带识别以外的都不会):按音量判断说完了,和会话自己结束一样当「发出」
+        val endOf = if (!byTouch && spec !is SpeechEngineSpec.System) SpeechEndDetector() else null
+        collector = scope.launch {
+            session.events.collect {
+                hold.onEvent(it)
+                if (it is SpeechEvent.Level && endOf?.onLevel(it.value, SystemClock.elapsedRealtime()) == true) finish(CapsuleVoice.Drop.Send)
+            }
+        }
         watcher = scope.launch {
             hold.state.collect { s ->
                 // 读屏没有手指可等:会话自己结束了就当按了「发出」
@@ -335,9 +350,13 @@ private const val DIM = 0.28f
  * 按住胶囊说话时整屏的那一层(不接触摸):背后稍微压暗,面板贴着胶囊([anchorTop]..[anchorBottom],屏幕纵坐标)那一边,
  * 放得下就在胶囊上面,否则在下面;两个落点在面板外侧(离胶囊更远),手指拖过去。
  * [insetTop]/[insetBottom] 是状态栏、底部手势条占的高度。两个圆排好版后把屏幕上的位置报给 [talk]。
+ * [tapSends]:这一段是从扇形「说话」开始的(没有手指按着),底下那句说「说完自动发出,点胶囊马上发出」。
  */
 @Composable
-internal fun CapsuleVoicePanel(talk: CapsuleTalk, anchorTop: Int, anchorBottom: Int, insetTop: Int, insetBottom: Int) {
+internal fun CapsuleVoicePanel(
+    talk: CapsuleTalk, anchorTop: Int, anchorBottom: Int, insetTop: Int, insetBottom: Int, tapSends: Boolean = false,
+    onCancel: (() -> Unit)? = null,
+) {
     if (!talk.active) return
     val c = MikaTheme.colors
     val state by talk.hold.state.collectAsState()
@@ -351,11 +370,13 @@ internal fun CapsuleVoicePanel(talk: CapsuleTalk, anchorTop: Int, anchorBottom: 
     }
     Layout(
         content = {
-            Targets(talk, show = talk.byTouch && !talk.released) { cancel, edit ->
+            // 扇形「说话」没有手指可拖:只留一个能点的「取消」([onCancel]),没有「改一改」
+            val tapCancel = if (!talk.byTouch) onCancel else null
+            Targets(talk, show = (talk.byTouch || tapCancel != null) && !talk.released, onCancel = tapCancel) { cancel, edit ->
                 talk.cancelAt = cancel.onScreen()
                 talk.editAt = edit.onScreen()
             }
-            Panel(talk, state, below)
+            Panel(talk, state, below, tapSends)
         },
         modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)).testTag("capsule-voice"),
     ) { measurables, cons ->
@@ -384,20 +405,29 @@ internal fun CapsuleVoicePanel(talk: CapsuleTalk, anchorTop: Int, anchorBottom: 
     }
 }
 
-/** 「取消」「改一改」两个圆;手指移上去的那个放大、变色。松开后在转时藏起来(位置照样留着,面板不跳)。 */
+/**
+ * 「取消」「改一改」两个圆;手指移上去的那个放大、变色。松开后在转时藏起来(位置照样留着,面板不跳)。
+ * 给了 [onCancel](扇形「说话」,没有手指拖):「取消」点一下就取消,「改一改」藏起来。
+ */
 @Composable
-private fun Targets(talk: CapsuleTalk, show: Boolean, onPlaced: (Rect, Rect) -> Unit) {
+private fun Targets(talk: CapsuleTalk, show: Boolean, onCancel: (() -> Unit)?, onPlaced: (Rect, Rect) -> Unit) {
     // 两个圆各自排好版的位置(窗口内坐标);两个都有了才报
     val at = remember { arrayOf(Rect.Zero, Rect.Zero) }
     Row(
         Modifier.alpha(if (show) 1f else 0f),
         horizontalArrangement = Arrangement.spacedBy(56.dp),
     ) {
-        Target(MikaIcons.Close, stringResource(R.string.capsule_voice_cancel), hot = show && talk.aim == CapsuleVoice.Drop.Cancel, bad = true) {
+        Target(
+            MikaIcons.Close, stringResource(R.string.capsule_voice_cancel), hot = show && talk.aim == CapsuleVoice.Drop.Cancel, bad = true,
+            onClick = onCancel?.takeIf { show },
+        ) {
             at[0] = it
             if (!at[1].isEmpty) onPlaced(at[0], at[1])
         }
-        Target(MikaIcons.Edit, stringResource(R.string.capsule_voice_edit), hot = show && talk.aim == CapsuleVoice.Drop.Edit, bad = false) {
+        Target(
+            MikaIcons.Edit, stringResource(R.string.capsule_voice_edit), hot = show && talk.aim == CapsuleVoice.Drop.Edit, bad = false,
+            modifier = if (onCancel != null) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier,
+        ) {
             at[1] = it
             if (!at[0].isEmpty) onPlaced(at[0], at[1])
         }
@@ -405,7 +435,10 @@ private fun Targets(talk: CapsuleTalk, show: Boolean, onPlaced: (Rect, Rect) -> 
 }
 
 @Composable
-private fun Target(icon: ImageVector, label: String, hot: Boolean, bad: Boolean, onPlaced: (Rect) -> Unit) {
+private fun Target(
+    icon: ImageVector, label: String, hot: Boolean, bad: Boolean, onClick: (() -> Unit)? = null, modifier: Modifier = Modifier,
+    onPlaced: (Rect) -> Unit,
+) {
     val c = MikaTheme.colors
     val scale by animateFloatAsState(if (hot) 1.18f else 1f, if (MikaTheme.reduceMotion) snap() else tween(150), label = "target")
     val fill = when {
@@ -413,7 +446,11 @@ private fun Target(icon: ImageVector, label: String, hot: Boolean, bad: Boolean,
         bad -> c.bad
         else -> c.accent
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        // 能点时圆连字一起是一个按钮
+        modifier.then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Box(
             Modifier.size(TargetSize)
                 .onGloballyPositioned { onPlaced(it.boundsInWindow()) }
@@ -431,7 +468,7 @@ private fun Target(icon: ImageVector, label: String, hot: Boolean, bad: Boolean,
 
 /** 面板:顶上在录的点、说给谁、用的哪个转文字、用时;中间实时的字;波形;底下松开会怎样。 */
 @Composable
-private fun Panel(talk: CapsuleTalk, state: HoldToTalk.State, below: Boolean) {
+private fun Panel(talk: CapsuleTalk, state: HoldToTalk.State, below: Boolean, tapSends: Boolean) {
     val c = MikaTheme.colors
     val listening = state as? HoldToTalk.State.Listening
     val converting = talk.released || state is HoldToTalk.State.Converting
@@ -491,6 +528,7 @@ private fun Panel(talk: CapsuleTalk, state: HoldToTalk.State, below: Boolean) {
         // 在转时中间已经写着「转文字…」,底下不再重复
         if (converting) return@Column
         val foot = when {
+            !talk.byTouch && tapSends -> stringResource(R.string.capsule_arc_talk_foot)
             !talk.byTouch -> stringResource(R.string.capsule_voice_foot_a11y)
             cancel -> stringResource(R.string.capsule_voice_foot_cancel)
             edit -> stringResource(R.string.capsule_voice_foot_edit)

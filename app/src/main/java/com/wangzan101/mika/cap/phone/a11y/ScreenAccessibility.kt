@@ -1,5 +1,7 @@
 package com.wangzan101.mika.cap.phone.a11y
 
+import com.wangzan101.mika.device.SystemPackages
+import com.wangzan101.mika.diag.MikaLog
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
@@ -12,7 +14,6 @@ import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
-import com.wangzan101.mika.calls.onCallerLabelEvent
 import com.wangzan101.mika.core.screen.uistate.ScreenEvent
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,11 @@ import kotlinx.coroutines.flow.map
 
 /** Mika 的无障碍服务:操作和事件转给当前已连接实例,任务持有旧实例时也能在重连后恢复。 */
 open class ScreenAccessibility : AccessibilityService() {
+    /** 原始事件的订阅方,见 [addEventListener]。 */
+    fun interface EventListener {
+        fun onEvent(service: ScreenAccessibility, event: AccessibilityEvent)
+    }
+
 
     private class DisplayEvent(val displayId: Int, val event: AccessibilityEvent)
 
@@ -43,7 +49,7 @@ open class ScreenAccessibility : AccessibilityService() {
         splash = MainSplashSkip(this) { pkg ->
             val app = application as? com.wangzan101.mika.MikaApp
             app != null && com.wangzan101.mika.settings.FeatureFlags.get(this).splashSkip() &&
-                app.appAccess.current().denial(pkg) == null && !app.phone.smsLogin.privateLoginActive
+                app.appAccess.current().denial(pkg) == null
         }
         // 配对时读码、引导页打勾都看它;连上和断开各记一句,排查「明明开着却当没开」
         Log.i(TAG, "accessibility service connected")
@@ -73,32 +79,38 @@ open class ScreenAccessibility : AccessibilityService() {
 
     private var overlayHost: OverlayHost? = null
 
+    /** 主屏上点了会开出 App 的地方所在的包:系统界面(通知栏)和桌面(含最近任务)。 */
+    private val launchSurfaces: Set<String> by lazy {
+        val home = runCatching {
+            packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)
+                .mapNotNull { it.activityInfo?.packageName }
+        }.getOrDefault(emptyList())
+        (home + SystemPackages.SYSTEM_UI).filter { it != packageName }.toSet()
+    }
+
     /** 在用户屏幕上画浮层用的宿主(只在主线程用);服务断开时它加的窗口一起拆掉。 */
     fun overlays(): OverlayHost = overlayHost ?: OverlayHost(this).also { overlayHost = it }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (instance.value !== this) return
         // 只数主屏上的用户交互,不留文字等内容;回锁义务据此判断用户有没有接着用手机
-        if (event.eventType in MAIN_INTERACTIONS && displayOf(event) == Display.DEFAULT_DISPLAY) mainInteractions.incrementAndGet()
+        if (event.eventType in MAIN_INTERACTIONS && displayOf(event) == Display.DEFAULT_DISPLAY) {
+            mainInteractions.incrementAndGet()
+            // 用户在主屏上点了能开出 App 的地方(通知栏、桌面、最近任务):只有这几处开的 App 会落到焦点所在的 Mika 屏上。
+            // 用户在自己的 App 里点来点去不算,不然任务这时开的 App 会被当成用户开的(挪到主屏、不静音)
+            if (event.eventType in MAIN_TAPS && event.packageName?.toString() in launchSurfaces) lastMainTapAt = android.os.SystemClock.uptimeMillis()
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) windowChanges.tryEmit(Unit)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             windowGeneration.incrementAndGet()
         }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && splash != null && displayOf(event) == Display.DEFAULT_DISPLAY) splash?.onWindowState()
         val app = application as? com.wangzan101.mika.MikaApp
-        // Do not copy local consent fields or privately filled code events into teaching/observers.
-        if (app != null && (app.appAccess.sensitiveUi && event.packageName?.toString() == app.packageName ||
-                app.phone.smsLogin.isPrivate(event.packageName?.toString()) ||
-                app.phone.smsLogin.privateLoginActive && event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED)) return
+        // Do not copy local consent fields into teaching/observers.
+        if (app != null && app.appAccess.sensitiveUi && event.packageName?.toString() == app.packageName) return
         val access = app?.appAccess?.current()
         if (access != null && access.denial(event.packageName?.toString()) != null) return
-        app?.runningCalls?.onCallerLabelEvent(this, event)
-        if (app != null && app.teachReady && app.teach.wantsEvents()) {
-            val displayId = displayOf(event)
-            if (displayId != Display.INVALID_DISPLAY) {
-                com.wangzan101.mika.teach.TeachEvents.capture(event, displayId)?.let(app.teach::offer)
-            }
-        }
+        for (l in listeners) l.onEvent(this, event)
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED && notifications.subscriptionCount.value > 0) {
             val notification = event.parcelableData as? Notification
             val title = notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
@@ -164,7 +176,13 @@ open class ScreenAccessibility : AccessibilityService() {
                 if (!service.dispatchGesture(gesture, callback, null)) done(false)
             }
             if (result != null) return result
-            Log.w(TAG, "gesture result not reported within $waitMs ms; continuing as delivered")
+            // 等过余量仍没回音:先看服务是不是在这期间被重新绑定/清掉了——若是,这次手势其实被系统丢了,
+            // 报失败让调用方换通道再试,而不是当成已下发、成没成只看画面(画面没变会让「能点不能滚」静默成 ok)
+            if (instance.value !== service) {
+                MikaLog.w(TAG, "gesture dropped: accessibility service disconnected while dispatching")
+                return false
+            }
+            MikaLog.w(TAG, "gesture result not reported within $waitMs ms; continuing as delivered")
             return true
         }
         // 注入是在用户屏幕上操作别的 App,不是操作 Mika 自己的浮层;所有单点、双击和拖动统一隔离
@@ -216,7 +234,7 @@ open class ScreenAccessibility : AccessibilityService() {
             })
         }
         if (shot != null) return shot
-        Log.w(TAG, "screenshot result not reported within $SYSTEM_CALLBACK_GRACE_MS ms")
+        MikaLog.w(TAG, "screenshot result not reported within $SYSTEM_CALLBACK_GRACE_MS ms")
         return MainShot.Failed(SHOT_TIMED_OUT)
     }
 
@@ -235,7 +253,7 @@ open class ScreenAccessibility : AccessibilityService() {
      * 事件所在的屏。API 33 起事件自带屏号;更早的系统按事件的窗口号去各屏窗口里找,
      * 找不到(如没有窗口号的通知类事件)就丢弃。
      */
-    private fun displayOf(event: AccessibilityEvent): Int {
+    fun displayOf(event: AccessibilityEvent): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return event.displayId
         val windowId = event.windowId
         if (windowId == -1) return Display.INVALID_DISPLAY
@@ -282,10 +300,27 @@ open class ScreenAccessibility : AccessibilityService() {
 
         /** 主屏交互的当前计数;只用来判断「自上次以来用户动没动过主屏」,值本身没有含义。 */
         fun mainInteractionCount(): Long = mainInteractions.get()
+
+        private val MAIN_TAPS = setOf(
+            AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_LONG_CLICKED, AccessibilityEvent.TYPE_TOUCH_INTERACTION_START,
+        )
+
+
+        /** 用户最近一次在主屏上点通知栏、桌面或最近任务的时刻(uptime 毫秒);没点过为 0。 */
+        @Volatile var lastMainTapAt = 0L
+            private set
         private val notifications = MutableSharedFlow<ScreenEvent>(
             extraBufferCapacity = EVENT_BUFFER,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
         )
+
+        private val listeners = java.util.concurrent.CopyOnWriteArrayList<EventListener>()
+
+        /**
+         * 订阅原始事件(来电标签、教 Mika 等别的功能各自注册):已按 App 访问名单滤掉不许看的,在系统回调线程上同步调用,
+         * 事件对象回调返回后可能被回收,要在回调里读完。
+         */
+        fun addEventListener(listener: EventListener) { listeners += listener }
 
         private const val TAG = "MikaA11y"
         private val _instance = MutableStateFlow<ScreenAccessibility?>(null)

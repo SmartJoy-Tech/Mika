@@ -20,7 +20,7 @@
     <string name="voice_catalog_access_key">액세스 키</string>
     <string name="voice_catalog_service_name">서비스 이름</string>
     <string name="voice_catalog_model_id">모델 ID</string>
-    <string name="voice_catalog_model_id_hint">예: gpt-4o-transcribe 또는 사용자 지정 식별자</string>
+    <string name="voice_catalog_model_id_hint">예: gpt-transcribe 또는 사용자 지정 식별자</string>
     <string name="voice_catalog_display_name">표시 이름</string>
     <string name="voice_catalog_capabilities">기능</string>
     <string name="voice_catalog_cap_stt">음성 인식</string>
@@ -43,7 +43,6 @@
     <string name="voice_catalog_testing">테스트 중…</string>
     <string name="voice_catalog_listening">듣는 중입니다. 말씀해 주세요…</string>
     <string name="voice_catalog_no_speech">음성이 감지되지 않았습니다</string>
-    <string name="voice_catalog_incomplete">먼저 계정 정보를 입력하세요</string>
     <string name="voice_catalog_protocol_stt_android_system">Android 시스템</string>
     <string name="voice_catalog_protocol_stt_audio_transcriptions">오디오 전사</string>
     <string name="voice_catalog_protocol_stt_chat_input_audio">채팅 음성 입력</string>
@@ -56,7 +55,21 @@
     <string name="voice_catalog_system_tts_name">Android 시스템 음성 합성</string>
     <string name="voice_catalog_protocol_tts_openai_speech">OpenAI 음성</string>
     <string name="voice_catalog_protocol_tts_gemini_tts">Gemini TTS</string>
+    <string name="voice_catalog_protocol_tts_chat_completions_audio">Chat Completions 음성</string>
     <string name="voice_catalog_protocol_realtime_volc_duplex">Volc 듀플렉스</string>
     <string name="voice_catalog_protocol_realtime_openai_realtime">OpenAI 실시간</string>
     <string name="voice_catalog_tts_sample">안녕하세요, 음성 테스트입니다.</string>
+    <string name="voice_catalog_provider_id_placeholder">예: openai-main</string>
+    <string name="voice_catalog_account_owned_placeholder">예: Volc 실시간 음성</string>
+    <string name="voice_catalog_api_key_placeholder">sk-…</string>
+    <string name="voice_catalog_app_id_placeholder">예: 123456789</string>
+    <string name="voice_catalog_access_key_placeholder">액세스 키 입력</string>
+    <string name="voice_catalog_service_name_placeholder">예: 로컬 Whisper</string>
+    <string name="voice_catalog_display_name_placeholder">모델 목록에 표시할 이름(선택)</string>
+    <string name="voice_catalog_endpoint_placeholder">https:// 또는 wss:// 주소</string>
+    <string name="voice_catalog_provider_id_required">공급자 ID를 입력하세요.</string>
+    <string name="voice_catalog_account_name_required">계정 이름을 입력하세요.</string>
+    <string name="voice_catalog_service_name_required">서비스 이름을 입력하세요.</string>
+    <string name="voice_catalog_model_id_required">모델 ID를 입력하세요.</string>
+    <string name="voice_catalog_delete_model_body">「%1$s」과(와) 모든 기능이 이 기기에서 삭제되며 되돌릴 수 없습니다.</string>
 </resources>

@@ -10,6 +10,7 @@ import com.wangzan101.mika.core.device.shell.HelperRestart
 import com.wangzan101.mika.core.device.shell.HelperRestoreReport
 import com.wangzan101.mika.core.device.shell.RecoveryCapability
 import com.wangzan101.mika.core.device.shell.RecoveryConsent
+import com.wangzan101.mika.core.device.shell.RepairOutcome
 import com.wangzan101.mika.core.device.shell.SetupInputs
 import com.wangzan101.mika.core.device.shell.SetupStep
 import com.wangzan101.mika.settings.AccessibilityState
@@ -33,7 +34,18 @@ data class DiagnosticsSnapshot(
     val update: Update,
     /** 语音转文字:选了什么、手机自带识别的情况;旧的调用处不给就不写这一段。 */
     val speech: Speech? = null,
+    /** 最近的崩溃记录(Mika 自己记的和系统记下的退出),新的在前。 */
+    val crashes: List<Crash> = emptyList(),
+    /** 这次进程起来时是不是因为连着崩跳过了自动拉起。 */
+    val crashLoop: Boolean = false,
+    /** 环形日志里最近的警告和错误(旧的在前)。 */
+    val recentLog: List<String> = emptyList(),
+    /** 这个进程的冷启动耗时(主线程上各步);旧的调用处不给就不写这一段。 */
+    val startup: com.wangzan101.mika.diag.StartupReport? = null,
 ) {
+    /** 一次崩溃:时间、类别(crash、anr、native、lowmemory)、哪个进程、一行标题(异常类名和消息)。 */
+    data class Crash(val atMs: Long, val kind: String, val process: String, val headline: String)
+
     data class App(val versionName: String, val build: String, val installer: String?, val language: String)
 
     data class Device(
@@ -44,6 +56,8 @@ data class DiagnosticsSnapshot(
         val abis: List<String>,
         /** 沙箱(运行环境)的状态:不支持时写原因。 */
         val sandbox: String,
+        /** 系统皮肤与版本,见 [com.wangzan101.mika.core.device.DeviceProfile.rom]。 */
+        val rom: String? = null,
     )
 
     data class Phone(
@@ -70,6 +84,8 @@ data class DiagnosticsSnapshot(
         val helperLaunchStage: String? = null,
         /** 本次启动尝试的 Binder 交接拒绝;NotShell 只带固定调用方类别,没有具体 UID。 */
         val helperHandoffRejection: String? = null,
+        /** 内置助手注入按键的状况([com.wangzan101.mika.core.device.shell.KeyInjection.diagnostics]);旧的调用处不给就不写。 */
+        val keyInjection: String? = null,
     )
 
     data class Recovery(
@@ -82,6 +98,12 @@ data class DiagnosticsSnapshot(
         val helperRestores: HelperRestoreReport? = null,
         /** 上一次 Mika 启动时发现无障碍服务被拿掉或没绑定;没有为 null。 */
         val lastA11yLoss: A11yLossRecord? = null,
+        /** 自动打开没成功的几项和系统给的原因。 */
+        val autoFailures: Map<RecoveryCapability, String> = emptyMap(),
+        /** 上一次自动重启无障碍服务的结果;没试过为 null。 */
+        val lastRepair: RepairOutcome? = null,
+        /** 替用户打开无线调试停下的原因和系统给的说明;没停下为 null。 */
+        val autoOnBlocked: String? = null,
     )
 
     data class Models(
@@ -137,8 +159,9 @@ object Diagnostics {
 
         section("Device")
         val d = s.device
-        line("model", if (d.model.startsWith(d.manufacturer, ignoreCase = true)) d.model else "${d.manufacturer} ${d.model}")
+        line("model", com.wangzan101.mika.core.device.DeviceIdentity.modelName(d.manufacturer, d.model))
         line("android", "${d.androidRelease} (SDK ${d.sdk})")
+        d.rom?.let { line("rom", it) }
         line("abi", d.abis.joinToString(", ").ifEmpty { "unknown" })
         line("arm64 sandbox", if ("arm64-v8a" in d.abis) "supported (${d.sandbox})" else "not supported (${d.sandbox})")
 
@@ -147,7 +170,9 @@ object Diagnostics {
 
         section("Recovery")
         val r = s.recovery
-        for (c in RecoveryCapability.entries) line(capability(c), consent(r.consent, c))
+        for (c in RecoveryCapability.entries) {
+            line(capability(c), consent(r.consent, c) + r.autoFailures[c]?.let { " — failed: ${it.take(MAX_ERROR)}" }.orEmpty())
+        }
         line("write secure settings", if (r.writeSecureSettings) "granted" else "not granted")
         line("battery optimization", when (r.ignoringBatteryOptimizations) { true -> "unrestricted"; false -> "restricted"; null -> "unreadable" })
         line("last reboot restore", r.lastRestore ?: "none")
@@ -155,6 +180,11 @@ object Diagnostics {
             (if (h.lastRestoredAtMs > 0) "${ago(s.generatedAtMs - h.lastRestoredAtMs)}, ${h.recent} recently" else "never") +
                 (if (h.gaveUpAtMs > 0) ", backed off ${ago(s.generatedAtMs - h.gaveUpAtMs)}" else "")
         } ?: "never")
+        r.lastRepair?.let { o ->
+            line("accessibility auto restart", (if (o.restarted) "ok" else "failed") + " ${ago(s.generatedAtMs - o.atMillis)}, ${o.attempts} attempts" +
+                o.error?.let { " — ${it.take(MAX_ERROR)}" }.orEmpty())
+        }
+        r.autoOnBlocked?.let { line("auto wireless debugging stopped", it.take(MAX_ERROR)) }
         line("accessibility on start", r.lastA11yLoss?.let { "${it.loss.name.lowercase()} ${ago(s.generatedAtMs - it.atMs)}" } ?: "ok")
 
         section("Models")
@@ -194,6 +224,25 @@ object Diagnostics {
             )
         }
 
+        section("Crashes")
+        line("crash loop on start", if (s.crashLoop) "yes, background auto start skipped" else "no")
+        if (s.crashes.isEmpty()) appendLine("none recorded")
+        s.crashes.forEach { c ->
+            appendLine("- ${ago(s.generatedAtMs - c.atMs)}: ${c.kind}" + (c.process.takeIf { it.isNotBlank() }?.let { " [$it]" }.orEmpty()) +
+                c.headline.takeIf { it.isNotBlank() }?.let { " — ${it.take(MAX_ERROR)}" }.orEmpty())
+        }
+
+        s.startup?.let { st ->
+            section("Cold start")
+            line("onCreate", "${st.onCreateMs} ms")
+            st.sinceProcessStartMs?.let { line("since process start", "$it ms") }
+            line("slowest steps", st.slowest().joinToString { "${it.name} ${it.ms} ms" }.ifEmpty { "none" })
+        }
+
+        section("Recent warnings")
+        if (s.recentLog.isEmpty()) appendLine("none")
+        s.recentLog.forEach { appendLine(it.take(MAX_LOG_LINE)) }
+
         section("Update")
         line("last check", s.update.status)
         line("latest seen", s.update.latest ?: "none")
@@ -208,6 +257,7 @@ object Diagnostics {
         line("helper restart", when (i.restart) {
             HelperRestart.Wireless -> "wireless debugging (paired)"
             HelperRestart.UsbCommand -> "USB start command"
+            HelperRestart.LocalPort -> "local adb tcpip port (authorized)"
             HelperRestart.Shizuku -> "Shizuku"
             HelperRestart.None -> "not set up"
         })
@@ -248,6 +298,7 @@ object Diagnostics {
         line("last error", p.lastError?.takeIf { it.isNotBlank() }?.take(MAX_ERROR) ?: "none")
         line("helper launch stage", p.helperLaunchStage ?: "not tried in this session")
         line("helper handoff rejection", p.helperHandoffRejection ?: "none")
+        p.keyInjection?.let { line("key injection", it) }
         line("adb key status", p.adbKey ?: "unknown")
         line("app copies", p.appCopies ?: "unknown")
         p.appsAfterTask?.let { line("apps after task", it) }
@@ -310,6 +361,7 @@ object Diagnostics {
     }
 
     private const val MAX_ERROR = 200
+    private const val MAX_LOG_LINE = 600
 
     private val IP = Regex("""\b\d{1,3}(\.\d{1,3}){3}\b(:\d{1,5})?""")
     /** 完整写法(至少五段)或带「::」的缩写;时间里的 12:30:05 不算。 */

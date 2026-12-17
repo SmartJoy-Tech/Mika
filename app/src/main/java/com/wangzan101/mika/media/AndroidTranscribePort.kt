@@ -9,9 +9,11 @@ import com.wangzan101.mika.core.cap.transcribe.TranscribePort
 import com.wangzan101.mika.core.cap.transcribe.Transcript
 import com.wangzan101.mika.core.model.ClientHeaders
 import com.wangzan101.mika.core.model.ModelSession
+import com.wangzan101.mika.core.model.withKeyRotationOnFailure
 import com.wangzan101.mika.core.workspace.SandboxPaths
 import com.wangzan101.mika.settings.ProviderStore
-import com.wangzan101.mika.settings.providerKey
+import com.wangzan101.mika.settings.keyRotation
+import com.wangzan101.mika.settings.providerKeys
 import com.wangzan101.mika.voice.SpeechChoice
 import com.wangzan101.mika.voice.SpeechEngineSpec
 import com.wangzan101.mika.voice.Transcriber
@@ -60,16 +62,20 @@ class AndroidTranscribePort(
         val headers = (model.account as? ResolvedAccount.ExistingProvider)?.headers
             ?: ClientHeaders.of("Mika", spec.provider.sessionHeader, ModelSession.fresh())
         val transcriber = Transcriber(ProviderStore.modelHttp, headers)
-        val text = transcriber.transcribe(
-            spec.provider,
-            model.account.credentials.apiKey.ifBlank { null },
-            model.model.id,
-            spec.method,
-            bytes,
-            language,
-            mimeOf(path.substringAfterLast('.', "")),
-            path.substringAfterLast('/'),
-        )
+        // 借用服务商密钥池的:池里这把被拒(429/401/403)就记账换下一把,每把最多一次;
+        // 只发池里的一把,不把逗号/换行连起来的整串当成一把发出去
+        val text = stt.accounts.withPooledKey(model) { keyed ->
+            transcriber.transcribe(
+                spec.provider,
+                keyed.account.credentials.apiKey.ifBlank { null },
+                model.model.id,
+                spec.method,
+                bytes,
+                language,
+                mimeOf(path.substringAfterLast('.', "")),
+                path.substringAfterLast('/'),
+            )
+        }
         return Transcript(text, language)
     }
 
@@ -83,10 +89,15 @@ class AndroidTranscribePort(
         val provider = store.provider(choice.providerId) ?: throw TranscribeError.Unsupported("the configured speech provider was removed")
         if (!Transcriber.supports(provider)) throw TranscribeError.Unsupported("this provider cannot transcribe files; choose a provider speech model in Settings › Speech to text")
         val transcriber = Transcriber(ProviderStore.modelHttp, ClientHeaders.of("Mika", provider.sessionHeader, ModelSession.fresh()))
-        val text = transcriber.transcribe(
-            provider, store.providerKey(provider.id), choice.model, choice.method, bytes, language,
-            mimeOf(path.substringAfterLast('.', "")), path.substringAfterLast('/'),
-        )
+        // 服务商存着多把 Key 时只发池里的一把,被拒(429/401/403)记账换下一把;
+        // 不能把逗号/换行连起来的整串当成一把发出去
+        val pool = store.keyRotation(provider.id)
+        val text = withKeyRotationOnFailure(pool?.nextKey ?: { store.providerKeys(provider.id).firstOrNull() }, pool?.keyLedger) { key ->
+            transcriber.transcribe(
+                provider, key, choice.model, choice.method, bytes, language,
+                mimeOf(path.substringAfterLast('.', "")), path.substringAfterLast('/'),
+            )
+        }
         return Transcript(text, language)
     }
 

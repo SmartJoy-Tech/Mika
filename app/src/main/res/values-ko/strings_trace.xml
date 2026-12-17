@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="trace_switch">상세 트레이스 기록</string>
-    <string name="trace_switch_detail">새로 실행하는 작업에 적용돼요. 요청 텍스트에 개인 정보가 들어 있을 수 있어요. 끄면 즉시 수집을 멈춰요.</string>
+    <string name="trace_switch_detail">요청 본문이 포함되어 개인정보가 있을 수 있음</string>
     <string name="trace_storage_limit">트레이스 저장 한도</string>
-    <string name="trace_storage_hint">공간이 필요하면 끝난 오래된 트레이스부터 삭제돼요.</string>
+    <string name="trace_storage_hint">가득 차면 오래된 것부터 삭제</string>
     <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">상세 트레이스</string>
     <string name="trace_partial">일부만 기록됨</string>

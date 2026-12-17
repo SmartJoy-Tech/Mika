@@ -42,6 +42,10 @@ internal object RateLimitGovernor {
         }
     }
 
+    /** 这个 key 的冷却还剩多少毫秒；不在冷却为 0。 */
+    fun remainingMs(providerKey: String): Long =
+        states[providerKey]?.let { (it.cooldownUntilMs - nowMs()).coerceAtLeast(0) } ?: 0L
+
     /** 撞 429：记绝对冷却截止时间并返回本次等待(ms)。有 Retry-After 照它(上限 [RETRY_AFTER_CAP]，退避链归零)；没有按连续 429 指数退避。 */
     fun reportRateLimited(providerKey: String, retryAfterMs: Long?): Long {
         val s = states.computeIfAbsent(providerKey) { State() }

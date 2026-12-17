@@ -1,7 +1,10 @@
 package com.wangzan101.mika.cap.phone.shell
 
+import java.lang.reflect.InvocationTargetException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -25,5 +28,14 @@ class KeyInjectionRouteTest {
 
     @Test fun missingPackageHasNoTargetedRoute() {
         assertNull(ShellService.resolveTargetUid(sdkInt = 33, packageName = "com.foo", userId = 0) { _, _ -> -1 })
+    }
+
+    /** 缺 INJECT_EVENTS 时系统抛 SecurityException,反射调用会包一层(#1107);别的失败不算被拒。 */
+    @Test fun permissionDenialIsRecognisedThroughReflectionWrapping() {
+        val denied = SecurityException("Injecting input events requires the caller to have the INJECT_EVENTS permission.")
+        assertTrue(ShellService.deniedByPermission(InvocationTargetException(denied)))
+        assertTrue(ShellService.deniedByPermission(denied))
+        assertFalse(ShellService.deniedByPermission(InvocationTargetException(IllegalArgumentException())))
+        assertFalse(ShellService.deniedByPermission(NoSuchMethodException("injectInputEvent")))
     }
 }

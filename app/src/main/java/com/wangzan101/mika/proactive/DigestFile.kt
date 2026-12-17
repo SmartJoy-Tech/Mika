@@ -7,8 +7,8 @@ import java.io.File
 import java.io.IOException
 
 /**
- * 当日消息归纳攒下的句子(见 [com.wangzan101.mika.core.proactive.DigestPool])整份加密成 `proactive/digest.bin`
- * (AES-GCM,正式用 `KeystoreKeyCipher("mika-proactive-digest")`)。句子是模型照着通知写的,说的是别人发来的事:
+ * 当日消息归纳攒下的句子(见 [com.wangzan101.mika.core.proactive.DigestPool])整份存成 `proactive/digest.bin`
+ * (明文,正式用 `PlainData.codec("mika-proactive-digest")`,随系统备份换机带走)。句子是模型照着通知写的,说的是别人发来的事:
  * 和通知日志一样,确实坏了的文件直接删掉,不改名另存;这会儿读不了的(密钥库忙、取钥出错)照常抛出,文件不动——
  * 哪些算坏见 [StoreCodec]。
  */

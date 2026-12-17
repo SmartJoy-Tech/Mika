@@ -12,4 +12,5 @@
     <string name="confirm_in_app">In %1$s</string>
     <string name="confirm_target">To: %1$s</string>
     <string name="confirm_content">Content: %1$s</string>
+    <string name="confirm_allow_task">Allow for this task</string>
 </resources>

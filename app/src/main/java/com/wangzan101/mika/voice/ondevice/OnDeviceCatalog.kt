@@ -29,4 +29,16 @@ object OnDeviceCatalog {
     fun ref(packId: String): VoiceModelRef = VoiceModelRef(SERVICE_ID, packId, VoiceCapability.STT)
 
     fun isOnDevice(ref: VoiceModelRef): Boolean = ref.serviceId == SERVICE_ID
+
+    /**
+     * AI 电话能用的模型族:一次把整句解码出来的非自回归模型(SenseVoice、CTC),电话频宽的一句话在手机上解码只要
+     * 零点几秒。Whisper 这类逐字生成的太慢(5 秒语音要 4 秒左右),通话不用。
+     */
+    val CALL_FAMILIES = setOf("sense_voice", "dolphin")
+
+    /** 包 id → 模型族;语音环境建好时接上随 APK 带的语音包清单([VoiceModelEnvironment])。认不出为 null。 */
+    @Volatile var familyOf: (packId: String) -> String? = { null }
+
+    /** 这个语音包能不能给 AI 电话听写(见 [CALL_FAMILIES])。 */
+    fun callCapable(ref: VoiceModelRef): Boolean = isOnDevice(ref) && familyOf(ref.modelId) in CALL_FAMILIES
 }

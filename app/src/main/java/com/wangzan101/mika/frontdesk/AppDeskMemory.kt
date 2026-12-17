@@ -2,6 +2,7 @@ package com.wangzan101.mika.frontdesk
 
 import com.wangzan101.mika.core.learn.memory.MemoryIndex
 import com.wangzan101.mika.core.learn.memory.MemoryItem
+import com.wangzan101.mika.core.model.takeWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
@@ -16,16 +17,14 @@ private const val DESK_MEMORY_ITEMS = 5
 const val DESK_MEMORY_TIMEOUT_MS = 3_000L
 
 /**
- * 前台每句用户原话的相关记忆:记忆总开关([enabled])开着时按这句话检索,一条一行,总长不超过 [DESK_MEMORY_MAX_CHARS];
- * 开关关着、没检索到、或超过 [timeoutMs] 还没读出来时为 null。只读本机记忆,不联网。
+ * 前台每句用户原话的相关记忆:按这句话检索,一条一行,总长不超过 [DESK_MEMORY_MAX_CHARS];
+ * 没检索到、或超过 [timeoutMs] 还没读出来时为 null。只读本机记忆,不联网。
  */
 class AppDeskMemory(
-    private val enabled: () -> Boolean,
     private val items: () -> List<MemoryItem>,
     private val timeoutMs: Long = DESK_MEMORY_TIMEOUT_MS,
 ) {
     suspend fun recall(text: String): String? {
-        if (!enabled()) return null
         return withTimeoutOrNull(timeoutMs) {
             runInterruptible(Dispatchers.IO) { render(MemoryIndex(items()).search(text, DESK_MEMORY_ITEMS).map { it.first }) }
         }

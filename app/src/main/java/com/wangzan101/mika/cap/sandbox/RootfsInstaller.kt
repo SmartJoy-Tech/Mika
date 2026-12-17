@@ -1,11 +1,14 @@
 package com.wangzan101.mika.cap.sandbox
 
+import com.wangzan101.mika.diag.MikaLog
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import android.content.Context
 import android.os.Build
+import com.wangzan101.mika.settings.NetProxyStore
 import com.wangzan101.mika.core.cap.sandbox.RootfsExtractor
 import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
+import com.wangzan101.mika.core.workspace.AtomicFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,9 +54,33 @@ internal val InstallStep.label: String get() = when (this) {
 }
 
 /**
+ * apk 失败输出里表示网络、下载临时出问题的字样(apk-tools 2 的 `apk_error_str`,libfetch 的错误都映射到这些;
+ * 最后几条是 musl `strerror` 直接给出的套接字错误)。出现这些就值得下次再试,其它失败(选不出包、文件冲突、安装脚本出错等)重试也不会好。
+ */
+private val TRANSIENT_APK_ERRORS = listOf(
+    "network connection aborted",
+    "could not connect to server",
+    "network error",
+    "DNS lookup error",
+    "remote server returned error",
+    "operation timed out",
+    "temporary error",
+    "package mentioned in index not found",
+    "Connection reset by peer",
+    "Host is unreachable",
+    "Network unreachable",
+    "Network is down",
+)
+
+/** 这次 apk 失败是不是网络、下载这类下次可能就好的临时问题。 */
+internal fun isTransientApkFailure(output: String): Boolean =
+    TRANSIENT_APK_ERRORS.any { output.contains(it, ignoreCase = true) }
+
+/**
  * 准备运行环境:检查 → 解出自带的根文件系统 → 配置 → 同步技能 → 完成。不联网。
  * 每步完成记进 [SandboxState],下次从记录那一步的下一步开始;失败时状态为 Broken(原因)并抛出。
- * 自带的版本变了(Mika 升级)就重新解包:解到新目录,校验通过后换上,工作区不动。
+ * 自带的版本变了(Mika 升级)就重新解包:解到新目录,校验通过后换上,工作区和家目录([SandboxDirs.home])不动;
+ * 用户自己 `apk add` 过的包在允许联网时重装;下不到索引或下载失败(网络问题)就留着清单下次再试,其它原因装不上的包放弃。
  *
  * 参数除 [dirs]、[state]、[bundle] 外是测试用的接缝,默认值即真机行为。
  */
@@ -72,15 +99,29 @@ class RootfsInstaller(
     private val clientScript: () -> ByteArray? = { null },
     private val dnsServers: () -> List<String> = { emptyList() },
     private val syncSkills: suspend () -> Unit = {},
+    /** 换运行环境后重装用户装过的包:在沙箱里跑 `apk <参数>`,返回(退出码, 输出);不给时不重装。 */
+    private val runApk: (suspend (List<String>) -> Pair<Int, String>)? = null,
 ) {
     private val fresh get() = File(dirs.root, "rootfs.new")
     private val old get() = File(dirs.root, "rootfs.old")
+    private val pendingPackages get() = state.pendingPackageRestore
+    /** 有待重装的包、而且现在能联网去装。 */
+    private val restoreDue get() = runApk != null && pendingPackages.isFile && state.networkAllowed
 
     /** 和重置、技能同步、跑命令等一切写 `files/sandbox/` 的操作经 [SandboxTree] 互斥。 */
     suspend fun install(onProgress: (InstallStep, Int) -> Unit) = dirs.tree.exclusive {
         withContext(Dispatchers.IO) {
             val upToDate = state.installedVersion == bundle.version
             if (state.completedStep() == InstallStep.Done && state.status.value is SandboxStatus.Ready && upToDate) {
+                // 补装期间独占着沙箱目录:显示成「准备中」,要用沙箱的先等它,而不是就绪了却卡在锁上
+                if (restoreDue) {
+                    state.installing(InstallStep.Configure.label, PERCENT.getValue(InstallStep.Configure))
+                    try {
+                        reinstallUserPackages()
+                    } finally {
+                        state.cleared()
+                    }
+                }
                 onProgress(InstallStep.Done, 100)
                 return@withContext
             }
@@ -123,9 +164,6 @@ class RootfsInstaller(
         }
     }
 
-    /** 删除所有对话的工作区。 */
-    suspend fun clearWorkspaces() = dirs.exclusiveWrite { deleteReachable(dirs.work) }
-
     private suspend fun run(s: InstallStep) {
         when (s) {
             InstallStep.Check -> check()
@@ -159,6 +197,12 @@ class RootfsInstaller(
             throw IOException(tr(R.string.install_unpack_failed, e.message), e)
         }
         if (Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            // 还没搬过家目录的(这版之前装的)先搬出来,再记下用户自己装过的包,然后才换
+            dirs.ensureHome()
+            val extra = userPackages(readWorld(dirs.rootfs), readWorld(fresh))
+            // 和上次没重装完的合在一起(中途被杀、换上后又从解包重来时,旧的那份已经是新的了)
+            val pending = (readPending() + extra).distinct()
+            if (pending.isNotEmpty()) writePending(pending)
             Files.move(dirs.rootfs.toPath(), old.toPath(), StandardCopyOption.ATOMIC_MOVE)
         }
         Files.move(fresh.toPath(), dirs.rootfs.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -180,14 +224,71 @@ class RootfsInstaller(
         state.recordIsolation(lines.firstOrNull { it.startsWith("seccomp unavailable") }?.removePrefix("seccomp unavailable:")?.trim())
     }
 
-    private fun configure() {
+    private suspend fun configure() {
         writeInRootfs("etc/hosts", "127.0.0.1 localhost\n::1 localhost\n")
         writeInRootfs("etc/resolv.conf", dnsServers().ifEmpty { FALLBACK_DNS }.joinToString("") { "nameserver $it\n" })
         val client = clientScript() ?: throw IOException(tr(R.string.install_no_client))
         writeInRootfs("usr/local/bin/mika", client, executable = true)
         prepareDev(dirs.rootfs)
         writeProcStandIns()
+        reinstallUserPackages()
     }
+
+    /** 重装待重装清单里的包,只把还需要重试的包留给下次。 */
+    private suspend fun reinstallUserPackages() {
+        val apk = runApk?.takeIf { restoreDue } ?: return
+        try {
+            val packages = readPending()
+            val remaining = if (packages.isEmpty()) packages else restore(apk, packages)
+            if (remaining.isEmpty()) Files.deleteIfExists(pendingPackages.toPath())
+            else if (remaining != packages) writePending(remaining)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MikaLog.w(TAG, "reinstalling user packages failed", e)
+        }
+    }
+
+    /**
+     * 先下索引:下不到算网络不通,整份留着。下到了先一起装(`apk add` 全有或全无);失败是网络、下载这类临时问题就整份留着下次再试,
+     * 否则逐个装:逐个失败也只有临时问题留下,其余(新版 Alpine 里没有了、改名了、文件冲突、安装脚本出错等)记日志放弃,
+     * 不让一个坏包拖住其他包、也不无限重试。
+     */
+    private suspend fun restore(apk: suspend (List<String>) -> Pair<Int, String>, packages: List<String>): List<String> {
+        val (updated, updateOut) = apk(listOf("update", "-q"))
+        if (updated != 0) {
+            MikaLog.w(TAG, "package index unreachable ($updated), keeping $packages for later: ${updateOut.takeLast(2000)}")
+            return packages
+        }
+        val (code, out) = apk(listOf("add", "-q") + packages)
+        if (code == 0) return emptyList()
+        if (isTransientApkFailure(out)) {
+            MikaLog.w(TAG, "package download failed ($code), keeping $packages for later: ${out.takeLast(2000)}")
+            return packages
+        }
+        if (packages.size == 1) {
+            MikaLog.w(TAG, "dropping user package $packages ($code): ${out.takeLast(2000)}")
+            return emptyList()
+        }
+        return packages.filter { name ->
+            val (c, o) = apk(listOf("add", "-q", name))
+            if (c == 0) return@filter false
+            val keep = isTransientApkFailure(o)
+            MikaLog.w(TAG, if (keep) "keeping $name for later ($c): ${o.takeLast(2000)}" else "dropping user package $name ($c): ${o.takeLast(2000)}")
+            keep
+        }
+    }
+
+    private fun writePending(packages: List<String>) {
+        AtomicFiles.write(pendingPackages, packages.joinToString("\n", postfix = "\n"), durable = true)
+    }
+
+    private fun readPending(): List<String> = if (pendingPackages.isFile) worldEntries(pendingPackages.readText()) else emptyList()
+
+    /** 根文件系统里的 /etc/apk/world(经关口读,不跟进链接);没有或读不了为空。 */
+    private fun readWorld(rootfs: File): List<String> =
+        runCatching { dirs.gate.openRead(rootfs, "etc/apk/world").use { String(it.input().readBytes(), Charsets.UTF_8) } }
+            .map(::worldEntries).getOrDefault(emptyList())
 
     /** 根文件系统里的文件:经关口在同一目录写好新的再整份换上;原来那一项是链接(哪怕悬空)、硬链接都只是被换掉。 */
     private fun writeInRootfs(rel: String, text: String) = writeInRootfs(rel, text.toByteArray(), executable = false)
@@ -216,6 +317,19 @@ class RootfsInstaller(
     }
 
     companion object {
+        private const val TAG = "RootfsInstaller"
+        /** 每次 `apk` 的时限:下索引、下包。 */
+        private const val RESTORE_TIMEOUT_SEC = 600
+
+        /** world 文件里的条目(空白分隔,可带版本约束,如 `foo>=1.2`)。 */
+        internal fun worldEntries(text: String): List<String> = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+        /** 用户自己装过、新运行环境没自带的包:旧 world 比新 world 多出来的条目,按旧的顺序。 */
+        internal fun userPackages(oldWorld: List<String>, newWorld: List<String>): List<String> {
+            val bundled = newWorld.toSet()
+            return oldWorld.filter { it !in bundled }.distinct()
+        }
+
         private val STEPS = InstallStep.entries.toList()
         private val PERCENT = mapOf(
             InstallStep.Check to 0, InstallStep.Extract to 5, InstallStep.Configure to 90, InstallStep.Skills to 95, InstallStep.Done to 100,
@@ -230,7 +344,23 @@ class RootfsInstaller(
                 clientScript = { runCatching { app.assets.open("sandbox/mika").use { it.readBytes() } }.getOrNull() },
                 dnsServers = { AndroidSandbox.dns(app) },
                 syncSkills = { SkillsSync.sync(dirs) },
+                runApk = { args ->
+                    val network = SandboxState.get(app).networkAllowed
+                    launchApk(dirs, network, if (network) NetProxyStore.get(app).get() else "", args)
+                },
             )
+        }
+
+        /** 在(已换上、已配置好的)沙箱里跑 `apk <args>`;参数直接作为 argv 传,不拼进命令。 */
+        private suspend fun launchApk(dirs: SandboxDirs, network: Boolean, proxy: String, args: List<String>): Pair<Int, String> {
+            val ws = File(dirs.tmp, "apk-restore")
+            dirs.ensureBindSources(ws)
+            val cmd = ProcRunner.argv(
+                dirs, ws, "", RESTORE_TIMEOUT_SEC, network, dirs.procStandIns.list()?.sorted().orEmpty(),
+                listOf("/bin/sh", "-c", "exec apk \"\$@\"", "sh") + args,
+            )
+            val o = AndroidSandbox.launch(cmd, ProcRunner.env(dirs, null, null, "", proxy), RESTORE_TIMEOUT_SEC * 1000L + 10_000)
+            return o.exitCode to String(o.output, Charsets.UTF_8)
         }
 
         private fun hostCanRead(path: String): Boolean = runCatching { File(path).inputStream().use { it.read() }; true }.getOrDefault(false)

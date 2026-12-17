@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.learn.skills
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,5 +47,12 @@ class SkillValidateTest {
         assertEquals("missing_section", SkillDrafter.validate(ok.replace("## 入口", "## 开头"), setOf("phone_tap"), TOOLS.nameOf(Verb.RunBundledScript)))
         assertEquals("sensitive", SkillDrafter.validate(ok.replace("用 `phone_tap`", "支付密码是123456"), setOf("phone_tap"), TOOLS.nameOf(Verb.RunBundledScript)))
         assertEquals("too_long", SkillDrafter.validate(ok + "很".repeat(4000), setOf("phone_tap"), TOOLS.nameOf(Verb.RunBundledScript)))
+    }
+
+    /** 引号里是小应用页面填进来的值(带着一对看不见的标记):按原字认,模型抄进草稿的那份照样换掉。 */
+    @Test fun quotedPageValueIsRedactedInTheModelsCopy() {
+        val lits = SkillRedactor.literals("给「" + PageValues.mark("王小明") + "」发消息", emptyList())
+        assertEquals(setOf("王小明"), lits)
+        assertEquals("发给 ${SkillRedactor.PLACEHOLDER}", SkillRedactor.redact("发给 王小明", lits))
     }
 }

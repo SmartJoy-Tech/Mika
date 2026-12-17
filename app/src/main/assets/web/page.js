@@ -4,12 +4,15 @@
  * App 优先在文档开始时注入(先于页面自己的脚本),不支持时在加载完成后注入。整个文件是一个函数表达式,
  * App 以随机的名字和密钥调用它:页面上只留一个不可改、不可删的桥函数,只有拿着密钥才能取到接口。
  * 所有状态(编号表、异步结果)都在闭包里,不往 DOM 写任何属性,结果一律由 App 主动取回。
+ * 唯一改动的全局入口是 URL.createObjectURL / revokeObjectURL:包一层记下 blob: 网址对应的内容(见「blob: 下载」)。
  * 坐标一律是顶层视口的 CSS 像素。
  */
-(function (NAME, SECRET) {
+(function (NAME, SECRET, OPTS) {
   'use strict';
   var W = window;
   var D = document;
+  // 只装下载要用的部分(用户自己的浏览器):不挂读屏用的 DOM 监听,平常浏览不多花力气
+  var DOWNLOADS_ONLY = !!(OPTS && OPTS.downloadsOnly);
   if (Object.prototype.hasOwnProperty.call(W, NAME)) return true;
   // 只在主文档里装:子框架(含跨源的)不留桥函数
   if (W.top !== W) return true;
@@ -29,6 +32,7 @@
     String: String,
     lower: uncurry(String.prototype.toLowerCase),
     strSlice: uncurry(String.prototype.slice),
+    strIndexOf: uncurry(String.prototype.indexOf),
     strReplace: uncurry(String.prototype.replace),
     strTrim: uncurry(String.prototype.trim),
     strSplit: uncurry(String.prototype.split),
@@ -58,6 +62,7 @@
   var NAME_CHARS = 80;
   var PLACEHOLDER_CHARS = 40;
   var SHORTCUT_CHARS = 80;
+  var HREF_CHARS = 160;
   var MAX_LINKS = 50;
   var MAX_IMAGES = 20;
   var LAZY_SCREENS = 5;
@@ -86,7 +91,7 @@
     return true;
   }
   // 文档开始时 documentElement 可能还没建好,等它出现再挂
-  if (!observeMutations()) {
+  if (!DOWNLOADS_ONLY && !observeMutations()) {
     new I.MutationObserver(function (r, o) { if (observeMutations()) o.disconnect(); }).observe(D, { childList: true });
   }
 
@@ -130,7 +135,7 @@
     } catch (e) { /* 没有 MutationObserver 时只靠每次读屏时补记 */ }
     markPasswords(doc);
   }
-  watchDoc(D);
+  if (!DOWNLOADS_ONLY) watchDoc(D);
 
   var weak = I.WeakRef
     ? function (o) { return new I.WeakRef(o); }
@@ -184,7 +189,7 @@
     if (inputType(el) === 'password' || hasToken(el, PASSWORD_AUTOCOMPLETE)) { markPassword(el); return true; }
     return !!(seenPassword && I.weakHas(seenPassword, el));
   }
-  // 读屏只报填了几位、不带值的输入框:密码框,以及标着银行卡号、安全码、有效期、一次性验证码的文字输入框和 textarea
+  // 读屏只报填了几位、不带值的输入框:密码框,以及标着银行卡号、安全码、有效期的文字输入框和 textarea
   function hidesValue(el) {
     return isPassword(el) || (isTextField(el) && hasToken(el, SECRET_AUTOCOMPLETE));
   }
@@ -368,7 +373,7 @@
     };
     if (el.id) item.id = el.id;
     if (el === state.focused) item.f = 1;
-    // 密码框、验证码和银行卡一类的输入框:往里打字每次都要用户同意
+    // 密码框和银行卡一类的输入框:往里打字每次都要用户同意
     if (flags.e && (isPassword(el) || hasToken(el, SECRET_AUTOCOMPLETE))) item.pw = 1;
     var ph = collapse(el.getAttribute && el.getAttribute('placeholder'));
     if (ph) item.ph = cut(ph, PLACEHOLDER_CHARS);
@@ -379,9 +384,40 @@
     var ak = collapse(el.getAttribute && el.getAttribute('accesskey'));
     if (ak && ak.length === 1) ks = ks ? ks + ' Alt+' + ak : 'Alt+' + ak;
     if (ks) item.k = cut(ks, SHORTCUT_CHARS);
+    // 控件此刻为真的状态(勾上、选中、展开、按下、不可用):模型看得出开关拨没拨、按钮能不能点
+    var sts = statesOf(el);
+    if (sts) item.st = sts;
+    // 链接去哪:同一网站的只写路径,省字
+    if (role === 'link') { var u = linkTarget(el); if (u) item.u = u; }
     I.push(out, item);
     I.push(refs, { el: weak(el), frames: I.map(ctx.frames, weak) });
     return true;
+  }
+
+  function ariaTrue(el, name) { return !!el.getAttribute && collapse(el.getAttribute(name)) === 'true'; }
+
+  /** 控件此刻为真的状态,空格分开;名字和 Kotlin 的 UiStates 一致。没有为空串。 */
+  function statesOf(el) {
+    var tag = lower(el), out = '';
+    function add(s) { out = out ? out + ' ' + s : s; }
+    var t = tag === 'input' ? inputType(el) : '';
+    if (((t === 'checkbox' || t === 'radio') && el.checked === true) || ariaTrue(el, 'aria-checked')) add('checked');
+    if ((tag === 'option' && el.selected === true) || ariaTrue(el, 'aria-selected')) add('selected');
+    var details = tag === 'summary' ? parentOf(el) : null;
+    if (ariaTrue(el, 'aria-expanded') || (details && lower(details) === 'details' && details.open === true)) add('expanded');
+    if (ariaTrue(el, 'aria-pressed')) add('pressed');
+    if (el.disabled === true || ariaTrue(el, 'aria-disabled')) add('disabled');
+    return out;
+  }
+
+  /** 链接的目标:只收 http(s);和当前页同一来源的只写路径(含查询和 #)。读不出为空串。 */
+  function linkTarget(el) {
+    var href = '';
+    try { href = I.String(I.anchorHref(el) || ''); } catch (e) { return ''; }
+    if (!I.test(/^https?:\/\//i, href)) return '';
+    var origin = I.String(W.location.origin || '');
+    if (origin && I.strSlice(href, 0, origin.length + 1) === origin + '/') href = I.strSlice(href, origin.length);
+    return cut(href, HREF_CHARS);
   }
 
   /** type=search、role=searchbox、回车键标成搜索,或在 role=search 的区域里的输入框。 */
@@ -634,8 +670,7 @@
     return main ? { el: main, chrome: false } : { el: D.body || D.documentElement, chrome: true };
   }
 
-  function extract(maxChars, offset) {
-    var root = contentRoot();
+  function visibleText(root) {
     var lines = [];
     var line = '';
     function flush() {
@@ -671,7 +706,23 @@
     }
     walk(root.el);
     flush();
-    var text = I.join(lines, '\n');
+    return I.join(lines, '\n');
+  }
+
+  function fullPageRoot() {
+    return { el: D.body || D.documentElement, chrome: false };
+  }
+
+  // 在分页之前匹配整页可见文字,含主内容区外的提示条和遮罩。
+  function containsText(value) {
+    var root = fullPageRoot();
+    if (!root.el) return null;
+    return I.strIndexOf(I.lower(collapse(visibleText(root))), I.lower(collapse(value))) >= 0;
+  }
+
+  function extract(maxChars, offset, whole) {
+    var root = whole ? fullPageRoot() : contentRoot();
+    var text = visibleText(root);
     var start = Math.max(0, Math.min(offset, text.length));
     var end = Math.min(text.length, start + maxChars);
 
@@ -703,11 +754,11 @@
   }
 
   // 先往下滚至多 5 屏触发懒加载(只在读第一页且 scroll 为真时),读完复位;核实用的读页不滚动
-  function startRead(token, maxChars, offset, scroll) {
+  function startRead(token, maxChars, offset, scroll, whole) {
     var sx = W.scrollX, sy = W.scrollY, n = 0;
     function finish() {
       var res;
-      try { res = extract(maxChars, offset); } catch (e) { res = { error: String(e && e.message || e) }; }
+      try { res = extract(maxChars, offset, whole === true); } catch (e) { res = { error: String(e && e.message || e) }; }
       scrollToY(sx, sy);
       results[token] = res;
     }
@@ -1041,8 +1092,8 @@
 
   // ---------- 秘密输入框 ----------
   //
-  // 除密码框外,读屏也标成秘密的输入框:标明是银行卡号、安全码、有效期、一次性验证码的
-  var SECRET_AUTOCOMPLETE = { 'cc-number': 1, 'cc-csc': 1, 'cc-exp': 1, 'cc-exp-month': 1, 'cc-exp-year': 1, 'one-time-code': 1 };
+  // 除密码框外,读屏也标成秘密的输入框:标明是银行卡号、安全码、有效期的(验证码框照常读值)
+  var SECRET_AUTOCOMPLETE = { 'cc-number': 1, 'cc-csc': 1, 'cc-exp': 1, 'cc-exp-month': 1, 'cc-exp-year': 1 };
 
   // ---------- blob: 下载 ----------
   //
@@ -1057,6 +1108,58 @@
     I.setTimeout(function () { delete blobs[token]; delete results[token]; delete blobsDropped[token]; }, BLOB_TTL_MS);
   }
 
+  // 很多网页点了下载马上 URL.revokeObjectURL:下载监听把网址交过来时,用网址已经读不出内容了。
+  // 注入时接住 createObjectURL,记下网址对应的 Blob(只是引用,不复制);网页 revoke 之后再留 [KEPT_AFTER_REVOKE_MS],
+  // 读的时候先用记下的。至多记 [MAX_KEPT_BLOBS] 个,多了丢最早的。网页自己的调用照常交给原函数,结果不变。
+  var MAX_KEPT_BLOBS = 32;
+  var KEPT_AFTER_REVOKE_MS = 30000;
+  var keptBlobs = {};
+  var keptOrder = [];
+
+  function keepBlob(url, b) {
+    keptBlobs[url] = b;
+    I.push(keptOrder, url);
+    while (keptOrder.length > MAX_KEPT_BLOBS) delete keptBlobs[keptOrder.shift()];
+  }
+
+  try {
+    var U = W.URL;
+    var BlobType = W.Blob;
+    var createUrl = U && typeof U.createObjectURL === 'function' ? uncurry(U.createObjectURL) : null;
+    var revokeUrl = U && typeof U.revokeObjectURL === 'function' ? uncurry(U.revokeObjectURL) : null;
+    if (createUrl && revokeUrl && typeof BlobType === 'function') {
+      U.createObjectURL = function createObjectURL(o) {
+        var url = createUrl(U, o);
+        try { if (o instanceof BlobType) keepBlob(I.String(url), o); } catch (e) { /* 记不下就照旧用网址读 */ }
+        return url;
+      };
+      U.revokeObjectURL = function revokeObjectURL(url) {
+        try {
+          var k = I.String(url);
+          if (I.hasOwn(keptBlobs, k)) I.setTimeout(function () { delete keptBlobs[k]; }, KEPT_AFTER_REVOKE_MS);
+        } catch (e) { /* 照常 revoke */ }
+        return revokeUrl(U, url);
+      };
+    }
+  } catch (e) { /* 改不了就只能按网址读 */ }
+
+  // 把一个 Blob 读成 base64 放进 [blobs],结果放进 [results]
+  function readBlobInto(token, b, maxBytes) {
+    if (blobsDropped[token]) return;
+    if (b.size > maxBytes) { results[token] = { ok: false, error: 'too_large' }; return; }
+    var reader = new I.FileReader();
+    reader.onload = function () {
+      // App 已经放弃(超时后调了 blobDone):读完也不留
+      if (blobsDropped[token]) return;
+      var s = I.String(reader.result);
+      var b64 = s.indexOf(',') >= 0 ? I.strSlice(s, s.indexOf(',') + 1) : '';
+      blobs[token] = b64;
+      results[token] = { ok: true, mime: b.type || '', length: b64.length, chunk: BLOB_CHUNK };
+    };
+    reader.onerror = function () { results[token] = { ok: false, error: 'unreadable' }; };
+    reader.readAsDataURL(b);
+  }
+
   function startBlob(token, url, maxBytes) {
     // blob: 是页面自己生成的内容;http(s) 是 App 自己连不上时改由页面用浏览器的网络栈去取:
     // 只取和当前页面同源的地址,不跟随跳转(跳到别处就不取),不带别的站的凭据
@@ -1064,29 +1167,22 @@
     var web = I.test(/^https?:/i, u);
     var origin = I.String(W.location.origin);
     var sameOrigin = web && (u === origin || I.strSlice(u, 0, origin.length + 1) === origin + '/');
-    if (!I.fetch || !I.FileReader || !(I.test(/^blob:/i, u) || sameOrigin)) {
+    var kept = I.hasOwn(keptBlobs, u) ? keptBlobs[u] : null;
+    if (!I.FileReader || !(kept || (I.fetch && (I.test(/^blob:/i, u) || sameOrigin)))) {
       results[token] = { ok: false, error: 'unreadable' };
       return true;
     }
     dropBlobLater(token);
+    if (kept) {
+      readBlobInto(token, kept, maxBytes);
+      return true;
+    }
     var request = web ? I.fetch(u, { redirect: 'error', credentials: 'same-origin' }) : I.fetch(u);
     request.then(function (r) {
       if (web && !r.ok) throw r.status;
       return r.blob();
     }).then(function (b) {
-      if (blobsDropped[token]) return;
-      if (b.size > maxBytes) { results[token] = { ok: false, error: 'too_large' }; return; }
-      var reader = new I.FileReader();
-      reader.onload = function () {
-        // App 已经放弃(超时后调了 blobDone):读完也不留
-        if (blobsDropped[token]) return;
-        var s = I.String(reader.result);
-        var b64 = s.indexOf(',') >= 0 ? I.strSlice(s, s.indexOf(',') + 1) : '';
-        blobs[token] = b64;
-        results[token] = { ok: true, mime: b.type || '', length: b64.length, chunk: BLOB_CHUNK };
-      };
-      reader.onerror = function () { results[token] = { ok: false, error: 'unreadable' }; };
-      reader.readAsDataURL(b);
+      readBlobInto(token, b, maxBytes);
     }, function () { results[token] = { ok: false, error: 'unreadable' }; });
     return true;
   }
@@ -1171,6 +1267,7 @@
     navStatus: navStatus,
     scrollState: scrollState,
     startRead: startRead,
+    containsText: containsText,
     startDigest: startDigest,
     startLazy: startLazy,
     endLazy: endLazy,

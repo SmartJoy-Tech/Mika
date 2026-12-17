@@ -29,7 +29,8 @@ enum class UsagePurpose(val key: String) {
 /** 一个模型是谁的、为哪个用途建的:记用量时原样带上。[providerName] 是建模型时服务商的名字(服务商删了也留着)。 */
 data class UsageSource(
     val providerId: String, val providerName: String, val model: String, val purpose: UsagePurpose,
-    val deepSeekDirect: Boolean = false,
+    /** 这个模型走的服务商的计价(见 [Tariffs]);没有价目为 null。 */
+    val tariff: Tariff? = null,
 )
 
 /**
@@ -78,15 +79,13 @@ private open class MeteredModel(
         val context = currentCoroutineContext()
         val tally = context[RunUsageTally]
         val conversation = context[ConversationMeter]
-        // 拒绝时不建请求计数、不调用适配器，也不记一笔不存在的逻辑调用。
-        tally?.checkBudget()
         beforeCall(source)
         val step = context[ConversationMeter.MainRequest]?.step
         if (step != null && conversation != null) {
             runCatching { conversation.request(RequestComposition.estimate(name, step, capabilities.contextTokens, system, tools, messages)) }
         }
         val attempts = ModelHttpAttempts { started -> beforeRetry(source, started) }
-        val startedAt = tally?.deepSeekCost?.let { Instant.now() }
+        val startedAt = tally?.cost?.let { Instant.now() }
         val reply = try {
             withContext(attempts) { call() }
         } catch (e: Throwable) {
@@ -102,7 +101,7 @@ private open class MeteredModel(
     private fun note(usage: Usage?, tally: RunUsageTally?, httpAttempts: Int, startedAt: Instant?) {
         runCatching { sink.record(source, usage, httpAttempts) }
         tally?.add(usage, httpAttempts)
-        if (startedAt != null) tally?.deepSeekCost?.add(source.model.takeIf { source.deepSeekDirect }, startedAt, usage, httpAttempts)
+        if (startedAt != null) tally?.cost?.add(source.tariff, source.model, startedAt, usage, httpAttempts)
     }
 }
 

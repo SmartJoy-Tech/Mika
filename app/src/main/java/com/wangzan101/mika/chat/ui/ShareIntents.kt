@@ -1,5 +1,6 @@
 package com.wangzan101.mika.chat.ui
 
+import com.wangzan101.mika.core.miniapp.PageValues
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -48,8 +49,10 @@ internal fun <U> parseShareInput(
     malformedStream: Boolean,
     maxAttachments: Int = AttachTray.LIMIT,
 ): ParsedShare<U> {
+    // 分享进来的字:去掉小应用页面值的标记(从 Mika 拷出去的字可能带着,见 PageValues),不能被当成页面填进来的值
+    val words = PageValues.plain(text)
     val normalizedType = type?.substringBefore(';')?.trim()?.lowercase()
-    if (text.length > SharedDraftStore.MAX_TEXT_CHARS) return ParsedShare.Rejected
+    if (words.length > SharedDraftStore.MAX_TEXT_CHARS) return ParsedShare.Rejected
     if (malformedStream) return ParsedShare.Rejected
     if (!multiple) {
         if (clipItemCount > 1) return ParsedShare.Rejected
@@ -58,20 +61,20 @@ internal fun <U> parseShareInput(
         if (stream != null && clipUri != null && stream != clipUri) return ParsedShare.Rejected
         val uri = stream ?: clipUri
         if (uri == null) {
-            return if (normalizedType != "text/plain" || text.isBlank()) ParsedShare.Rejected else ParsedShare.Text(text)
+            return if (normalizedType != "text/plain" || words.isBlank()) ParsedShare.Rejected else ParsedShare.Text(words)
         }
-        return ParsedShare.Files(text, listOf(uri), normalizedType, setOfNotNull(clipUri))
+        return ParsedShare.Files(words, listOf(uri), normalizedType, setOfNotNull(clipUri))
     }
     if (streamUris.isNotEmpty() && clipUris.isNotEmpty() && streamUris.toSet() != clipUris.toSet()) {
         return ParsedShare.Rejected
     }
     val allUris = (if (streamUris.isNotEmpty()) streamUris else clipUris).distinct()
     if (allUris.isEmpty()) {
-        return if (normalizedType != "text/plain" || text.isBlank()) ParsedShare.Rejected else ParsedShare.Text(text)
+        return if (normalizedType != "text/plain" || words.isBlank()) ParsedShare.Rejected else ParsedShare.Text(words)
     }
     val accepted = allUris.take(maxAttachments)
     val overLimit = (allUris.size - accepted.size).coerceAtLeast(0)
-    return ParsedShare.Files(text, accepted, normalizedType, clipUris.toSet(), overLimit)
+    return ParsedShare.Files(words, accepted, normalizedType, clipUris.toSet(), overLimit)
 }
 
 /** 读出分享 intent 的内容;不是分享(ACTION_SEND/ACTION_SEND_MULTIPLE)时为 null。 */

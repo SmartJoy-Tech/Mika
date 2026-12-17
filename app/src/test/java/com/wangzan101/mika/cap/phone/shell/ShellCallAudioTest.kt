@@ -185,12 +185,18 @@ class ShellCallAudioTest {
         }
     }
 
+    // #870 / #1237:选中的那种走不通时,同一次接通里接着试另一种;选中的总在前,给不出的不试
     @Test
-    fun explicitlySelectedBackendNeverFallsBackToAnotherRoute() {
-        assertTrue(ShellCallAudio.candidates(ShellCallAudio.DIRECT, false, true).isEmpty())
-        assertTrue(ShellCallAudio.candidates(ShellCallAudio.REDIRECT, true, false).isEmpty())
-        assertEquals(listOf(ShellCallAudio.DIRECT, ShellCallAudio.REDIRECT),
-            ShellCallAudio.candidates(ShellCallAudio.AUTO, true, true))
+    fun selectedBackendGoesFirstAndTheOtherFollows() {
+        val (d, r) = ShellCallAudio.DIRECT to ShellCallAudio.REDIRECT
+        assertEquals(listOf(d, r), ShellCallAudio.candidates(d, true, true))
+        assertEquals(listOf(r, d), ShellCallAudio.candidates(r, true, true))
+        assertEquals(listOf(d, r), ShellCallAudio.candidates(ShellCallAudio.AUTO, true, true))
+        // 选中的那种系统给不出:直接用另一种
+        assertEquals(listOf(r), ShellCallAudio.candidates(d, false, true))
+        assertEquals(listOf(d), ShellCallAudio.candidates(r, true, false))
+        assertTrue(ShellCallAudio.candidates(d, false, false).isEmpty())
+        assertTrue(ShellCallAudio.candidates(99, true, true).isEmpty())
     }
 
     @Test
@@ -307,5 +313,15 @@ class ShellCallAudioTest {
         assertEquals(-1L, stats.playbackHeadFrames)
         stats.recordPlaybackHead(0, 0)
         assertEquals(0L, stats.playbackHeadFrames)
+    }
+
+    /** 失败原因里的设备摘要:类型码、设备名、支持的采样率;还没路由到设备时明说。 */
+    @Test
+    fun routeDeviceNamesTypeNameAndRates() {
+        assertEquals("type ${AudioDeviceInfo.TYPE_TELEPHONY} 'Telephony Tx' 44100/48000Hz",
+            ShellCallAudio.routeDevice(AudioDeviceInfo.TYPE_TELEPHONY, " Telephony Tx ", intArrayOf(44100, 48000)))
+        assertEquals("type ${AudioDeviceInfo.TYPE_BUILTIN_SPEAKER} any rate",
+            ShellCallAudio.routeDevice(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "", intArrayOf()))
+        assertEquals("none", ShellCallAudio.routeDevice(null, null, null))
     }
 }

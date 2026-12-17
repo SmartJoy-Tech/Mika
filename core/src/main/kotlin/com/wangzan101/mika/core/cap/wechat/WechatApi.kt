@@ -1,5 +1,7 @@
 package com.wangzan101.mika.core.cap.wechat
 
+import com.wangzan101.mika.core.run.ChannelMarkup
+import com.wangzan101.mika.core.run.ChannelText
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -21,6 +23,9 @@ import java.util.Base64
 import kotlin.random.Random
 
 private const val DEFAULT_BASE_URL = "https://ilinkai.weixin.qq.com"
+
+/** 微信单条文字的切分上限:按 2000 字切,长回复分成几条发出。 */
+const val WECHAT_TEXT_MAX_CHARS = 2000
 private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 private val jsonBody = "application/json; charset=utf-8".toMediaType()
 
@@ -103,6 +108,8 @@ data class WechatUserContent(
     val text: String,
     val images: List<WechatImage>,
     val references: List<WechatReference>,
+    /** 带了文字、图片以外的条目(语音、文件、视频……):Mika 收不了,渠道回一句不支持。 */
+    val unsupported: Boolean = false,
 )
 
 @Serializable
@@ -137,7 +144,9 @@ data class WechatMessage(
             .joinToString("\n")
         val images = items.filter { it.type == 2 }.map { it.imageItem ?: WechatImage() }
         val references = if (items.all { it.type == 1 }) items.mapNotNull { it.reference } else emptyList()
-        return WechatUserContent(text, images, references).takeIf { text.isNotBlank() || images.isNotEmpty() || references.isNotEmpty() }
+        val unsupported = items.any { it.type > 2 }
+        return WechatUserContent(text, images, references, unsupported)
+            .takeIf { text.isNotBlank() || images.isNotEmpty() || references.isNotEmpty() || unsupported }
     }
 }
 
@@ -161,7 +170,7 @@ private data class SendRequest(
     @SerialName("base_info") val baseInfo: WechatBaseInfo,
 )
 
-class WechatApiException(val code: Int, message: String) : IOException(message)
+class WechatApiException(val code: Int, message: String) : IOException(message), com.wangzan101.mika.core.run.ChannelRejection
 class WechatHttpException(val httpCode: Int) : IOException("WeChat HTTP $httpCode")
 
 /** 微信 Bot 的 HTTPS JSON 客户端。只负责协议，不持有任务或安卓生命周期。 */
@@ -202,12 +211,17 @@ class WechatApi(
         return Request.Builder().url(endpoint(account.baseUrl, "getupdates")).headers(headers(account.token)).post(payload).build()
     }
 
+    /** 去掉 Markdown 标记后按 [WECHAT_TEXT_MAX_CHARS] 分条;首条沿用 [clientId],后续加序号,重发时各条仍稳定去重。 */
     fun sendText(account: WechatAccount, peerId: String, clientId: String, text: String, contextToken: String?) {
-        val message = WechatMessage(fromUserId = "", toUserId = peerId, clientId = clientId,
-            messageType = 2, messageState = 2, items = listOf(WechatItem(type = 1, textItem = WechatText(text))),
-            contextToken = contextToken)
-        val body = SendRequest(message, WechatBaseInfo(channelVersion))
-        post(account, "sendmessage", body, SendRequest.serializer(), WechatQrStart.serializer())
+        val chunks = ChannelText.prepare(text, ChannelMarkup.Plain, WECHAT_TEXT_MAX_CHARS).ifEmpty { listOf(text) }
+        chunks.forEachIndexed { i, chunk ->
+            val message = WechatMessage(fromUserId = "", toUserId = peerId,
+                clientId = if (i == 0) clientId else "$clientId:$i",
+                messageType = 2, messageState = 2, items = listOf(WechatItem(type = 1, textItem = WechatText(chunk))),
+                contextToken = contextToken)
+            val body = SendRequest(message, WechatBaseInfo(channelVersion))
+            post(account, "sendmessage", body, SendRequest.serializer(), WechatQrStart.serializer())
+        }
     }
 
     suspend fun downloadImage(image: WechatImage): WechatDownloadedImage = images.download(image)

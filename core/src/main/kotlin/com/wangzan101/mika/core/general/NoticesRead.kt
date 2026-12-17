@@ -1,6 +1,7 @@
 package com.wangzan101.mika.core.general
 
 import com.wangzan101.mika.core.agent.NoticeTurn
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.prompt.Prompts
 import com.wangzan101.mika.core.proactive.DigestLevel
 import com.wangzan101.mika.core.proactive.DigestNote
@@ -214,5 +215,5 @@ internal object NoticesRead : AgentTool {
         })
     }
 
-    private fun untrusted(s: String, max: Int): String = NoticeTurn.untrusted(if (s.length <= max) s else s.take(max - 1) + "…")
+    private fun untrusted(s: String, max: Int): String = NoticeTurn.untrusted(if (s.length <= max) s else s.takeWhole(max - 1) + "…")
 }

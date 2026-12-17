@@ -12,4 +12,5 @@
     <string name="confirm_in_app">%1$s içinde</string>
     <string name="confirm_target">Kime: %1$s</string>
     <string name="confirm_content">İçerik: %1$s</string>
+    <string name="confirm_allow_task">Bu görev boyunca izin ver</string>
 </resources>

@@ -1,7 +1,7 @@
 package com.wangzan101.mika.cap.phone.a11y
 
+import com.wangzan101.mika.diag.MikaLog
 import android.graphics.Bitmap
-import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityWindowInfo
 import com.wangzan101.mika.core.screen.uistate.ScreenSnapshot
@@ -19,7 +19,7 @@ import java.io.ByteArrayOutputStream
 /**
  * 截下用户此刻在主屏上看着的那一屏,连同前台 App 和屏上的字(见 [UserScreenText]:先读无障碍树,不够用时认画面上的字)。
  * 屏上有防截屏窗口(截图报错,或截出来几乎全黑而屏上有 App 窗口)时不留画面,只记下是哪个 App、截不到。
- * Mika 自己的浮层要不要先藏起来由调用方定(见 [OverlayWindow.hiddenWhile]);读树时浮层、输入法本来就不算。
+ * Mika 自己的浮层要不要先藏起来由调用方定(见 [OverlayHost.conceal]);读树时浮层、输入法本来就不算。
  */
 internal object MainScreenCapture {
     private const val TAG = "MikaScreenCapture"
@@ -34,13 +34,16 @@ internal object MainScreenCapture {
         data object Unavailable : Result
     }
 
-    /** 只查看窗口根的归属,不遍历文本;有未知归属时拒绝分享。 */
-    fun sourcePackages(service: ScreenAccessibility): Set<String>? {
+    /**
+     * 只查看窗口根的归属,不遍历文本。[strict](「应用访问」里禁用了 App)时有认不出归属的窗口就拒绝分享;
+     * 没禁用任何 App 时认不出的窗口(游戏、过场、弹窗)不碍事,只带认得出的。
+     */
+    fun sourcePackages(service: ScreenAccessibility, strict: Boolean): Set<String>? {
         val windows = service.windowsOn(Display.DEFAULT_DISPLAY).filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
         if (windows.isEmpty()) return null
         val packages = windows.map { it.root?.packageName?.toString() }
-        if (packages.any { it.isNullOrBlank() }) return null
-        return packages.filterNotNull().toSet()
+        if (strict && packages.any { it.isNullOrBlank() }) return null
+        return packages.filterNot { it.isNullOrBlank() }.filterNotNull().toSet()
     }
 
     /** 截图(调用方已把浮层藏好)。读树要在截图的同一时刻:截完马上读。 */
@@ -67,7 +70,7 @@ internal object MainScreenCapture {
         val label = pkg?.let(appLabel)
         when (shot) {
             is ScreenAccessibility.MainShot.Failed -> {
-                Log.w(TAG, "screenshot failed: ${shot.code}")
+                MikaLog.w(TAG, "screenshot failed: ${shot.code}")
                 Result.Unavailable
             }
             ScreenAccessibility.MainShot.Secure -> Result.Captured(CapturedScreen(null, UserScreen("", now, pkg, label, blocked = true)))
@@ -105,12 +108,14 @@ internal object MainScreenCapture {
         width = width, height = height, hasWindow = r.anyAppWindow, windows = r.windows,
     )
 
+    internal fun snapshot(read: ScreenRead, width: Int, height: Int) = snapshotOf(read, width, height)
+
     private suspend fun recognize(bmp: Bitmap) = try {
         withTimeoutOrNull(OCR_WAIT_MS) { PhoneOcr.read(bmp.copy(Bitmap.Config.ARGB_8888, false)) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(TAG, "text recognition failed", e)
+        MikaLog.w(TAG, "text recognition failed", e)
         null
     }
 }

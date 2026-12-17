@@ -1,240 +1,246 @@
 package com.wangzan101.mika.settings.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import com.wangzan101.mika.ui.components.AppIcon
+import com.wangzan101.mika.ui.theme.MikaSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.cap.phone.a11y.launchableApps
 import com.wangzan101.mika.core.device.access.*
-import com.wangzan101.mika.core.model.ModelRole
-import com.wangzan101.mika.settings.modelFor
+import com.wangzan101.mika.settings.AppAccessStore
 import com.wangzan101.mika.ui.components.*
+import com.wangzan101.mika.ui.theme.MikaIcons
+import com.wangzan101.mika.ui.theme.MikaTheme
+import com.wangzan101.mika.ui.theme.MikaType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.wangzan101.mika.settings.ui.models.refresh
-
-/** 分类名只在界面上出现,core 里不存中文;分类本身是 AI 判断的用途,不改变权限。 */
-@Composable
-private fun AppCategory.title(): String = stringResource(
-    when (this) {
-        AppCategory.Finance -> R.string.appaccess_category_finance
-        AppCategory.Social -> R.string.appaccess_category_social
-        AppCategory.Game -> R.string.appaccess_category_game
-        AppCategory.Shopping -> R.string.appaccess_category_shopping
-        AppCategory.Productivity -> R.string.appaccess_category_productivity
-        AppCategory.Media -> R.string.appaccess_category_media
-        AppCategory.Other -> R.string.appaccess_category_other
-        AppCategory.Unknown -> R.string.appaccess_category_unknown
-    },
-)
 
 /** 要显示给用户的失败:界面语言的一句话,后面可以带上原始说明方便排查。 */
 private class Failure(val message: Int, val detail: String? = null)
 
-/**
- * 分类时让模型用界面的语言写理由:同一个应用换语言后旧理由仍是旧语言,这没关系,下次分类会覆盖。
- * 中文按文字体系分,和资源目录(values-zh / values-b+zh+Hant)一致。
- */
-internal fun classifierLanguage(locale: java.util.Locale): String = when {
-    locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO") -> "Traditional Chinese"
-    locale.language == "zh" -> "Simplified Chinese"
-    else -> locale.getDisplayLanguage(java.util.Locale.ENGLISH)
+internal enum class AppAccessListMode { Loading, EmptySearch, EmptyApps, Content }
+
+/** 列表分两组:禁用了的排在最上面(有才出现),其余是全部 App;搜索按名字和包名找,两组都筛。 */
+internal data class AppAccessSections(val blocked: List<Pair<String, String>>, val allowed: List<Pair<String, String>>) {
+    val isEmpty: Boolean get() = blocked.isEmpty() && allowed.isEmpty()
 }
 
-@Composable
-fun AppAccessScreen(onBack: () -> Unit, classifyApps: Boolean = true) {
-    val app = LocalContext.current.applicationContext as MikaApp
-    val store = app.appAccess
-    val state by store.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    val language = classifierLanguage(LocalConfiguration.current.locales[0])
-    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var search by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<Failure?>(null) }
-    var confirmingClassify by remember { mutableStateOf(false) }
-    var recommending by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(store) { val protection = store.protectUi(); onDispose { protection.close() } }
-
-    // 推荐只含还在允许范围内的金融应用:已经禁用的不再重复出现。
-    val recommended = apps.filter { (pkg, _) ->
-        state.classifications[pkg]?.category == AppCategory.Finance && pkg !in state.blocked
+internal fun appAccessSections(apps: List<Pair<String, String>>, blocked: Set<String>, query: String): AppAccessSections {
+    val needle = query.trim()
+    val visible = apps.filter { (pkg, label) ->
+        needle.isEmpty() || pkg.contains(needle, ignoreCase = true) || label.contains(needle, ignoreCase = true)
     }
+    val (off, on) = visible.partition { it.first in blocked }
+    return AppAccessSections(off, on)
+}
+
+internal fun resolveAppAccessListMode(
+    loaded: Boolean,
+    hasApps: Boolean,
+    hasVisible: Boolean,
+    query: String,
+    hasFailure: Boolean,
+): AppAccessListMode? = when {
+    !loaded -> AppAccessListMode.Loading
+    hasVisible -> AppAccessListMode.Content
+    query.isNotBlank() -> AppAccessListMode.EmptySearch
+    !hasApps && !hasFailure -> AppAccessListMode.EmptyApps
+    else -> null
+}
+
+internal fun formatFailureMessage(base: String, detail: String?): String =
+    detail?.takeIf { it.isNotBlank() }?.let { "$base — $it" } ?: base
+
+/**
+ * 设置 › 应用访问:选择 Mika 能打开和操作的 App,默认全部允许。一页只做这一件事:
+ * 搜索、禁用了的排最上面一组、其余全部 App,每个一个开关,点整行也切换。
+ * 打开页面只读本机能启动的 App,不发给任何模型。
+ * 只在特殊情况出现:被禁用的 App 你主动截屏时选过「允许仅分享屏幕」,那一行下面能撤销;设置文件读不出来时给重置。
+ */
+@Composable
+fun AppAccessScreen(
+    onBack: () -> Unit,
+    store: AppAccessStore? = null,
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as MikaApp
+    val accessStore = store ?: app.appAccess
+    val state by accessStore.state.collectAsState()
+    val c = MikaTheme.colors
+    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var failure by remember { mutableStateOf<Failure?>(null) }
+    DisposableEffect(accessStore) { val protection = accessStore.protectUi(); onDispose { protection.close() } }
 
     fun save(action: () -> Unit) {
-        runCatching(action).onFailure { failure = Failure(R.string.appaccess_error_save, it.message) }
+        runCatching(action)
+            .onSuccess { failure = null }
+            .onFailure { failure = Failure(R.string.appaccess_error_save, it.message) }
     }
-    suspend fun loadApps() {
-        apps = withContext(Dispatchers.IO) { launchableApps(app.packageManager, app.packageName) }
-    }
-    suspend fun refresh(classifyNow: Boolean) {
-        busy = true
-        failure = null
-        try {
-            loadApps()
-            if (!classifyNow || !classifyApps) return
-            val latest = store.current()
-            if (!latest.available) return
-            val pending = apps.filter { latest.classifications[it.first] == null }
-            if (pending.isEmpty()) return
-            val model = app.providers.modelFor(ModelRole.Light) ?: app.providers.modelFor(ModelRole.Main)
-            if (model == null) {
-                failure = Failure(R.string.appaccess_error_no_model)
-                return
-            }
-            val classifier = AppClassifier(model, app.providers.modelFor(ModelRole.Main), language)
-            for (batch in pending.chunked(30)) {
-                val classified = withContext(Dispatchers.IO) { classifier.classify(batch) }
-                save {
-                    store.classify(batch.associate { it.first to (classified[it.first] ?: AppClassification(AppCategory.Unknown)) })
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            failure = Failure(R.string.appaccess_error_refresh, e.message)
-        } finally {
-            busy = false
-        }
-    }
-    // 打开页面只读取本机应用清单,不把任何内容发给模型。分类要用户点刷新并确认后才做。
     LaunchedEffect(Unit) {
         try {
-            loadApps()
+            apps = withContext(Dispatchers.IO) { launchableApps(app.packageManager, app.packageName) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failure = Failure(R.string.appaccess_error_load, e.message)
+        } finally {
+            loaded = true
         }
     }
 
-    PageScaffold(stringResource(R.string.appaccess_title), onBack) {
-        Text(stringResource(R.string.appaccess_intro))
-        Text(stringResource(R.string.appaccess_privacy))
+    PageScaffold(stringResource(R.string.appaccess_title), onBack, modifier = Modifier.imePadding()) {
+        PageIntro(stringResource(R.string.appaccess_intro))
         failure?.let { f ->
-            val detail = f.detail?.takeIf { it.isNotBlank() }
-            Text(
-                if (detail == null) stringResource(f.message) else "${stringResource(f.message)} — $detail",
-                color = MaterialTheme.colorScheme.error,
+            NoticeBanner(
+                formatFailureMessage(stringResource(f.message), f.detail),
+                Modifier.padding(bottom = 12.dp).testTag("appaccess-error"),
             )
         }
         if (!state.available) {
-            Text(stringResource(R.string.appaccess_unavailable))
-            TextButton({ save { store.reset() } }) { Text(stringResource(R.string.appaccess_reset)) }
-        } else {
-            MikaTextField(
-                search, { search = it },
-                label = { Text(stringResource(R.string.appaccess_search)) }, singleLine = true,
+            StateCard(
+                icon = MikaIcons.Exclaim,
+                title = stringResource(R.string.appaccess_unavailable_title),
+                subtitle = stringResource(R.string.appaccess_unavailable),
+                tone = TileTone.Bad,
+                modifier = Modifier.testTag("appaccess-unavailable"),
             )
-            TextButton({
-                if (busy) return@TextButton
-                val pending = apps.filter { state.classifications[it.first] == null }
-                if (classifyApps && pending.isNotEmpty()) confirmingClassify = true else scope.launch { refresh(false) }
-            }, enabled = !busy) { Text(stringResource(if (busy) R.string.appaccess_refreshing else R.string.appaccess_refresh)) }
-            TextButton({ recommending = true }) {
-                Text(
-                    if (recommended.isEmpty()) stringResource(R.string.appaccess_recommend)
-                    else stringResource(R.string.appaccess_recommend_count, recommended.size),
+            GroupCard {
+                ListRow(
+                    icon = MikaIcons.Refresh,
+                    title = stringResource(R.string.appaccess_reset),
+                    first = true,
+                    titleColor = c.bad,
+                    tone = TileTone.Bad,
+                    onClick = { save { accessStore.reset() } },
+                    modifier = Modifier.testTag("appaccess-reset"),
                 )
             }
-            TextButton({ save { store.allowAll() } }) { Text(stringResource(R.string.appaccess_allow_all)) }
-            AppCategory.entries.forEach { category ->
-                val rows = apps.filter { (pkg, label) ->
-                    (state.classifications[pkg]?.category ?: AppCategory.Unknown) == category &&
-                        (pkg.contains(search, true) || label.contains(search, true))
+            return@PageScaffold
+        }
+        Box(Modifier.padding(bottom = 12.dp)) {
+            SearchField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = stringResource(R.string.appaccess_search),
+                modifier = Modifier.testTag("appaccess-search"),
+                onClear = { search = "" },
+                clearTag = "appaccess-search-clear",
+            )
+        }
+        val sections = remember(apps, state.blocked, search) { appAccessSections(apps, state.blocked, search) }
+        when (resolveAppAccessListMode(loaded, apps.isNotEmpty(), !sections.isEmpty, search, failure != null)) {
+            AppAccessListMode.Loading -> LoadingNote(stringResource(R.string.appaccess_loading), Modifier.testTag("appaccess-loading"))
+            AppAccessListMode.EmptySearch -> {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp)
+                        .testTag("appaccess-empty-search"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(stringResource(R.string.appaccess_empty_search), style = MikaType.Body, color = c.ink3, textAlign = TextAlign.Center)
+                    MikaButton(
+                        text = stringResource(R.string.appaccess_clear_search),
+                        onClick = { search = "" },
+                        kind = ButtonKind.Tonal,
+                        size = ButtonSize.Small,
+                        modifier = Modifier.testTag("appaccess-empty-clear-search"),
+                    )
                 }
-                if (rows.isNotEmpty()) {
-                    GroupLabel("${category.title()} · ${rows.size}")
-                    if (category == AppCategory.Game || category == AppCategory.Social) Text(stringResource(R.string.appaccess_risk_note))
+            }
+            AppAccessListMode.EmptyApps -> EmptyNote(stringResource(R.string.appaccess_empty_apps), Modifier.testTag("appaccess-empty-apps"))
+            AppAccessListMode.Content -> {
+                listOf(
+                    R.string.appaccess_blocked to sections.blocked,
+                    R.string.appaccess_all_apps to sections.allowed,
+                ).filter { it.second.isNotEmpty() }.forEach { (title, rows) ->
+                    GroupLabel("${stringResource(title)} · ${rows.size}")
                     GroupCard {
                         rows.forEachIndexed { index, (pkg, label) ->
-                            val classification = state.classifications[pkg]
-                            val detail = when {
-                                classification == null -> null
-                                classification.manual -> stringResource(R.string.appaccess_category_manual)
-                                else -> classification.reason.ifBlank { null }
-                            }
-                            ListRow(null, label, pkg, first = index == 0, detail = detail, onClick = { editing = pkg }) {
-                                Text(stringResource(if (pkg in state.blocked) R.string.appaccess_blocked else R.string.appaccess_allowed))
-                                Switch(pkg !in state.blocked, { allowed -> save { store.setBlocked(pkg, !allowed) } })
+                            val blocked = pkg in state.blocked
+                            AppAccessRow(pkg, label, first = index == 0, onClick = { save { accessStore.setBlocked(pkg, !blocked) } }) {
+                                MikaSwitch(
+                                    checked = !blocked,
+                                    onCheckedChange = { allowed -> save { accessStore.setBlocked(pkg, !allowed) } },
+                                    modifier = Modifier.testTag("appaccess-switch-$pkg"),
+                                )
                             }
                             if (pkg in state.shareAllowed) {
-                                TextButton({ save { store.setShareAllowed(pkg, false) } }) {
-                                    Text(stringResource(R.string.appaccess_revoke_share, label))
+                                RowActions {
+                                    MikaButton(
+                                        text = stringResource(R.string.appaccess_revoke_share, label),
+                                        onClick = { save { accessStore.setShareAllowed(pkg, false) } },
+                                        kind = ButtonKind.Tonal,
+                                        size = ButtonSize.Small,
+                                        maxLines = 2,
+                                        modifier = Modifier.testTag("appaccess-revoke-share-$pkg"),
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+            null -> Unit
         }
     }
-    if (confirmingClassify) {
-        MikaDialog(
-            onDismissRequest = { confirmingClassify = false },
-            title = { Text(stringResource(R.string.appaccess_send_title)) },
-            text = { Text(stringResource(R.string.appaccess_send_body)) },
-            confirmButton = { TextButton({
-                confirmingClassify = false
-                scope.launch { refresh(true) }
-            }) { Text(stringResource(R.string.appaccess_send_confirm)) } },
-            dismissButton = { TextButton({ confirmingClassify = false }) { Text(stringResource(R.string.appaccess_cancel)) } },
-        )
-    }
-    if (recommending) {
-        MikaDialog(
-            onDismissRequest = { recommending = false },
-            title = { Text(stringResource(R.string.appaccess_recommend_title)) },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    Text(stringResource(R.string.appaccess_recommend_body))
-                    if (recommended.isEmpty()) {
-                        Text(stringResource(R.string.appaccess_recommend_empty), Modifier.padding(top = 12.dp))
-                    }
-                    recommended.forEach { (pkg, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) { Text(label) }
-                            TextButton({ save { store.blockPackages(setOf(pkg)) } }) { Text(stringResource(R.string.appaccess_block)) }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    { save { store.blockPackages(recommended.map { it.first }.toSet()) }; recommending = false },
-                    enabled = recommended.isNotEmpty(),
-                ) { Text(stringResource(R.string.appaccess_block_all)) }
-            },
-            dismissButton = { TextButton({ recommending = false }) { Text(stringResource(R.string.appaccess_cancel)) } },
-        )
-    }
-    editing?.let { pkg ->
-        MikaDialog(onDismissRequest = { editing = null }, title = { Text(stringResource(R.string.appaccess_edit_category)) }, text = {
-            Column { AppCategory.entries.forEach { category ->
-                TextButton({
-                    save { store.classify(mapOf(pkg to AppClassification(category, "", manual = true))) }
-                    editing = null
-                }) { Text(category.title()) }
-            } }
-        }, confirmButton = { TextButton({ editing = null }) { Text(stringResource(R.string.appaccess_cancel)) } })
+}
+
+/** 应用访问里的一个 App:左边是 App 自己的图标,右边是开关;点整行和点开关一样切换。 */
+@Composable
+private fun AppAccessRow(pkg: String, label: String, first: Boolean, onClick: () -> Unit, trailing: @Composable () -> Unit) {
+    val c = MikaTheme.colors
+    val hairStart = with(LocalDensity.current) { 60.dp.toPx() }
+    Row(
+        Modifier.fillMaxWidth()
+            .drawBehind { if (!first) drawLine(c.hair, Offset(hairStart, 0f), Offset(size.width, 0f), strokeWidth = 1f) }
+            .clickable(onClick = onClick)
+            .heightIn(min = MikaSize.RowMin)
+            .padding(horizontal = 16.dp)
+            .testTag("appaccess-row-$pkg"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(pkg)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Text(label, style = MikaType.Body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(12.dp))
+        trailing()
     }
 }

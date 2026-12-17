@@ -129,23 +129,18 @@ class TerminalHub internal constructor(
 
     fun close(conversationId: String) = closeWorkspace(resolveWorkspace(conversationId))
 
+    /** 先关会话再从列表里拿掉:看到它不在列表里的人,看到的一定是已经关掉的会话。 */
     fun closeWorkspace(key: WorkspaceKey) {
         val sessionKey = key.wire
-        var session: TerminalSession? = null
-        _sessions.update { current ->
-            session = current[sessionKey]
-            current - sessionKey
-        }
-        session?.close()
+        val session = _sessions.value[sessionKey] ?: return
+        session.close()
+        _sessions.update { current -> if (current[sessionKey] === session) current - sessionKey else current }
     }
 
     fun closeAll() {
-        var existing: Collection<TerminalSession> = emptyList()
-        _sessions.update { current ->
-            existing = current.values
-            emptyMap()
-        }
+        val existing = _sessions.value.values
         existing.forEach { it.close() }
+        _sessions.update { current -> current.filterValues { it !in existing } }
     }
 
     companion object {

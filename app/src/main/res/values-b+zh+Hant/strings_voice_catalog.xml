@@ -20,7 +20,7 @@
     <string name="voice_catalog_access_key">Access Key</string>
     <string name="voice_catalog_service_name">服務名稱</string>
     <string name="voice_catalog_model_id">模型 ID</string>
-    <string name="voice_catalog_model_id_hint">例如 gpt-4o-transcribe，或自訂識別</string>
+    <string name="voice_catalog_model_id_hint">例如 gpt-transcribe，或自訂識別</string>
     <string name="voice_catalog_display_name">顯示名稱</string>
     <string name="voice_catalog_capabilities">能力</string>
     <string name="voice_catalog_cap_stt">語音轉文字</string>
@@ -43,7 +43,6 @@
     <string name="voice_catalog_testing">測試中…</string>
     <string name="voice_catalog_listening">正在聽，請說一句…</string>
     <string name="voice_catalog_no_speech">未偵測到語音</string>
-    <string name="voice_catalog_incomplete">請先填寫帳號資訊</string>
     <string name="voice_catalog_protocol_stt_android_system">Android 系統</string>
     <string name="voice_catalog_protocol_stt_audio_transcriptions">音訊轉錄</string>
     <string name="voice_catalog_protocol_stt_chat_input_audio">聊天語音輸入</string>
@@ -56,7 +55,21 @@
     <string name="voice_catalog_system_tts_name">Android 系統語音合成</string>
     <string name="voice_catalog_protocol_tts_openai_speech">OpenAI 語音</string>
     <string name="voice_catalog_protocol_tts_gemini_tts">Gemini 語音合成</string>
+    <string name="voice_catalog_protocol_tts_chat_completions_audio">Chat Completions 語音</string>
     <string name="voice_catalog_protocol_realtime_volc_duplex">火山雙工</string>
     <string name="voice_catalog_protocol_realtime_openai_realtime">OpenAI 即時</string>
     <string name="voice_catalog_tts_sample">你好，這是一次語音測試。</string>
+    <string name="voice_catalog_provider_id_placeholder">例如 openai-main</string>
+    <string name="voice_catalog_account_owned_placeholder">例如 豆包即時語音</string>
+    <string name="voice_catalog_api_key_placeholder">sk-…</string>
+    <string name="voice_catalog_app_id_placeholder">例如 123456789</string>
+    <string name="voice_catalog_access_key_placeholder">填寫 Access Key</string>
+    <string name="voice_catalog_service_name_placeholder">例如 本機 Whisper</string>
+    <string name="voice_catalog_display_name_placeholder">顯示在模型清單中的名稱（可不填）</string>
+    <string name="voice_catalog_endpoint_placeholder">https:// 或 wss:// 位址</string>
+    <string name="voice_catalog_provider_id_required">請填寫服務商 ID</string>
+    <string name="voice_catalog_account_name_required">請填寫帳號名稱</string>
+    <string name="voice_catalog_service_name_required">請填寫服務名稱</string>
+    <string name="voice_catalog_model_id_required">請填寫模型 ID</string>
+    <string name="voice_catalog_delete_model_body">將從本機移除「%1$s」及其全部能力，且無法復原。</string>
 </resources>

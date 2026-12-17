@@ -105,7 +105,6 @@ class WechatChannelTest {
             override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
             override suspend fun stop(runId: RunId) = Unit
             override suspend fun cancelAsk(threadId: String): Unit = error("Unexpected question cancellation")
-            override suspend fun paused(peer: ChannelPeer, messageId: String): Unit = error("not paused")
         })
 
     @Test fun pollingJournalsOnlyOwnerTextAndAcknowledgesAfterTaskRegistration() = runTest {
@@ -180,7 +179,6 @@ class WechatChannelTest {
                 override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
                 override suspend fun stop(runId: RunId) = Unit
                 override suspend fun cancelAsk(threadId: String) = Unit
-                override suspend fun paused(peer: ChannelPeer, messageId: String): Unit = error("not paused")
             })
             gateway.start(channel)
             server.enqueue(response("""{"get_updates_buf":"next","msgs":[
@@ -193,6 +191,58 @@ class WechatChannelTest {
             assertEquals(emptyList<PendingWechatMessage>(), store.pending())
             assertFalse(store.journal("reply-1", peer, "答案", replyToAskId = "ask-1"))
         }
+    }
+
+    /** 提问开着时收到一条主人消息,经通用渠道层后记下走了哪条路;[items] 是消息的 item_list。 */
+    private suspend fun routedWhileQuestionIsOpen(items: String): Pair<List<String>, List<PendingWechatMessage>> =
+        MockWebServer().use { server ->
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            val store = WechatStore(tmp.newFolder(), cipher)
+            store.saveAccount(WechatAccount("token", server.url("/").toString(), "bot", "owner"))
+            store.setEnabled(true)
+            val peer = store.peer("owner")
+            val ask = Delivery.Ask("ask-delivery", peer.threadId, "ask-1", Delivery.Ask.Kind.Input, "问题")
+            val channel = WechatChannel(store, WechatApi(OkHttpClient(), "0.1.35"), activeAsk = { ask }, log = {})
+            val events = mutableListOf<String>()
+            val gateway = ChannelGateway(MemoryOwnerIdentity().also { it.bind(peer) }, { ask }, object : ChannelGateway.Route {
+                override suspend fun newTask(peer: ChannelPeer, messageId: String, text: String) { events += "new:$text" }
+                override suspend fun answer(threadId: String, askId: String, text: String): Boolean { events += "answer:$text"; return true }
+                override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
+                override suspend fun stop(runId: RunId) = Unit
+                override suspend fun cancelAsk(threadId: String) { events += "cancelAsk" }
+                override suspend fun stopThread(peer: ChannelPeer, messageId: String, text: String) { events += "stop" }
+            })
+            gateway.start(channel)
+            server.enqueue(response("""{"get_updates_buf":"next","msgs":[
+                {"message_id":"reply-1","from_user_id":"owner","message_type":1,"item_list":$items}
+            ]}"""))
+
+            channel.pollOnce()
+
+            events to store.pending()
+        }
+
+    @Test fun stopCommandWhileQuestionIsOpenStopsThreadThroughGenericGateway() = runTest {
+        val (events, pending) = routedWhileQuestionIsOpen("""[{"type":1,"text_item":{"text":"停止"}}]""")
+
+        assertEquals(listOf("stop"), events)
+        assertEquals(emptyList<PendingWechatMessage>(), pending)
+    }
+
+    @Test fun ordinaryReplyWhileQuestionIsOpenIsStillTheAnswer() = runTest {
+        listOf("取消", "停止播放音乐").forEach { text ->
+            val (events, pending) = routedWhileQuestionIsOpen("""[{"type":1,"text_item":{"text":"$text"}}]""")
+
+            assertEquals(listOf("answer:$text"), events)
+            assertEquals(emptyList<PendingWechatMessage>(), pending)
+        }
+    }
+
+    @Test fun stopWordQuotingAMessageWhileQuestionIsOpenIsStillTheAnswer() = runTest {
+        val (events, _) = routedWhileQuestionIsOpen(
+            """[{"type":1,"text_item":{"text":"停止"},"ref_msg":{"message_item":{"type":1,"msg_id":"ask-message"}}}]""")
+
+        assertEquals(listOf("answer:停止"), events)
     }
 
     @Test fun acknowledgedMessageIsNotJournaledAgainWhenServerRepeatsItAfterReopen() = runTest {

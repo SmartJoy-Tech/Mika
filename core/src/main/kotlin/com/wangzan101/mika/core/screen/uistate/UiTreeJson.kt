@@ -29,6 +29,7 @@ object UiTreeJson {
         put("role", n.role)
         n.ref?.let { put("ref", it) }
         if (n.clickable) put("clickable", true)
+        if (n.longClickable) put("longClickable", true)
         if (n.editable) put("editable", true)
         if (n.scrollable) put("scrollable", true)
         if (n.checkable) put("checked", n.checked)

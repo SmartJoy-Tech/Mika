@@ -15,8 +15,9 @@ import com.wangzan101.mika.core.model.Role
  * [memoryNotes]/[usedMemory]/[skillNotes]:结果卡片下的记忆与技能提示,任务结束后补上;不进给模型的上文。
  * [result]:交出回答后判的结局([RunOutcome.wire]),后台补上;没判过为 null。
  */
+@kotlinx.serialization.Serializable
 data class Turn(
-    val userText: String, val outcome: String, val status: String, val note: String? = null, val runId: String? = null,
+    val userText: String, val outcome: String = "", val status: String, val note: String? = null, val runId: String? = null,
     val memoryNotes: List<com.wangzan101.mika.core.learn.memory.MemoryNote> = emptyList(),
     val usedMemory: List<String> = emptyList(),
     val skillNotes: List<com.wangzan101.mika.core.learn.skills.SkillNote> = emptyList(),
@@ -40,6 +41,8 @@ data class Turn(
     val photos: List<GeneratedPhoto> = emptyList(),
     /** 这一轮 Mika 生成并留在工作区里的视频；对话页在回答下面画成视频卡片。 */
     val videos: List<GeneratedVideo> = emptyList(),
+    /** 这一轮 Mika 存的小应用、往小应用里写的几批；对话页在回答下面画成小应用卡片和「已记进…」那一行。 */
+    val miniapps: List<com.wangzan101.mika.core.miniapp.MiniAppMark> = emptyList(),
     /** 这一轮存进对话的毫秒时刻;旧记录没有时为 null,不由文件时间猜测。 */
     val atMs: Long? = null,
     /** 实际核验的结果。未核验和没有该字段的旧记录均为 null。 */
@@ -52,6 +55,15 @@ data class Turn(
     val deskTasks: List<String> = emptyList(),
     /** 这一轮是哪一通语音通话里说的(通话记录的编号);打字聊的为 null。只给界面画通话的起止线,不进给模型的上文。 */
     val callId: String? = null,
+    /** 用户原地改过这句话、还没重发;重发后的新一轮为 false(改前的版本留在 [editHistory])。界面据此显示「重发」。 */
+    val edited: Boolean = false,
+    /** 这句话改前的各个版本(从旧到新,有上限);原地编辑和编辑后重发都留着。 */
+    val editHistory: List<String> = emptyList(),
+    /**
+     * 这句话是从哪个别的 AI 转来的(给人看的名字,如 Claude);在 Mika 里说的为 null。
+     * 前台和外部看到的对话文字都标出来(见 [com.wangzan101.mika.core.frontdesk.DeskTranscript]),界面在气泡上方写「经 …」。
+     */
+    val via: String? = null,
 )
 
 object Conversation {

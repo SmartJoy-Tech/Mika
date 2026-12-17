@@ -157,6 +157,20 @@ class WebDownloadsTest {
         assertFalse(File(ws, "downloads/missing.pdf").exists())
     }
 
+    /**
+     * 后台下载的出错分支会记一行 android.util.Log:单元测试里它不能抛(见测试源码里的 android/util/Log.java),
+     * 否则异常漏出协程,这条下载永远停在 running,还会算到同进程后面某个测试头上。
+     */
+    @Test
+    fun unexpectedErrorInBackgroundDownloadIsRecordedAsFailed() {
+        server.enqueue(MockResponse().setBody("x"))
+        val d = WebDownloads(ws, JVM_GATE, SandboxTree(), OkHttpClient(), cookies = { throw IllegalStateException("boom") },
+            scope = scope, addressRefusal = ::allowServer, dns = Dns.SYSTEM)
+        val info = d.awaitDone(d.start(server.url("/a.pdf").toString(), "UA", null, null, null))
+        assertEquals("failed", info.status)
+        assertTrue(info.error, info.error.orEmpty().contains("IllegalStateException"))
+    }
+
     /** 只有 TLS / 握手一类的错误才改由页面去取,而且换路前地址规则照样过;普通连不上不换。 */
     @Test
     fun pageFallbackOnlyForTlsFailures() {
@@ -286,9 +300,10 @@ class WebDownloadsTest {
         server.enqueue(MockResponse().setResponseCode(301).setHeader("Location", "http://127.0.0.1:1/x"))
         val d = downloads()
         val a = d.awaitDone(d.start(server.url("/a.bin").toString(), "UA", null, null, null))
-        assertEquals("blocked_redirect", a.error)
+        // 错误里写明被拦的是哪个地址
+        assertTrue(a.error, a.error.orEmpty().startsWith("blocked_redirect") && "192.168.1.1" in a.error.orEmpty())
         val b = d.awaitDone(d.start(server.url("/b.bin").toString(), "UA", null, null, null))
-        assertEquals("blocked_redirect", b.error)
+        assertTrue(b.error, b.error.orEmpty().startsWith("blocked_redirect") && "127.0.0.1" in b.error.orEmpty())
         assertTrue(File(ws, "downloads").list()!!.isEmpty())
         // 同一服务器上的跳转照常跟,并按跳转后的地址带 Cookie
         server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/final/c.txt"))
@@ -303,7 +318,8 @@ class WebDownloadsTest {
         val d = WebDownloads(ws, JVM_GATE, SandboxTree(), OkHttpClient(), { null }, scope)
         for (u in listOf("http://127.0.0.1:${server.port}/x", "http://localhost:${server.port}/x", "http://10.0.0.2/x", "http://[::1]/x")) {
             d.start(u, "UA", null, null, null)
-            assertEquals(u, "blocked_address", d.list().last().error)
+            val error = d.list().last().error.orEmpty()
+            assertTrue(error, error.startsWith("blocked_address (") && u.toHttpUrlOrNull()!!.host in error)
         }
         assertEquals(0, server.requestCount)
     }
